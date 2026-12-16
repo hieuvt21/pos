@@ -515,10 +515,8 @@ class AttendanceService
         if ($settings['allow_view_others']) {
             $ids = [...$ids, ...StaffDirectory::idsCan('attendance.checkin')];
         }
+        // Không có ai nhận trong app vẫn gọi Notifier: Telegram / email của cửa hàng có thể vẫn cần gửi
         $ids = array_values(array_diff(array_unique($ids), [$r->user_id]));
-        if ($ids === []) {
-            return;
-        }
 
         $at = $kind === 'in' ? $r->check_in_at : $r->check_out_at;
         $place = $kind === 'in' ? $r->in_place : $r->out_place;

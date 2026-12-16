@@ -7,6 +7,7 @@ use App\Modules\Core\Http\Controllers\HomeController;
 use App\Modules\Core\Http\Controllers\InstallAppController;
 use App\Modules\Core\Http\Controllers\MemberTierController;
 use App\Modules\Core\Http\Controllers\NotificationController;
+use App\Modules\Core\Http\Controllers\NotifySettingsController;
 use App\Modules\Core\Http\Controllers\ProfileController;
 use App\Modules\Core\Http\Controllers\RoleController;
 use App\Modules\Core\Http\Controllers\StoreSettingsController;
@@ -67,6 +68,18 @@ Route::middleware('auth')->group(function () {
     Route::middleware('can:settings.manage')->prefix('member-tiers')->name('member-tiers.')->group(function () {
         Route::get('/', [MemberTierController::class, 'edit'])->name('edit');
         Route::put('/', [MemberTierController::class, 'update'])->name('update');
+    });
+
+    // Thông báo: kênh Telegram / Email và loại thông báo đi kênh nào
+    Route::middleware('can:settings.manage')->prefix('notify-settings')->name('notify-settings.')->group(function () {
+        Route::get('/', [NotifySettingsController::class, 'edit'])->name('edit');
+        Route::put('/telegram', [NotifySettingsController::class, 'updateTelegram'])->name('telegram');
+        Route::put('/email', [NotifySettingsController::class, 'updateEmail'])->name('email');
+        Route::put('/types', [NotifySettingsController::class, 'updateTypes'])->name('types');
+        Route::post('/telegram/chats', [NotifySettingsController::class, 'telegramChats'])->middleware('throttle:20,1')->name('telegram.chats');
+        Route::post('/test/{channel}', [NotifySettingsController::class, 'test'])
+            ->whereIn('channel', ['telegram', 'email'])->middleware('throttle:10,1')->name('test');
+        Route::post('/deliveries/{delivery}/retry', [NotifySettingsController::class, 'retry'])->middleware('throttle:20,1')->name('retry');
     });
 
     // Người dùng (route cố định /users/check đứng trước route có {user})

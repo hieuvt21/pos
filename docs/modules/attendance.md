@@ -70,3 +70,4 @@ Gate `attendance.board` = có `attendance.view`, hoặc (bật `allow_view_other
 ## Lịch sử
 - 15/12/2026: tạo module (chấm công GPS 3 kiểu, quản lý xử lý, thông báo trong app + đẩy, bảng công tháng + Excel, cài đặt). Chạy thử trên trình duyệt máy dev (GPS giả lập, 3 khổ màn hình): trễ/về sớm hiện dạng "13 giờ 32 phút"; trang Chấm công không lặp lượt hôm nay ở danh sách tháng; lưới Theo ngày tự cuộn tới hôm nay; Cài đặt riêng từng nhân viên chuyển thành thẻ ở khổ ≤1023px.
 - 16/12/2026: app Chấm công cài riêng lên màn hình chính (`module.php` → `apps.attendance`; tên/ảnh ở Cài đặt chấm công, Setting `app_attendance`); gợi ý cài ở trang Chấm công.
+- 16/12/2026 (đợt 4): khai loại thông báo `attendance` ở `module.php` (`notifications`) để chọn kênh ở Cài đặt > Thông báo (Telegram / email). `AttendanceService::notify` không còn thoát sớm khi không ai nhận trong app (Telegram / email vẫn gửi).

@@ -29,6 +29,7 @@ resources/css/{app.css,ui.css}
 - Bảng Spatie (permissions, roles, ...) do `vendor:publish` của gói tạo.
 - `app_notifications` (user_id, type, title, body, url, data json, read_at, created_at): thông báo trong app (chuông), tự xóa bản cũ hơn 60 ngày (ngẫu nhiên 1/50 lần gửi).
 - `push_subscriptions` (user_id, endpoint_hash unique, endpoint, p256dh, auth, user_agent, last_used_at): máy đã bật thông báo đẩy; một máy thuộc một người (đăng nhập người khác thì chuyển sang người đó). Khóa VAPID lưu ở setting `webpush` (khóa riêng mã hóa bằng `Crypt`, tự tạo lần đầu).
+- `notification_deliveries` (channel telegram|email, type, title, body, url tuyệt đối, status pending|sent|failed, error, attempts, sent_at, created_at): nhật ký gửi ra ngoài app, ghi trước khi gửi; tự xóa bản cũ hơn 60 ngày. Cài đặt kênh ở setting `notify` (JSON: `telegram {enabled, token (Crypt), bot, chat_id, chat_title}`, `email {enabled, host, port, username, password (Crypt), from_name, to[]}`, `types {loại: {app, telegram, email}}`).
 
 ## API công khai (module khác được gọi)
 **Backend**
@@ -41,7 +42,8 @@ resources/css/{app.css,ui.css}
 - `Period::make($key, $from, $to, $now)`: kỳ báo cáo / kỳ lọc (`today`, `yesterday`, `7d`, `month`, `last_month`, `custom`; sai thì về `today`), kèm kỳ trước để so sánh, `bucket` (giờ / ngày / tháng), `toArray()`, `compareLabel()`. Dùng ở trang Cửa hàng (Reports) và trang Hóa đơn (Sales).
 - `CustomerTiers::for($spent)` (hạng + hạng kế tiếp), `discountFor($spent)`, `config()`, `enabled()`; setting `customer_tiers`.
 - `ModuleRegistry` (đọc module.php): `permissionNames()`, `permissionGroups()`, `defaultRoles()`, `navigation($user)`.
-- `Notifier::send($userIds, $type, $title, $body, $url, $data)`: ghi thông báo trong app cho từng người rồi gửi thông báo đẩy sau khi trả trang (`defer`). Lỗi gửi đẩy chỉ `report()`, không làm hỏng thao tác chính; máy trả 404/410 thì xóa đăng ký.
+- `Notifier::send($userIds, $type, $title, $body, $url, $data)`: ghi thông báo trong app cho từng người rồi gửi thông báo đẩy sau khi trả trang (`defer`). Lỗi gửi đẩy chỉ `report()`, không làm hỏng thao tác chính; máy trả 404/410 thì xóa đăng ký. Đồng thời (kể cả khi `$userIds` rỗng) gửi **một** tin Telegram / email cho cửa hàng nếu loại `$type` được chọn kênh đó ở Cài đặt > Thông báo; bỏ chọn App thì không ghi chuông. Loại thông báo khai ở module.php: `'notifications' => ['loai' => 'Nhãn']` (`ModuleRegistry::notificationTypes()`); loại chưa chỉnh mặc định chỉ App.
+- `NotifyChannels` (`Support/NotifyChannels.php`): `config()`, `route($type)`, `ready($channel)`, `queue(...)` (ghi nhật ký chờ gửi), `deliver($ids)`, `attempt($delivery)`, `sendTo($channel, $title, $body, $url, $config)` (ném `RuntimeException` tiếng Việt), `MAX_ATTEMPTS` = 5. `TelegramBot` (`send` tự đổi sang mã siêu nhóm khi Telegram báo `migrate_to_chat_id`, `me`, `chats` qua `getUpdates`, không cần webhook). `MailSender::send` dựng SMTP tại chỗ bằng `Mail::build` (không sửa .env); test thay bằng `MailSender::$fake`.
 - `WebPush` (`Support/WebPush.php`): Web Push viết tay bằng OpenSSL của PHP (VAPID ES256 + mã hóa aes128gcm RFC 8291), không cần thư viện; `publicKey()`, `send(...)` trả `ok|gone|error`. Trên Windows cần `Support/openssl.cnf` khi tạo khóa EC.
 - `StaffDirectory::idsCan($permission)` (id người có quyền + admin), `StaffDirectory::profiles($ids)` (`{id,name,avatar_url}`, sắp theo tên).
 - `Xlsx::write(..., $sheetName = 'Khách hàng')`: thêm tham số tên sheet (tối đa 31 ký tự, bỏ ký tự cấm).
@@ -55,7 +57,7 @@ resources/css/{app.css,ui.css}
 `auth.user {id,name,username,email,avatar_url,roles,permissions}`, `navigation` (menu đã lọc quyền), `branding`, `finance`, `flash {success,error}`.
 
 ## Quyền (khai báo trong module.php)
-`users.view|create|update|delete`, `roles.manage`, `settings.manage` (gồm Giao diện chung, Thiết lập cửa hàng, Hạng thành viên). Vai trò mặc định: `admin` (toàn quyền), `manager`, `cashier`, `warehouse`.
+`users.view|create|update|delete`, `roles.manage`, `settings.manage` (gồm Giao diện chung, Thiết lập cửa hàng, Hạng thành viên, Thông báo). Vai trò mặc định: `admin` (toàn quyền), `manager`, `cashier`, `warehouse`.
 
 ## Đăng nhập & đổi mật khẩu lần đầu
 - Đăng nhập bằng tên đăng nhập, số điện thoại hoặc email; chặn dò mật khẩu 5 lần/khóa.
@@ -74,3 +76,4 @@ resources/css/{app.css,ui.css}
 - 2026-12-16: chuỗi tiền dùng khoảng trắng không ngắt dòng trước `₫` (`formatMoney`, `Money::format`) để "650.000 ₫" không bị tách dòng; test so chuỗi tiền viết `"1.234.567\u{00A0}₫"`.
 - 2026-12-16 (đợt 2): `Validity::REMIND_MAX`; `utils/validity.js` thêm `REMIND_MAX`, `durationLabel`, `daysAfter`; `DurationInput` prop `maxes`; `HelpTip` thêm prop `icon`, `hover`; component mới `CommissionTip.vue`.
 - 16/12/2026: cài app (PWA): `InstallableApps` (đọc `apps` trong module.php, prop `pwa`, đăng nhập trong app riêng), `AppIcon` (PNG bằng GD, font lấy từ public/build/assets, lưu storage/app/app-icons), `InstallAppController` (manifest, `/apps/{app}/icon-{any|maskable|apple}-{180|192|512}.png`, `POST /apps/{app}`), `Setting::THEME_COLORS/themeColor()`; JS `useInstallApp`, `InstallAppHelp`, `InstallAppSettings`.
+- 16/12/2026 (đợt 4): **Cài đặt > Thông báo** (menu Hệ thống, quyền `settings.manage`, route `notify-settings.edit|telegram|email|types|telegram.chats|test|retry`, trang `NotifySettings/Edit.vue` 4 thẻ: Loại thông báo, Telegram, Email, Nhật ký gửi). Kênh Telegram (một nhóm / chat của cửa hàng, nút Tìm nhóm) và Email (SMTP, mặc định Gmail + Mật khẩu ứng dụng, tối đa 5 người nhận); nút Gửi thử dùng thông tin trên form chưa lưu; mã bot / mật khẩu mã hóa, không trả ra trình duyệt, để trống = giữ. Migration `2026_12_16_500001` (`notification_deliveries`). `NotifyChannels`, `TelegramBot`, `MailSender`, `NotifySettingsController`, `ModuleRegistry::notificationTypes()`. Test `tests/Feature/Core/NotifySettingsTest.php` (8 ca).

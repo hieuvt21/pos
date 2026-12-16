@@ -22,6 +22,11 @@ return [
         'warehouse' => ['attendance.checkin'],
     ],
 
+    // Loại thông báo gửi qua Notifier (chọn kênh ở Cài đặt > Thông báo)
+    'notifications' => [
+        'attendance' => 'Nhân viên chấm công (vào / ra ca)',
+    ],
+
     // `attendance.board` không phải quyền: là cổng (Gate) = có quyền xem, hoặc cài đặt cho phép nhân viên xem của nhau
     'navigation' => [
         [

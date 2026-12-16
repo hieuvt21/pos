@@ -98,6 +98,24 @@ final class ModuleRegistry
         return array_values($groups);
     }
 
+    /**
+     * Loại thông báo các module gửi qua `Notifier` (khóa `notifications` của module.php: loại => nhãn),
+     * dùng cho bảng chọn kênh ở Cài đặt > Thông báo.
+     *
+     * @return list<array{key: string, label: string, module: string}>
+     */
+    public function notificationTypes(): array
+    {
+        $types = [];
+        foreach ($this->modules() as $module) {
+            foreach ($module['notifications'] ?? [] as $key => $label) {
+                $types[$key] ??= ['key' => (string) $key, 'label' => (string) $label, 'module' => (string) ($module['label'] ?? $module['name'])];
+            }
+        }
+
+        return array_values($types);
+    }
+
     /** @return list<string> */
     public function systemRoles(): array
     {
