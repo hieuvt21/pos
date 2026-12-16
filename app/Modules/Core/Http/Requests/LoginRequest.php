@@ -62,7 +62,8 @@ class LoginRequest extends FormRequest
         }
 
         foreach ($attempts as $credentials) {
-            if (Auth::attempt($credentials + ['password' => $password], $this->boolean('remember'))) {
+            // Luôn ghi nhớ đăng nhập: chỉ thoát khi bấm Đăng xuất (KeepLoginAlive gia hạn cookie mỗi ngày)
+            if (Auth::attempt($credentials + ['password' => $password], true)) {
                 RateLimiter::clear($this->throttleKey());
 
                 return;

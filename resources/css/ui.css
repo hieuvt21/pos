@@ -230,7 +230,6 @@ body { background: transparent; color: var(--app-text); }
 .app-auth-brand { display: flex; align-items: center; gap: 0.65rem; margin-bottom: 1.5rem; }
 .app-auth-title { margin: 0; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
 .app-auth-sub { margin: 0.3rem 0 1.5rem; color: var(--app-muted); font-size: 0.92rem; }
-.app-auth-remember { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1.25rem; font-size: 0.9rem; cursor: pointer; }
 .app-auth-status { margin: 0 0 1rem; padding: 0.6rem 0.8rem; border-radius: 0.7rem; background: #dcfce7; color: #166534; font-size: 0.88rem; }
 
 /* ---- Điện thoại / máy tính bảng ---- */

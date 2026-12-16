@@ -20,6 +20,7 @@ import { usePermission } from '@/composables/usePermission';
 import { daysBetween, formatYmd, longDate, parseYmd, toYmd } from '@/utils/date';
 import { formatPhone } from '@/utils/phone';
 import { daysAfter, daysLeftLabel, durationLabel } from '@/utils/validity';
+import { xsrfFetch } from '@/utils/xsrfFetch';
 import './appointments.css';
 
 /**
@@ -50,11 +51,10 @@ async function getJson(url) {
     if (!res.ok) throw new Error(String(res.status));
     return res.json();
 }
-const xsrf = () => decodeURIComponent((document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/) || [])[1] || '');
 async function postJson(url, body) {
-    const res = await fetch(url, {
+    const res = await xsrfFetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-XSRF-TOKEN': xsrf() },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'same-origin',
         body: JSON.stringify(body),
     });

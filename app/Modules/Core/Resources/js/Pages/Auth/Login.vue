@@ -1,7 +1,6 @@
 <script setup>
 import { Head, useForm } from '@inertiajs/vue3';
 import Button from 'primevue/button';
-import Checkbox from 'primevue/checkbox';
 import InputText from 'primevue/inputtext';
 import Password from 'primevue/password';
 import BrandMark from '@/Components/BrandMark.vue';
@@ -15,9 +14,9 @@ const props = defineProps({
 
 const { branding } = useBranding();
 
-// Trong app riêng (mở từ biểu tượng trên màn hình chính): bật sẵn Ghi nhớ đăng nhập, đăng nhập xong về trang của app
+// Luôn ghi nhớ đăng nhập (server tự bật). Trong app riêng (mở từ biểu tượng trên màn hình chính): đăng nhập xong về trang của app
 const appKey = props.app?.key ?? openedAppKey();
-const form = useForm({ login: '', password: '', remember: !!appKey, app: appKey });
+const form = useForm({ login: '', password: '', app: appKey });
 
 const submit = () => {
     form.post(route('login'), { onFinish: () => form.reset('password') });
@@ -71,11 +70,6 @@ const submit = () => {
                     />
                     <small v-if="form.errors.password" class="field-error" role="alert">{{ form.errors.password }}</small>
                 </div>
-
-                <label class="app-auth-remember">
-                    <Checkbox v-model="form.remember" binary inputId="remember" />
-                    <span>Ghi nhớ đăng nhập</span>
-                </label>
 
                 <Button type="submit" label="Đăng nhập" icon="pi pi-sign-in" :loading="form.processing" fluid />
             </form>

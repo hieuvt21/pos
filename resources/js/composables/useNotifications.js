@@ -1,4 +1,5 @@
 import { reactive } from 'vue';
+import { xsrfFetch } from '@/utils/xsrfFetch';
 
 /**
  * Thông báo trong app (chuông trên thanh trên) + thông báo đẩy về máy.
@@ -23,20 +24,12 @@ let maxId = 0;
 let inflight = null;
 let listening = false;
 
-function xsrf() {
-    const m = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
-    return m ? decodeURIComponent(m[1]) : '';
-}
-
 async function api(url, method = 'GET', body = null) {
-    const res = await fetch(url, {
+    const res = await xsrfFetch(url, {
         method,
-        credentials: 'same-origin',
         headers: {
             Accept: 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
             ...(body ? { 'Content-Type': 'application/json' } : {}),
-            ...(method !== 'GET' ? { 'X-XSRF-TOKEN': xsrf() } : {}),
         },
         body: body ? JSON.stringify(body) : null,
     });

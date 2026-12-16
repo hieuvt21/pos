@@ -7,6 +7,7 @@ import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useMoney } from '@/composables/useMoney';
+import { xsrfFetch } from '@/utils/xsrfFetch';
 import './sales.css';
 
 const props = defineProps({
@@ -31,11 +32,10 @@ const busy = ref(false);
 const picked = computed(() => props.items.filter((i) => (qty[i.id] || 0) > 0).map((i) => ({ line_id: i.id, quantity: qty[i.id] })));
 const methodOptions = computed(() => props.paymentMethods.map((m) => ({ value: m.value, label: m.label })));
 
-const csrf = () => decodeURIComponent((document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/) || [])[1] || '');
 async function postJson(url, body) {
-    const res = await fetch(url, {
+    const res = await xsrfFetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-XSRF-TOKEN': csrf() },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'same-origin',
         body: JSON.stringify(body),
     });

@@ -17,6 +17,7 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import { useMoney } from '@/composables/useMoney';
 import { formatYmd } from '@/utils/date';
 import { formatPhone } from '@/utils/phone';
+import { xsrfFetch } from '@/utils/xsrfFetch';
 import './sales.css';
 
 /**
@@ -67,10 +68,9 @@ async function getJson(url) {
 }
 
 async function postJson(url, body) {
-    const xsrf = decodeURIComponent((document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/) || [])[1] || '');
-    const res = await fetch(url, {
+    const res = await xsrfFetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-XSRF-TOKEN': xsrf },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'same-origin',
         body: JSON.stringify(body),
     });

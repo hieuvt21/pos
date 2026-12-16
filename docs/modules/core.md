@@ -10,6 +10,7 @@ app/Modules/Core/
   Console/SyncCommand.php       # php artisan pos:sync
   Http/Controllers/...          # Auth, Profile, User, Role, StoreSettings, Appearance, Home
   Http/Middleware/EnsurePasswordIsChanged.php
+  Http/Middleware/KeepLoginAlive.php     # gia hạn cookie ghi nhớ đăng nhập mỗi ngày
   Http/Requests/LoginRequest.php
   Models/Setting.php
   Support/{ModuleRegistry,DocumentNumber,Money,SqlDate,Period}.php
@@ -65,6 +66,7 @@ resources/css/{app.css,ui.css}
 
 ## Đăng nhập & đổi mật khẩu lần đầu
 - Đăng nhập bằng tên đăng nhập, số điện thoại hoặc email; chặn dò mật khẩu 5 lần/khóa.
+- **Luôn ghi nhớ đăng nhập**, chỉ thoát khi bấm Đăng xuất. `KeepLoginAlive` (đầu nhóm `web`, chạy sau controller) mỗi ngày gửi lại cookie ghi nhớ hạn 400 ngày, tạo mới từ dữ liệu người dùng (đổi mật khẩu xong máy đang dùng vẫn giữ đăng nhập; tạo `remember_token` nếu chưa có). Đăng xuất dùng `logoutCurrentDevice()` nên các máy khác cùng tài khoản vẫn đăng nhập. Lỗi 419: yêu cầu trang quay lại trang cũ (303) + flash `error`; `fetch` qua `utils/xsrfFetch.js` tự tải ngầm (HEAD) lấy mã XSRF mới rồi gửi lại một lần.
 - `users.must_change_password = true` khi tài khoản mới tạo, hoặc quản trị viên đặt lại mật khẩu người khác. Middleware `EnsurePasswordIsChanged` chuyển mọi trang về `password.force` cho tới khi đổi xong.
 - Mật khẩu tối thiểu 6 ký tự. Màn đổi lần đầu không hỏi mật khẩu cũ.
 - Không có đăng ký công khai, không có quên mật khẩu tự phục vụ (admin đặt lại ở trang Người dùng).
@@ -82,3 +84,4 @@ resources/css/{app.css,ui.css}
 - 16/12/2026: cài app (PWA): `InstallableApps` (đọc `apps` trong module.php, prop `pwa`, đăng nhập trong app riêng), `AppIcon` (PNG bằng GD, font lấy từ public/build/assets, lưu storage/app/app-icons), `InstallAppController` (manifest, `/apps/{app}/icon-{any|maskable|apple}-{180|192|512}.png`, `POST /apps/{app}`), `Setting::THEME_COLORS/themeColor()`; JS `useInstallApp`, `InstallAppHelp`, `InstallAppSettings`.
 - 16/12/2026 (đợt 4): **Cài đặt > Thông báo** (menu Hệ thống, quyền `settings.manage`, route `notify-settings.edit|telegram|email|types|telegram.chats|test|retry`, trang `NotifySettings/Edit.vue` 4 thẻ: Loại thông báo, Telegram, Email, Nhật ký gửi). Kênh Telegram (một nhóm / chat của cửa hàng, nút Tìm nhóm) và Email (SMTP, mặc định Gmail + Mật khẩu ứng dụng, tối đa 5 người nhận); nút Gửi thử dùng thông tin trên form chưa lưu; mã bot / mật khẩu mã hóa, không trả ra trình duyệt, để trống = giữ. Migration `2026_12_16_500001` (`notification_deliveries`). `NotifyChannels`, `TelegramBot`, `MailSender`, `NotifySettingsController`, `ModuleRegistry::notificationTypes()`. Test `tests/Feature/Core/NotifySettingsTest.php` (8 ca).
 - 16/12/2026 (đợt 5): **Thông báo giai đoạn 2.** Loại thông báo khai thêm `can`/`hint`/`schedule`/`defaults`; `Notifier::event`; người nhận theo quyền; kênh riêng mỗi người ở **Hồ sơ > Thông báo** (`ProfileNotifyController`, `Profile/Partials/NotifyPrefsForm.vue`: bảng loại × App / Telegram / Email, chỉ hiện loại mình có quyền, kết nối Telegram riêng bằng link `t.me/<bot>?start=<mã>` lưu Cache 30 phút + nút "Tôi đã bấm Start" (`TelegramBot::findStart`), Ngắt, Gửi thử). Trang Cài đặt > Thông báo: nhóm theo module, cột Nhân viên / Nhóm Telegram / Email chung, thẻ **Giờ gửi** (route `notify-settings.options`, `notify-settings.cron_key`). Tin theo giờ: `NotifyScheduler`, `RunNotifySchedule`, `pos:notify`, `notify.cron`. `resources/js/utils/postJson.js` dùng chung gọi JSON. Migration `2026_12_17_100001`.
+- 16/12/2026 (đợt 6): **giữ đăng nhập tới khi bấm Đăng xuất**: `KeepLoginAlive`, `LoginRequest` luôn ghi nhớ, bỏ ô tick ở `Login.vue`, `logoutCurrentDevice()`, 419 quay lại trang cũ (`bootstrap/app.php`), `utils/xsrfFetch.js`. `Pos.vue`, `Return.vue`, `Appointments/Index.vue` gửi JSON qua `xsrfFetch`; xoá CSS `.app-auth-remember`. Test `tests/Feature/Core/StayLoggedInTest.php` (5 ca).

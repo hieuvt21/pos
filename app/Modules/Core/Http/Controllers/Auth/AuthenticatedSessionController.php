@@ -18,8 +18,9 @@ class AuthenticatedSessionController extends Controller
     public function create(): Response
     {
         return Inertia::render('Auth/Login', [
-            'status' => session('status'),
-            // Mở app riêng (vd. Chấm công) khi chưa đăng nhập: trang định vào có ?pwa=, tự bật Ghi nhớ đăng nhập
+            // 'error': vd. bấm Đăng nhập trên trang để quá lâu (lỗi 419 được đưa về đây kèm lời nhắc)
+            'status' => session('status') ?: session('error'),
+            // Mở app riêng (vd. Chấm công) khi chưa đăng nhập: trang định vào có ?pwa=
             'app' => $this->apps->fromUrl(session('url.intended')),
         ]);
     }
@@ -38,7 +39,8 @@ class AuthenticatedSessionController extends Controller
 
     public function destroy(Request $request): RedirectResponse
     {
-        Auth::guard('web')->logout();
+        // Chỉ đăng xuất máy đang dùng; logout() sẽ đổi mã ghi nhớ và làm văng các máy khác cùng tài khoản
+        Auth::guard('web')->logoutCurrentDevice();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
