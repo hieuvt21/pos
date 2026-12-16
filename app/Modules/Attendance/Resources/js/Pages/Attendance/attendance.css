@@ -234,3 +234,15 @@ td.is-rejected .cc-cell { background: #fee2e2; color: #b91c1c; }
 @media (min-width: 600px) and (max-width: 1023px) {
     .cc-stafftable tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.5rem; }
 }
+
+/* Gợi ý cài app Chấm công lên màn hình chính */
+.cc-install { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 0.6rem 0.7rem 0.8rem; }
+.cc-install img { flex: none; width: 2.75rem; height: 2.75rem; border-radius: 0.75rem; box-shadow: 0 3px 10px rgba(28, 58, 68, 0.16); }
+.cc-install-text { flex: 1; min-width: 0; margin: 0; display: grid; gap: 0.1rem; line-height: 1.35; }
+.cc-install-text span { color: var(--app-muted); font-size: 0.84rem; }
+.cc-install .p-button { flex: none; }
+@media (max-width: 479px) {
+    .cc-install { flex-wrap: wrap; row-gap: 0.5rem; }
+    .cc-install-text { flex-basis: calc(100% - 6.75rem); }
+    .cc-install > .p-button:not(.p-button-icon-only) { order: 4; margin-left: 3.5rem; }
+}

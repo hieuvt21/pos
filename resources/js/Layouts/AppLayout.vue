@@ -7,10 +7,12 @@ import ConfirmDialog from 'primevue/confirmdialog';
 import Drawer from 'primevue/drawer';
 import Menu from 'primevue/menu';
 import Toast from 'primevue/toast';
+import InstallAppHelp from '@/Components/InstallAppHelp.vue';
 import NotificationBell from '@/Components/NotificationBell.vue';
 import SidebarNav from '@/Components/SidebarNav.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import { useBranding } from '@/composables/useBranding';
+import { useInstallApp } from '@/composables/useInstallApp';
 import { usePermission } from '@/composables/usePermission';
 import { useUiSettings } from '@/composables/useUiSettings';
 import { roleLabel } from '@/utils/labels';
@@ -32,11 +34,17 @@ const shortcuts = computed(() => page.props.shortcuts ?? []);
 const isCurrent = (s) => route().current(s.match ?? s.route);
 const badgeText = (n) => (n > 99 ? '99+' : String(n));
 
-const userItems = [
+const { app: pwaApp, standalone, install } = useInstallApp();
+
+const userItems = computed(() => [
     { label: 'Hồ sơ cá nhân', icon: 'pi pi-user', command: () => router.visit(route('profile.edit')) },
+    // Cài app của trang đang mở (trang Chấm công thì cài app Chấm công); đang mở trong app thì ẩn
+    ...(pwaApp.value && !standalone.value
+        ? [{ label: `Cài app ${pwaApp.value.name}`, icon: 'pi pi-download', command: install }]
+        : []),
     { separator: true },
     { label: 'Đăng xuất', icon: 'pi pi-sign-out', command: () => router.post(route('logout')) },
-];
+]);
 
 // Hiện thông báo flash từ server (with('success') / with('error'))
 watch(
@@ -116,5 +124,6 @@ watch(
 
         <Toast position="top-right" />
         <ConfirmDialog />
+        <InstallAppHelp />
     </div>
 </template>

@@ -3,6 +3,7 @@
 namespace App\Modules\Core;
 
 use App\Modules\Core\Console\SyncCommand;
+use App\Modules\Core\Support\InstallableApps;
 use App\Modules\Core\Support\ModuleRegistry;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
@@ -17,6 +18,7 @@ class CoreServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(ModuleRegistry::class, fn () => new ModuleRegistry(app_path('Modules')));
+        $this->app->scoped(InstallableApps::class); // app cài lên màn hình chính (PWA)
 
         // Module nào có <Ten>ServiceProvider riêng thì đăng ký luôn
         foreach (glob(app_path('Modules').'/*', GLOB_ONLYDIR) ?: [] as $dir) {

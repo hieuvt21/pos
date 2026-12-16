@@ -5,7 +5,6 @@ namespace App\Modules\Core\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Core\Models\AppNotification;
 use App\Modules\Core\Models\PushSubscription;
-use App\Modules\Core\Models\Setting;
 use App\Modules\Core\Support\WebPush;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,14 +17,6 @@ use Throwable;
  */
 class NotificationController extends Controller
 {
-    /** Màu đậm (mức 600) của từng chủ đề, dùng cho thanh trạng thái khi mở app từ màn hình chính. */
-    private const THEME_COLORS = [
-        'teal' => '#0d9488', 'emerald' => '#059669', 'green' => '#16a34a', 'lime' => '#65a30d', 'cyan' => '#0891b2',
-        'sky' => '#0284c7', 'blue' => '#2563eb', 'indigo' => '#4f46e5', 'violet' => '#7c3aed', 'purple' => '#9333ea',
-        'fuchsia' => '#c026d3', 'pink' => '#db2777', 'rose' => '#e11d48', 'red' => '#dc2626', 'orange' => '#ea580c',
-        'amber' => '#d97706', 'slate' => '#475569',
-    ];
-
     public function feed(Request $request): JsonResponse
     {
         $userId = $request->user()->id;
@@ -93,25 +84,6 @@ class NotificationController extends Controller
         PushSubscription::where('user_id', $request->user()->id)->where('endpoint_hash', hash('sha256', $endpoint))->delete();
 
         return response()->json(['ok' => true]);
-    }
-
-    /** Tệp manifest để "Thêm vào màn hình chính" (iPhone chỉ nhận thông báo đẩy khi mở app từ màn hình chính). */
-    public function manifest(): JsonResponse
-    {
-        $branding = Setting::branding();
-        $icon = $branding['logo']['type'] === 'image' && $branding['logo']['image_url'] ? $branding['logo']['image_url'] : null;
-
-        return response()->json([
-            'name' => $branding['name'],
-            'short_name' => Str::limit($branding['name'], 12, ''),
-            'start_url' => '/',
-            'scope' => '/',
-            'display' => 'standalone',
-            'background_color' => '#ffffff',
-            'theme_color' => $branding['theme'] === 'custom' ? $branding['theme_custom'] : (self::THEME_COLORS[$branding['theme']] ?? '#0d9488'),
-            'lang' => 'vi',
-            'icons' => $icon ? [['src' => $icon, 'sizes' => '512x512', 'purpose' => 'any']] : [],
-        ], 200, ['Content-Type' => 'application/manifest+json']);
     }
 
     private function pushKey(): ?string

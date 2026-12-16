@@ -1,0 +1,149 @@
+<?php
+
+use App\Models\User;
+use App\Modules\Core\Models\Setting;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia as Assert;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->withoutVite();
+    $this->artisan('pos:sync');
+    $this->manager = iaUser('manager');
+    $this->cashier = iaUser('cashier');
+});
+
+afterEach(function () {
+    // ảnh app tải lên trong test
+    foreach (glob(public_path('uploads/branding/app-attendance-*')) ?: [] as $file) {
+        @unlink($file);
+    }
+});
+
+function iaUser(?string $role): User
+{
+    $u = User::factory()->create();
+    if ($role) {
+        $u->assignRole($role);
+    }
+
+    return $u;
+}
+
+/** Nội dung ảnh PNG mà route biểu tượng trả về. */
+function iaPng(TestResponse $res): string
+{
+    return file_get_contents($res->baseResponse->getFile()->getPathname());
+}
+
+it('manifest app chính: biểu tượng PNG vẽ sẵn theo màu và chữ cái của cửa hàng', function () {
+    Setting::write(['shop_name' => 'Đông Á', 'theme' => 'purple']);
+
+    $m = $this->get('/manifest.webmanifest')->assertOk()
+        ->assertHeader('Content-Type', 'application/manifest+json')
+        ->assertJsonPath('id', '/')->assertJsonPath('start_url', '/')->assertJsonPath('display', 'standalone')
+        ->assertJsonPath('name', 'Đông Á')->assertJsonPath('theme_color', '#9333ea')
+        ->json();
+
+    expect(collect($m['icons'])->pluck('purpose')->all())->toBe(['any', 'any', 'maskable']);
+
+    $png = iaPng($this->get($m['icons'][1]['src'])->assertOk()->assertHeader('Content-Type', 'image/png'));
+    expect(getimagesizefromstring($png))->toMatchArray([0 => 512, 1 => 512]);
+});
+
+it('manifest app Chấm công: id riêng, mở thẳng trang chấm công, cùng phạm vi "/"', function () {
+    $m = $this->get('/apps/attendance/manifest.webmanifest')->assertOk()
+        ->assertJsonPath('id', '/app/attendance')
+        ->assertJsonPath('name', 'Chấm công')
+        ->assertJsonPath('start_url', '/attendance?pwa=attendance')
+        ->assertJsonPath('scope', '/')
+        ->json();
+
+    $apple = iaPng($this->get(str_replace('any-192', 'apple-180', $m['icons'][0]['src']))->assertOk());
+    expect(getimagesizefromstring($apple))->toMatchArray([0 => 180, 1 => 180]);
+
+    $this->get('/apps/khong-co/manifest.webmanifest')->assertNotFound();
+    $this->get('/apps/attendance/icon-any-100.png')->assertNotFound();
+    $this->get('/apps/attendance/icon-tron-192.png')->assertNotFound();
+});
+
+it('trang Chấm công gắn manifest app Chấm công, trang khác gắn app chính', function () {
+    $this->actingAs($this->cashier)->get(route('attendance.index'))->assertOk()
+        ->assertSee('/apps/attendance/manifest.webmanifest', false)
+        ->assertSee('apple-touch-icon', false)
+        ->assertInertia(fn (Assert $p) => $p->where('pwa.key', 'attendance')->where('pwa.name', 'Chấm công'));
+
+    $this->actingAs($this->cashier)->get(route('profile.edit'))->assertOk()
+        ->assertSee('href="/manifest.webmanifest"', false)
+        ->assertInertia(fn (Assert $p) => $p->where('pwa.key', 'main')->where('pwa.manifest', '/manifest.webmanifest'));
+});
+
+it('quản lý đổi tên, ảnh app Chấm công; nhân viên không đổi được', function () {
+    $before = $this->get('/apps/attendance/manifest.webmanifest')->json('icons.0.src');
+
+    $this->actingAs($this->cashier)->post(route('apps.update', 'attendance'), ['name' => 'Điểm danh'])->assertForbidden();
+    $this->actingAs($this->manager)->post(route('apps.update', 'main'), ['name' => 'X'])->assertNotFound();
+
+    $this->actingAs($this->manager)->post(route('apps.update', 'attendance'), [
+        'name' => '  Điểm danh ',
+        'image' => UploadedFile::fake()->image('logo.png', 300, 200),
+    ])->assertRedirect()->assertSessionHas('success');
+
+    $own = Setting::json('app_attendance', []);
+    expect($own['name'])->toBe('Điểm danh')
+        ->and($own['image'])->toStartWith('uploads/branding/app-attendance-')
+        ->and(is_file(public_path($own['image'])))->toBeTrue();
+
+    $m = $this->get('/apps/attendance/manifest.webmanifest')->assertJsonPath('name', 'Điểm danh')->json();
+    expect($m['icons'][0]['src'])->not->toBe($before);
+    $png = iaPng($this->get($m['icons'][2]['src'])->assertOk());
+    expect(getimagesizefromstring($png))->toMatchArray([0 => 512, 1 => 512]);
+
+    // Bỏ ảnh + tên trùng tên gốc = quay về mặc định
+    $this->actingAs($this->manager)->post(route('apps.update', 'attendance'), ['name' => 'Chấm công', 'remove_image' => true])->assertRedirect();
+    expect(Setting::json('app_attendance', []))->toBe(['name' => null, 'image' => null])
+        ->and(is_file(public_path($own['image'])))->toBeFalse();
+    $this->get('/apps/attendance/manifest.webmanifest')->assertJsonPath('name', 'Chấm công')->assertJsonPath('icons.0.src', $before);
+});
+
+it('kiểm tra ảnh và tên app', function () {
+    $this->actingAs($this->manager)->post(route('apps.update', 'attendance'), [
+        'name' => str_repeat('a', 31),
+        'image' => UploadedFile::fake()->image('nho.png', 100, 100),
+    ])->assertSessionHasErrors(['name', 'image']);
+
+    $this->actingAs($this->manager)->post(route('apps.update', 'attendance'), [
+        'image' => UploadedFile::fake()->create('a.pdf', 10, 'application/pdf'),
+    ])->assertSessionHasErrors('image');
+});
+
+it('trang Cài đặt chấm công có ô App Chấm công', function () {
+    $this->actingAs($this->manager)->get(route('attendance.settings'))->assertOk()
+        ->assertInertia(fn (Assert $p) => $p->component('Attendance/Settings', false)
+            ->where('app.key', 'attendance')->where('app.default_name', 'Chấm công')
+            ->where('app.has_image', false)->where('app.glyph', 'pi-map-marker'));
+});
+
+it('mở app Chấm công khi chưa đăng nhập: bật sẵn ghi nhớ, đăng nhập xong về trang chấm công', function () {
+    $this->get('/attendance?pwa=attendance')->assertRedirect(route('login'));
+    $this->get(route('login'))->assertInertia(fn (Assert $p) => $p->where('app.key', 'attendance')->where('app.name', 'Chấm công'));
+
+    $this->post('/login', ['login' => $this->cashier->email, 'password' => 'password', 'remember' => true])
+        ->assertRedirect('/attendance?pwa=attendance');
+});
+
+it('đăng nhập lại trong app Chấm công (không có trang định vào) thì về trang chấm công', function () {
+    $this->get(route('login'))->assertInertia(fn (Assert $p) => $p->where('app', null));
+
+    $this->post('/login', ['login' => $this->cashier->email, 'password' => 'password', 'app' => 'attendance'])
+        ->assertRedirect(route('attendance.index', absolute: false));
+    $this->post('/logout');
+
+    // không có quyền chấm công, hoặc app không tồn tại: về trang chủ như thường
+    $nobody = iaUser(null);
+    $this->post('/login', ['login' => $nobody->email, 'password' => 'password', 'app' => 'attendance'])
+        ->assertRedirect(route($nobody->homeRoute(), absolute: false));
+});

@@ -22,6 +22,14 @@ class Setting extends Model
         'pi-star', 'pi-bolt', 'pi-building', 'pi-home', 'pi-bookmark', 'pi-sun',
     ];
 
+    /** Màu đậm (mức 600) của từng chủ đề: thanh trạng thái và biểu tượng khi cài app lên màn hình chính. */
+    public const THEME_COLORS = [
+        'teal' => '#0d9488', 'emerald' => '#059669', 'green' => '#16a34a', 'lime' => '#65a30d', 'cyan' => '#0891b2',
+        'sky' => '#0284c7', 'blue' => '#2563eb', 'indigo' => '#4f46e5', 'violet' => '#7c3aed', 'purple' => '#9333ea',
+        'fuchsia' => '#c026d3', 'pink' => '#db2777', 'rose' => '#e11d48', 'red' => '#dc2626', 'orange' => '#ea580c',
+        'amber' => '#d97706', 'slate' => '#475569',
+    ];
+
     protected $fillable = ['key', 'value'];
 
     /** Toàn bộ cài đặt (có cache). Lỗi DB (chưa migrate) thì dùng giá trị mặc định. */
@@ -59,6 +67,14 @@ class Setting extends Model
     public static function putJson(string $key, array $value): void
     {
         static::write([$key => json_encode($value, JSON_UNESCAPED_UNICODE)]);
+    }
+
+    /** Màu chủ đề dạng #rrggbb (chủ đề có sẵn lấy mức 600, tự chọn thì lấy đúng màu đã chọn). */
+    public static function themeColor(): string
+    {
+        $b = static::branding();
+
+        return $b['theme'] === 'custom' ? $b['theme_custom'] : (self::THEME_COLORS[$b['theme']] ?? '#0d9488');
     }
 
     /** Thông tin liên hệ của cửa hàng (in lên hóa đơn). */

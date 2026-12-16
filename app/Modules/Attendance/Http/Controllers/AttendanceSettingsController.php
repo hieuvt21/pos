@@ -9,6 +9,7 @@ use App\Modules\Attendance\Models\Shift;
 use App\Modules\Attendance\Models\StaffSetting;
 use App\Modules\Attendance\Services\AttendanceService;
 use App\Modules\Attendance\Support\AttendanceSettings;
+use App\Modules\Core\Support\InstallableApps;
 use App\Modules\Core\Support\StaffDirectory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -41,6 +42,7 @@ class AttendanceSettingsController extends Controller
                 ];
             }, StaffDirectory::profiles($ids)),
             'modes' => collect(AttendanceRecord::MODE_LABELS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
+            'app' => app(InstallableApps::class)->settings('attendance'), // app Chấm công cài riêng lên màn hình chính
         ]);
     }
 

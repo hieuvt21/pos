@@ -4,6 +4,7 @@ use App\Modules\Core\Http\Controllers\AppearanceController;
 use App\Modules\Core\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Modules\Core\Http\Controllers\Auth\PasswordController;
 use App\Modules\Core\Http\Controllers\HomeController;
+use App\Modules\Core\Http\Controllers\InstallAppController;
 use App\Modules\Core\Http\Controllers\MemberTierController;
 use App\Modules\Core\Http\Controllers\NotificationController;
 use App\Modules\Core\Http\Controllers\ProfileController;
@@ -15,7 +16,12 @@ use Illuminate\Support\Facades\Route;
 // Không dùng closure trong file route để `php artisan route:cache` chạy được trên cPanel.
 
 Route::get('/', HomeController::class)->name('home');
-Route::get('/manifest.webmanifest', [NotificationController::class, 'manifest'])->name('manifest');
+// Cài app lên màn hình chính: manifest + biểu tượng (công khai, trình duyệt tải không kèm đăng nhập)
+Route::get('/manifest.webmanifest', [InstallAppController::class, 'manifest'])->name('manifest');
+Route::get('/apps/{app}/manifest.webmanifest', [InstallAppController::class, 'manifest'])
+    ->where('app', '[a-z][a-z0-9-]*')->name('apps.manifest');
+Route::get('/apps/{app}/icon-{variant}-{size}.png', [InstallAppController::class, 'icon'])
+    ->where(['app' => '[a-z][a-z0-9-]*', 'variant' => 'any|maskable|apple', 'size' => '[0-9]+'])->name('apps.icon');
 
 Route::middleware('guest')->group(function () {
     Route::get('login', [AuthenticatedSessionController::class, 'create'])->name('login');
@@ -34,6 +40,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/notifications/read', [NotificationController::class, 'read'])->middleware('throttle:60,1')->name('notifications.read');
     Route::post('/notifications/push', [NotificationController::class, 'subscribe'])->middleware('throttle:20,1')->name('notifications.push.subscribe');
     Route::delete('/notifications/push', [NotificationController::class, 'unsubscribe'])->middleware('throttle:20,1')->name('notifications.push.unsubscribe');
+
+    // Đổi tên, ảnh của app riêng (quyền do module khai báo, ví dụ attendance.settings)
+    Route::post('/apps/{app}', [InstallAppController::class, 'update'])
+        ->where('app', '[a-z][a-z0-9-]*')->middleware('throttle:20,1')->name('apps.update');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

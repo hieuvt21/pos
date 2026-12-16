@@ -10,6 +10,7 @@ import Tag from 'primevue/tag';
 import ToggleSwitch from 'primevue/toggleswitch';
 import AppDialog from '@/Components/AppDialog.vue';
 import FieldLabel from '@/Components/FieldLabel.vue';
+import InstallAppSettings from '@/Components/InstallAppSettings.vue';
 import TimeSelect from '@/Components/TimeSelect.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -22,6 +23,7 @@ const props = defineProps({
     shifts: { type: Array, default: () => [] },
     staff: { type: Array, default: () => [] },
     modes: { type: Array, default: () => [] },
+    app: { type: Object, default: null },
 });
 
 const confirm = useConfirm();
@@ -228,6 +230,12 @@ const modeLabel = (v) => props.modes.find((m) => m.value === v)?.label ?? '';
                         <Button icon="pi pi-trash" text rounded severity="danger" :aria-label="`Xóa ${s.name}`" @click="removeShift(s)" />
                     </li>
                 </ul>
+            </section>
+
+            <section v-if="app" class="app-panel cc-sec" aria-labelledby="st-app">
+                <h2 id="st-app" class="cc-h"><i class="pi pi-mobile" aria-hidden="true" /> App Chấm công</h2>
+                <p class="cc-muted">Nhân viên cài app này lên màn hình chính điện thoại: bấm vào là mở thẳng trang Chấm công, tự ghi nhớ đăng nhập. App chính vẫn dùng như cũ.</p>
+                <InstallAppSettings :app="app" />
             </section>
 
             <section class="app-panel cc-sec" aria-labelledby="st-staff">

@@ -2,12 +2,14 @@ import '../css/ui.css';
 import 'primeicons/primeicons.css';
 import './composables/useUiSettings'; // áp dụng ảnh nền đã lưu ngay khi mở app
 import { getBrandName, setBrandName } from './composables/useBranding';
+import { applyPwa, startInstallApp } from './composables/useInstallApp';
 import { installAutoCapitalize } from './utils/autoCapitalize';
 import { viLocale } from './utils/primevueLocale';
 
 installAutoCapitalize(); // quy tắc chung: tự viết hoa chữ cái đầu ở mọi ô nhập chữ
+startInstallApp(); // bắt lời mời cài app của trình duyệt càng sớm càng tốt
 
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, router } from '@inertiajs/vue3';
 import { createApp, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
 
@@ -77,6 +79,11 @@ createInertiaApp({
     },
     setup({ el, App, props, plugin }) {
         setBrandName(props.initialPage?.props?.branding?.name);
+        // Đổi trang thì đổi manifest + biểu tượng app theo (vd. trang Chấm công gợi ý cài app Chấm công)
+        applyPwa(props.initialPage?.props?.pwa);
+        // navigate: đổi trang, lùi/tiến; success: cả khi lưu form ở lại trang (vd. đổi tên app)
+        router.on('navigate', (event) => applyPwa(event.detail.page.props.pwa));
+        router.on('success', (event) => applyPwa(event.detail.page.props.pwa));
 
         return createApp({ render: () => h(App, props) })
             .use(plugin)

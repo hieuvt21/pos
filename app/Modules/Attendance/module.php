@@ -39,4 +39,17 @@ return [
     'shortcuts' => [
         ['label' => 'Chấm công', 'icon' => 'pi pi-map-marker', 'route' => 'attendance.index', 'can' => 'attendance.checkin', 'order' => 40],
     ],
+
+    // App riêng cài lên màn hình chính: mở là vào thẳng trang Chấm công (Core lo manifest, biểu tượng).
+    // Tên, ảnh đổi ở Cài đặt chấm công. Các trang khớp 'match' gợi ý cài app này thay cho app chính.
+    'apps' => [
+        'attendance' => [
+            'name' => 'Chấm công',
+            'icon' => 'pi-map-marker',
+            'route' => 'attendance.index',
+            'match' => 'attendance.*',
+            'can' => 'attendance.checkin',
+            'manage' => 'attendance.settings',
+        ],
+    ],
 ];

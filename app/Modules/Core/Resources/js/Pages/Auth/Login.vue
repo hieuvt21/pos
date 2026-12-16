@@ -6,14 +6,18 @@ import InputText from 'primevue/inputtext';
 import Password from 'primevue/password';
 import BrandMark from '@/Components/BrandMark.vue';
 import { useBranding } from '@/composables/useBranding';
+import { openedAppKey } from '@/composables/useInstallApp';
 
-defineProps({
+const props = defineProps({
     status: { type: String, default: '' },
+    app: { type: Object, default: null }, // app riêng (vd. Chấm công) đang mở trang đăng nhập
 });
 
 const { branding } = useBranding();
 
-const form = useForm({ login: '', password: '', remember: false });
+// Trong app riêng (mở từ biểu tượng trên màn hình chính): bật sẵn Ghi nhớ đăng nhập, đăng nhập xong về trang của app
+const appKey = props.app?.key ?? openedAppKey();
+const form = useForm({ login: '', password: '', remember: !!appKey, app: appKey });
 
 const submit = () => {
     form.post(route('login'), { onFinish: () => form.reset('password') });
@@ -31,7 +35,10 @@ const submit = () => {
             </div>
 
             <h1 class="app-auth-title">Đăng nhập</h1>
-            <p class="app-auth-sub">Dùng tên đăng nhập, số điện thoại hoặc email.</p>
+            <p class="app-auth-sub">
+                <template v-if="app">Đăng nhập để vào app <b>{{ app.name }}</b>. </template>
+                Dùng tên đăng nhập, số điện thoại hoặc email.
+            </p>
 
             <p v-if="status" class="app-auth-status" role="status">{{ status }}</p>
 

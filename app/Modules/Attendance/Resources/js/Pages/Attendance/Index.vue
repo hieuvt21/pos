@@ -7,6 +7,7 @@ import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import AppDialog from '@/Components/AppDialog.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useInstallApp } from '@/composables/useInstallApp';
 import { formatYmd, longDate, parseYmd } from '@/utils/date';
 import RecordLine from './Partials/RecordLine.vue';
 import { PLACE_ICON, WEEKDAY_SHORT, addMonth, classify, duration, meters, monthLabel, num, useGeolocation } from './attendance';
@@ -123,6 +124,27 @@ function goMonth(n) {
     router.get(route('attendance.index'), { month: addMonth(props.month.value, n) }, { preserveState: true, preserveScroll: true, only: ['month'] });
 }
 const s = computed(() => props.month.summary ?? {});
+
+// Gợi ý cài app Chấm công lên màn hình chính (ẩn khi đang mở trong app, hoặc đã bấm ẩn)
+const { app: pwaApp, standalone, install } = useInstallApp();
+const TIP_KEY = 'cc-install-tip';
+const readTip = () => {
+    try {
+        return localStorage.getItem(TIP_KEY) === 'off';
+    } catch {
+        return false;
+    }
+};
+const tipHidden = ref(readTip());
+const showInstall = computed(() => !standalone.value && pwaApp.value?.key === 'attendance' && !tipHidden.value);
+function hideTip() {
+    tipHidden.value = true;
+    try {
+        localStorage.setItem(TIP_KEY, 'off');
+    } catch {
+        /* trình duyệt chặn lưu trữ */
+    }
+}
 </script>
 
 <template>
@@ -205,6 +227,16 @@ const s = computed(() => props.month.summary ?? {});
                     <RecordLine v-for="r in today.records" :key="r.id" :record="r" />
                 </div>
             </section>
+
+            <aside v-if="showInstall" class="cc-install app-panel" :aria-label="`Cài app ${pwaApp.name}`">
+                <img v-if="pwaApp.icon" :src="pwaApp.icon" alt="" width="44" height="44" />
+                <p class="cc-install-text">
+                    <strong>App {{ pwaApp.name }}</strong>
+                    <span>Cài lên màn hình chính, bấm là vào thẳng trang chấm công.</span>
+                </p>
+                <Button label="Cài app" icon="pi pi-download" size="small" @click="install" />
+                <Button icon="pi pi-times" text rounded severity="secondary" size="small" aria-label="Ẩn gợi ý cài app" @click="hideTip" />
+            </aside>
 
             <section class="cc-month app-panel" aria-labelledby="cc-month-title">
                 <header class="cc-month-head">
