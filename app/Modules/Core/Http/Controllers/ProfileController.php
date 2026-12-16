@@ -28,6 +28,7 @@ class ProfileController extends Controller
                 'avatar_url' => $user->avatar_url,
             ],
             'avatarPresets' => User::avatarPresets(),
+            'notify' => ProfileNotifyController::props($user),
         ]);
     }
 

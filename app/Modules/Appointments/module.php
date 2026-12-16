@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Appointments\Support\AppointmentCounter;
+use App\Modules\Appointments\Support\AppointmentNotices;
 
 return [
     'label' => 'Lịch hẹn',
@@ -14,6 +15,15 @@ return [
                 'manage' => 'Đặt, sửa, hủy lịch và đánh dấu khách đã đến',
             ],
         ],
+    ],
+
+    'notifications' => [
+        'appointment' => ['label' => 'Lịch hẹn mới / đổi / hủy', 'can' => 'appointments.view', 'defaults' => ['telegram' => true]],
+        'appointment.reminder' => ['label' => 'Nhắc lịch hẹn', 'can' => 'appointments.view', 'schedule' => true, 'hint' => 'Danh sách lịch hẹn hôm nay vào buổi sáng và nhắc trước giờ hẹn. Chỉ gửi cho nhân viên, không nhắn khách.', 'defaults' => ['telegram' => true]],
+    ],
+
+    'schedules' => [
+        [AppointmentNotices::class, 'run'],
     ],
 
     'default_roles' => [

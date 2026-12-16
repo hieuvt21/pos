@@ -12,6 +12,7 @@ use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleLine;
 use App\Modules\Sales\Models\SaleReturn;
 use App\Modules\Sales\Models\SaleReturnLine;
+use App\Modules\Sales\Support\SaleNotices;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -168,6 +169,8 @@ class SaleReturnService
                 $this->customers->offsetDebt($sale->customer_id, $calc['debt_offset'], 'sale_return', $return->id, $actorId, "Trừ nợ do trả hàng {$return->code}");
             }
         }
+
+        SaleNotices::returned($return, $sale, $actorId);
 
         return $return;
     }

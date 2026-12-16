@@ -24,7 +24,7 @@ return [
 
     // Loại thông báo gửi qua Notifier (chọn kênh ở Cài đặt > Thông báo)
     'notifications' => [
-        'attendance' => 'Nhân viên chấm công (vào / ra ca)',
+        'attendance' => ['label' => 'Nhân viên chấm công (vào / ra ca)', 'can' => 'attendance.view', 'hint' => 'Người nhận theo Cài đặt chấm công.'],
     ],
 
     // `attendance.board` không phải quyền: là cổng (Gate) = có quyền xem, hoặc cài đặt cho phép nhân viên xem của nhau

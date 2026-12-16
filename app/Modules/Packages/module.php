@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Packages\Support\PackageAlerts;
+use App\Modules\Packages\Support\PackageNotices;
 
 return [
     'label' => 'Gói của khách',
@@ -17,6 +18,18 @@ return [
                 'adjust' => 'Hoàn buổi sau 10 phút, gia hạn, tặng buổi, hủy và hoàn tiền gói',
             ],
         ],
+    ],
+
+    'notifications' => [
+        'package.sold' => ['label' => 'Khách mua combo / liệu trình', 'can' => 'customer_packages.view', 'defaults' => ['telegram' => true]],
+        'package.used' => ['label' => 'Khách dùng buổi', 'can' => 'customer_packages.view', 'defaults' => ['app' => false, 'telegram' => true]],
+        'package.cancelled' => ['label' => 'Hủy gói / hoàn tiền gói', 'can' => 'customer_packages.view', 'defaults' => ['telegram' => true]],
+        'package.expiring' => ['label' => 'Gói sắp hết hạn', 'can' => 'customer_packages.view', 'schedule' => true, 'hint' => 'Mỗi ngày một tin: các gói còn buổi sắp hết hạn.', 'defaults' => ['telegram' => true]],
+    ],
+
+    // Việc theo giờ (Core\Support\NotifyScheduler gọi với thời điểm hiện tại)
+    'schedules' => [
+        [PackageNotices::class, 'run'],
     ],
 
     'default_roles' => [

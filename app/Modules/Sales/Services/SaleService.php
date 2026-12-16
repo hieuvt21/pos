@@ -16,6 +16,7 @@ use App\Modules\Inventory\Services\StockService;
 use App\Modules\Packages\Services\PackageService;
 use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleLine;
+use App\Modules\Sales\Support\SaleNotices;
 use App\Modules\ServiceCatalog\Services\ServiceCatalogService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -259,6 +260,8 @@ class SaleService
                 $this->customers->addDebt($customer['id'], $debt, 'sale', $sale->id, $actorId, 'Hóa đơn '.$sale->code);
             }
         }
+
+        SaleNotices::created($sale, $actorId, $customer && $debt > 0 ? $this->customers->debtBalance($customer['id']) : null);
 
         return $sale->load(['lines', 'payments']);
     }

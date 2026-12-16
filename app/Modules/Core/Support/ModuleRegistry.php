@@ -99,21 +99,62 @@ final class ModuleRegistry
     }
 
     /**
-     * Loại thông báo các module gửi qua `Notifier` (khóa `notifications` của module.php: loại => nhãn),
-     * dùng cho bảng chọn kênh ở Cài đặt > Thông báo.
+     * Loại thông báo các module gửi qua `Notifier` (khóa `notifications` của module.php), dùng cho bảng chọn kênh
+     * ở Cài đặt > Thông báo và Hồ sơ > Thông báo. Mỗi loại: `'loai' => 'Nhãn'` hoặc
+     * `'loai' => ['label', 'can' => quyền người nhận trong app, 'hint', 'schedule' => true (gửi theo giờ),
+     * 'defaults' => ['app' => bool, 'telegram' => bool, 'email' => bool]]`.
      *
-     * @return list<array{key: string, label: string, module: string}>
+     * @return list<array{key: string, label: string, module: string, can: ?string, hint: ?string, schedule: bool, defaults: array<string, bool>}>
      */
     public function notificationTypes(): array
     {
         $types = [];
         foreach ($this->modules() as $module) {
-            foreach ($module['notifications'] ?? [] as $key => $label) {
-                $types[$key] ??= ['key' => (string) $key, 'label' => (string) $label, 'module' => (string) ($module['label'] ?? $module['name'])];
+            foreach ($module['notifications'] ?? [] as $key => $def) {
+                $def = is_array($def) ? $def : ['label' => $def];
+                $types[$key] ??= [
+                    'key' => (string) $key,
+                    'label' => (string) ($def['label'] ?? $key),
+                    'module' => (string) ($module['label'] ?? $module['name']),
+                    'can' => $def['can'] ?? null,
+                    'hint' => $def['hint'] ?? null,
+                    'schedule' => (bool) ($def['schedule'] ?? false),
+                    'defaults' => array_map('boolval', (array) ($def['defaults'] ?? [])),
+                ];
             }
         }
 
         return array_values($types);
+    }
+
+    /** @return array{key: string, label: string, module: string, can: ?string, hint: ?string, schedule: bool, defaults: array<string, bool>}|null */
+    public function notificationType(string $key): ?array
+    {
+        foreach ($this->notificationTypes() as $type) {
+            if ($type['key'] === $key) {
+                return $type;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Việc chạy theo giờ của các module (khóa `schedules` của module.php: danh sách [Class::class, 'method']),
+     * gọi bởi `NotifyScheduler` với thời điểm hiện tại.
+     *
+     * @return list<mixed>
+     */
+    public function schedules(): array
+    {
+        $out = [];
+        foreach ($this->modules() as $module) {
+            foreach ($module['schedules'] ?? [] as $task) {
+                $out[] = $task;
+            }
+        }
+
+        return $out;
     }
 
     /** @return list<string> */

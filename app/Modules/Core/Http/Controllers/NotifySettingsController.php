@@ -6,10 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Modules\Core\Models\NotificationDelivery;
 use App\Modules\Core\Support\ModuleRegistry;
 use App\Modules\Core\Support\NotifyChannels;
+use App\Modules\Core\Support\NotifyScheduler;
+use App\Modules\Core\Support\StaffDirectory;
 use App\Modules\Core\Support\TelegramBot;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -25,6 +29,8 @@ class NotifySettingsController extends Controller
     {
         $config = NotifyChannels::config();
         $types = array_map(fn (array $t) => $t + ['route' => NotifyChannels::route($t['key'], $config)], $registry->notificationTypes());
+        $recent = NotificationDelivery::latest('id')->limit(30)->pluck('user_id')->filter()->all();
+        $names = StaffDirectory::names($recent);
 
         return Inertia::render('NotifySettings/Edit', [
             'telegram' => [
@@ -44,10 +50,16 @@ class NotifySettingsController extends Controller
                 'to' => implode(', ', $config['email']['to']),
             ],
             'types' => $types,
+            'options' => $config['options'],
+            'cron' => [
+                'url' => route('notify.cron', NotifyChannels::cronKey()),
+                'command' => 'php '.base_path('artisan').' pos:notify',
+                'last_run' => ($last = NotifyScheduler::lastRun()) ? Carbon::parse($last)->format('H:i d/m/Y') : null,
+            ],
             'ready' => ['telegram' => NotifyChannels::ready('telegram', $config), 'email' => NotifyChannels::ready('email', $config)],
             'deliveries' => NotificationDelivery::latest('id')->limit(30)->get()->map(fn (NotificationDelivery $d) => [
                 'id' => $d->id,
-                'channel' => NotifyChannels::LABELS[$d->channel] ?? $d->channel,
+                'channel' => (NotifyChannels::LABELS[$d->channel] ?? $d->channel).($d->user_id ? ' riêng: '.($names[$d->user_id] ?? 'đã xóa') : ''),
                 'title' => $d->title,
                 'status' => $d->status,
                 'error' => $d->error,
@@ -85,20 +97,74 @@ class NotifySettingsController extends Controller
             'types.*.email' => ['boolean'],
         ]);
 
-        $known = array_column($registry->notificationTypes(), 'key');
-        $types = [];
-        foreach ($known as $key) {
-            $row = $data['types'][$key] ?? [];
+        // Chỉ lưu loại có gửi lên; loại không gửi giữ cài cũ (hoặc mặc định của loại)
+        $config = NotifyChannels::config();
+        $types = $config['types'];
+        foreach (array_column($registry->notificationTypes(), 'key') as $key) {
+            if (! isset($data['types'][$key])) {
+                continue;
+            }
+            $current = NotifyChannels::route($key, $config);
             foreach (NotifyChannels::CHANNELS as $channel) {
-                $types[$key][$channel] = (bool) ($row[$channel] ?? NotifyChannels::DEFAULT_ROUTE[$channel]);
+                $types[$key][$channel] = (bool) ($data['types'][$key][$channel] ?? $current[$channel]);
             }
         }
-
-        $config = NotifyChannels::config();
-        $config['types'] = $types;
+        $config['types'] = array_intersect_key($types, array_flip(array_column($registry->notificationTypes(), 'key')));
         NotifyChannels::save($config);
 
         return back()->with('success', 'Đã lưu loại thông báo.');
+    }
+
+    /** Giờ gửi tin theo giờ và ngưỡng báo đơn hàng. */
+    public function updateOptions(Request $request): RedirectResponse
+    {
+        $time = ['required', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'];
+        $data = $request->validate([
+            'appointment_digest' => $time,
+            'appointment_before' => ['required', 'integer', 'min:0', 'max:720'],
+            'package_expiring_time' => $time,
+            'package_expiring_days' => ['required', 'integer', 'min:1', 'max:60'],
+            'daily_summary' => $time,
+            'sale_min_total' => ['required', 'numeric', 'min:0', 'max:100000000000'],
+        ], [
+            '*.regex' => 'Giờ dạng HH:MM, ví dụ 07:00.',
+            'appointment_before.max' => 'Tối đa 720 phút (12 tiếng).',
+            'package_expiring_days.min' => 'Ít nhất 1 ngày.',
+            'package_expiring_days.max' => 'Tối đa 60 ngày.',
+        ]);
+
+        $config = NotifyChannels::config();
+        $config['options'] = [
+            'appointment_digest' => $data['appointment_digest'],
+            'appointment_before' => (int) $data['appointment_before'],
+            'package_expiring_time' => $data['package_expiring_time'],
+            'package_expiring_days' => (int) $data['package_expiring_days'],
+            'daily_summary' => $data['daily_summary'],
+            'sale_min_total' => (float) $data['sale_min_total'],
+        ];
+        NotifyChannels::save($config);
+
+        return back()->with('success', 'Đã lưu giờ gửi.');
+    }
+
+    /** Tạo khóa cron mới (đường dẫn cũ hết dùng được). */
+    public function resetCronKey(): RedirectResponse
+    {
+        $config = NotifyChannels::config();
+        $config['cron_key'] = Str::random(32);
+        NotifyChannels::save($config);
+
+        return back()->with('success', 'Đã đổi đường dẫn cron. Nhớ cập nhật lại ở nơi gọi.');
+    }
+
+    /** Đường dẫn cron (không cần đăng nhập, khóa bí mật trong đường dẫn). */
+    public function cron(string $key): JsonResponse
+    {
+        if (! hash_equals(NotifyChannels::cronKey(), $key)) {
+            abort(404);
+        }
+
+        return response()->json(['ok' => true, 'tasks' => NotifyScheduler::run()]);
     }
 
     /** Gửi thử bằng thông tin đang nhập trên form (chưa cần lưu). */

@@ -4,6 +4,7 @@ namespace App\Modules\Appointments\Services;
 
 use App\Modules\Appointments\Models\Appointment;
 use App\Modules\Appointments\Support\AppointmentCounter;
+use App\Modules\Appointments\Support\AppointmentNotices;
 use App\Modules\Core\Support\DocumentNumber;
 use App\Modules\Core\Support\StaffDirectory;
 use App\Modules\Customers\Services\CustomerService;
@@ -166,8 +167,9 @@ class AppointmentService
         });
 
         AppointmentCounter::forget();
+        AppointmentNotices::changed($appointment->load('items'), AppointmentNotices::NEW, $actorId);
 
-        return $appointment->load('items');
+        return $appointment;
     }
 
     /**
@@ -176,7 +178,7 @@ class AppointmentService
      *
      * @throws ValidationException
      */
-    public function update(int $id, array $data): Appointment
+    public function update(int $id, array $data, ?int $actorId = null): Appointment
     {
         $appointment = DB::transaction(function () use ($id, $data) {
             $a = Appointment::whereKey($id)->lockForUpdate()->firstOrFail();
@@ -205,8 +207,9 @@ class AppointmentService
         });
 
         AppointmentCounter::forget();
+        AppointmentNotices::changed($appointment->load('items'), AppointmentNotices::UPDATED, $actorId);
 
-        return $appointment->load('items');
+        return $appointment;
     }
 
     /** Khách đã đến. */
@@ -228,12 +231,15 @@ class AppointmentService
             throw ValidationException::withMessages(['reason' => 'Vui lòng nhập lý do hủy.']);
         }
 
-        return $this->changeStatus($id, function (Appointment $a) use ($reason, $actorId) {
+        $appointment = $this->changeStatus($id, function (Appointment $a) use ($reason, $actorId) {
             if ($a->status !== Appointment::BOOKED) {
                 throw ValidationException::withMessages(['reason' => 'Lịch này không còn ở trạng thái chờ đến.']);
             }
             $a->update(['status' => Appointment::CANCELLED, 'cancelled_at' => now(), 'cancelled_by' => $actorId, 'cancel_reason' => mb_substr($reason, 0, 500)]);
         });
+        AppointmentNotices::changed($appointment, AppointmentNotices::CANCELLED, $actorId);
+
+        return $appointment;
     }
 
     /** Đưa lịch đã đến / đã hủy về chờ đến (bấm nhầm). */

@@ -14,6 +14,7 @@ use App\Modules\Packages\Models\CustomerPackageAdjustment;
 use App\Modules\Packages\Models\CustomerPackageItem;
 use App\Modules\Packages\Models\CustomerPackageUse;
 use App\Modules\Packages\Support\PackageAlerts;
+use App\Modules\Packages\Support\PackageNotices;
 use App\Modules\ServiceCatalog\Services\ServiceCatalogService;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -178,6 +179,7 @@ class PackageService
         }
 
         PackageAlerts::forget();
+        PackageNotices::sold($package, $actor);
 
         return $package->load('items');
     }
@@ -253,6 +255,7 @@ class PackageService
 
         $item->forceFill(['used_qty' => $item->used_qty + $quantity])->save();
         $this->refreshCompletion($package);
+        PackageNotices::used($package, $item, $quantity, $staffId, $recordedBy);
 
         return $use;
     }
@@ -612,6 +615,7 @@ class PackageService
             }
 
             CustomerPackageAdjustment::create(['customer_package_id' => $package->id, 'type' => CustomerPackageAdjustment::CANCEL, 'amount' => $refund, 'reason' => $reason, 'created_by' => $actorId]);
+            PackageNotices::cancelled($package, $actorId);
 
             return $package->load('items');
         });

@@ -63,8 +63,11 @@ it('chỉ người có quyền cài đặt mới vào được trang; trang khô
         ->where('ready.telegram', true)
         ->missing('telegram.token')
         ->missing('email.password')
-        ->where('types.0.key', 'attendance')
-        ->where('types.0.route', ['app' => true, 'telegram' => false, 'email' => false]));
+        ->where('types', fn ($types) => collect($types)->firstWhere('key', 'attendance')['route'] === ['app' => true, 'telegram' => false, 'email' => false]
+            // loại có mặc định riêng: đơn hàng mới không ghi chuông, gửi nhóm Telegram
+            && collect($types)->firstWhere('key', 'sale.created')['route'] === ['app' => false, 'telegram' => true, 'email' => false])
+        ->where('options.appointment_digest', '07:00')
+        ->where('cron.url', fn ($url) => str_contains($url, '/cron/notify/')));
 
     expect($page->getContent())->not->toContain(NS_TOKEN)->not->toContain('abcdefghijklmnop');
     // Mã lưu dạng mã hóa; mật khẩu ứng dụng Gmail bỏ khoảng trắng
@@ -106,6 +109,7 @@ it('loại thông báo chọn kênh: gửi Telegram + email một lần cho cử
     $this->actingAs($this->admin)->put(route('notify-settings.types'), [
         'types' => ['attendance' => ['app' => true, 'telegram' => true, 'email' => true], 'la' => ['app' => false]],
     ])->assertSessionHasNoErrors();
+    // chỉ lưu loại có gửi lên và có khai báo
     expect(NotifyChannels::config()['types'])->toBe(['attendance' => ['app' => true, 'telegram' => true, 'email' => true]]);
 
     Notifier::send([$this->admin->id, $this->cashier->id], 'attendance', 'Lan vào ca', '08:00 · Tại <cửa hàng>', '/attendance/board');

@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Modules\Core\Http\Middleware\EnsurePasswordIsChanged;
+use App\Modules\Core\Http\Middleware\RunNotifySchedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -18,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             HandleInertiaRequests::class,
             EnsurePasswordIsChanged::class,
+            RunNotifySchedule::class, // "cron giả": tin theo giờ (nhắc lịch hẹn, tổng kết ngày...)
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

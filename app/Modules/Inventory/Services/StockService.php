@@ -4,6 +4,7 @@ namespace App\Modules\Inventory\Services;
 
 use App\Modules\Catalog\Contracts\StockReader;
 use App\Modules\Catalog\Services\CatalogService;
+use App\Modules\Core\Support\Notifier;
 use App\Modules\Inventory\Exceptions\InsufficientStockException;
 use App\Modules\Inventory\Exceptions\InvalidStockQuantityException;
 use App\Modules\Inventory\Exceptions\StockException;
@@ -82,7 +83,11 @@ class StockService implements StockReader
                 throw new InsufficientStockException($productId, $level->on_hand, $q);
             }
 
-            return $this->record($level, $new, 'issue', -$q, $reason, $profile['cost_price'], $reference, $documentId);
+            $old = (float) $level->on_hand;
+            $movement = $this->record($level, $new, 'issue', -$q, $reason, $profile['cost_price'], $reference, $documentId);
+            $this->notifyIfLow($profile, $old, $new);
+
+            return $movement;
         });
     }
 
@@ -126,7 +131,11 @@ class StockService implements StockReader
                 return null;
             }
 
-            return $this->record($level, $target, 'count', $diff, $reason, $profile['cost_price'], $reference, $documentId);
+            $old = (float) $level->on_hand;
+            $movement = $this->record($level, $target, 'count', $diff, $reason, $profile['cost_price'], $reference, $documentId);
+            $this->notifyIfLow($profile, $old, $target);
+
+            return $movement;
         });
     }
 
@@ -196,6 +205,29 @@ class StockService implements StockReader
         ]);
 
         return StockLevel::where('product_id', $productId)->lockForUpdate()->firstOrFail();
+    }
+
+    /** Báo "sắp hết" / "hết hàng" một lần, đúng lúc tồn vượt xuống dưới mức tối thiểu (hoặc về 0). */
+    private function notifyIfLow(array $profile, float $old, float $new): void
+    {
+        $min = (float) $profile['min_stock'];
+        $out = $old > 0 && $new <= 0;
+        $low = $min > 0 && $old > $min && $new <= $min && $new > 0;
+        if (! $out && ! $low) {
+            return;
+        }
+        $p = $this->catalog->productBrief((int) $profile['id']);
+        $name = $p['name'] ?? 'Sản phẩm';
+        $unit = $p['unit'] ?? '';
+        $qty = fn (float $n) => rtrim(rtrim(number_format($n, 3, ',', '.'), '0'), ',');
+
+        Notifier::event(
+            'stock.low',
+            ($out ? 'Hết hàng: ' : 'Sắp hết hàng: ').$name,
+            'Còn '.$qty($new).($unit ? ' '.$unit : '').($min > 0 ? ' · tối thiểu '.$qty($min) : ''),
+            route('inventory.index', ['search' => $p['code'] ?? null], false),
+            ['product_id' => $profile['id']],
+        );
     }
 
     private function record(StockLevel $level, float $newBalance, string $type, float $signedQty, string $reason, float $unitCost, ?Model $reference, ?int $documentId): StockMovement

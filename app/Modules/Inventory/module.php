@@ -20,6 +20,10 @@ return [
         ],
     ],
 
+    'notifications' => [
+        'stock.low' => ['label' => 'Hàng sắp hết / hết hàng', 'can' => 'inventory.view', 'hint' => 'Báo một lần khi tồn xuống tới mức tối thiểu của sản phẩm.', 'defaults' => ['telegram' => true]],
+    ],
+
     'default_roles' => [
         'manager' => ['inventory.view', 'inventory.receive', 'inventory.issue', 'inventory.count', 'inventory.cost', 'inventory.settings'],
         'warehouse' => ['inventory.view', 'inventory.receive', 'inventory.issue', 'inventory.count', 'inventory.cost'],

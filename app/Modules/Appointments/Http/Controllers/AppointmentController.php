@@ -100,7 +100,7 @@ class AppointmentController extends Controller
 
     public function update(Request $request, Appointment $appointment): RedirectResponse
     {
-        $updated = $this->appointments->update($appointment->id, $this->validated($request, false));
+        $updated = $this->appointments->update($appointment->id, $this->validated($request, false), $request->user()->id);
 
         return redirect()->route('appointments.index', ['date' => $updated->date->toDateString()])->with('success', 'Đã cập nhật lịch hẹn.');
     }

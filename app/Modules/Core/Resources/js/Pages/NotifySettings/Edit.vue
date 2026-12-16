@@ -15,11 +15,17 @@ import ToggleSwitch from 'primevue/toggleswitch';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import FieldLabel from '@/Components/FieldLabel.vue';
 import HelpTip from '@/Components/HelpTip.vue';
+import InputNumber from 'primevue/inputnumber';
+import TimeSelect from '@/Components/TimeSelect.vue';
+import { postJson } from '@/utils/postJson';
+import { useMoney } from '@/composables/useMoney';
 
 const props = defineProps({
     telegram: { type: Object, required: true },
     email: { type: Object, required: true },
     types: { type: Array, default: () => [] },
+    options: { type: Object, required: true },
+    cron: { type: Object, required: true },
     ready: { type: Object, required: true },
     deliveries: { type: Array, default: () => [] },
 });
@@ -29,41 +35,47 @@ const tab = ref('types');
 const saveOptions = { preserveScroll: true, preserveState: true };
 
 const CHANNELS = [
-    { key: 'app', label: 'App', icon: 'pi pi-bell', hint: 'Chuông trên thanh trên + thông báo đẩy về máy' },
-    { key: 'telegram', label: 'Telegram', icon: 'pi pi-send', hint: 'Gửi vào nhóm / chat Telegram của cửa hàng' },
-    { key: 'email', label: 'Email', icon: 'pi pi-envelope', hint: 'Gửi tới các email nhận' },
+    { key: 'app', label: 'Nhân viên', short: 'NV', icon: 'pi pi-users', hint: 'Gửi tới nhân viên liên quan: chuông + đẩy về máy, và Telegram / email riêng nếu họ bật ở Hồ sơ' },
+    { key: 'telegram', label: 'Nhóm Telegram', short: 'Nhóm TG', icon: 'pi pi-send', hint: 'Gửi một tin vào nhóm Telegram của cửa hàng' },
+    { key: 'email', label: 'Email chung', short: 'Email', icon: 'pi pi-envelope', hint: 'Gửi một thư tới các email nhận của cửa hàng' },
 ];
 
-/* ============ Gọi JSON (gửi thử, tìm nhóm) ============ */
-function xsrf() {
-    const m = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
-    return m ? decodeURIComponent(m[1]) : '';
-}
-async function post(url, body) {
-    const res = await fetch(url, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            'X-XSRF-TOKEN': xsrf(),
-        },
-        body: JSON.stringify(body),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.status === 422) return { ok: false, errors: data.errors ?? {}, message: data.message };
-    if (res.status === 429) return { ok: false, message: 'Bấm quá nhanh, đợi một phút rồi thử lại.' };
-    if (!res.ok) return { ok: false, message: `Lỗi máy chủ (${res.status}).` };
-    return data;
-}
-const firstErrors = (errors) => Object.fromEntries(Object.entries(errors ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]));
+const post = postJson;
 
 /* ============ Loại thông báo ============ */
 const typesForm = useForm({
     types: Object.fromEntries(props.types.map((t) => [t.key, { ...t.route }])),
 });
 const saveTypes = () => typesForm.put(route('notify-settings.types'), saveOptions);
+// Gom theo module, giữ thứ tự
+const typeGroups = computed(() => {
+    const groups = [];
+    for (const t of props.types) {
+        let g = groups.find((x) => x.module === t.module);
+        if (!g) groups.push((g = { module: t.module, items: [] }));
+        g.items.push(t);
+    }
+    return groups;
+});
+
+/* ============ Giờ gửi & tùy chọn ============ */
+const { money } = useMoney();
+const optForm = useForm({ ...props.options });
+const saveOpts = () => optForm.put(route('notify-settings.options'), saveOptions);
+const copied = ref('');
+async function copy(text, what) {
+    try {
+        await navigator.clipboard.writeText(text);
+        copied.value = what;
+        setTimeout(() => (copied.value = ''), 2000);
+    } catch {
+        copied.value = '';
+    }
+}
+function resetCron() {
+    if (!confirm('Tạo đường dẫn mới? Đường dẫn cũ sẽ không dùng được nữa.')) return;
+    router.post(route('notify-settings.cron_key'), {}, saveOptions);
+}
 
 /* ============ Telegram ============ */
 const tgForm = useForm({
@@ -97,7 +109,7 @@ async function findChats() {
     try {
         const r = await post(route('notify-settings.telegram.chats'), { token: tgForm.token });
         if (r.errors) {
-            tgForm.setError(firstErrors(r.errors));
+            tgForm.setError(r.errors);
             return;
         }
         if (!r.ok) {
@@ -122,8 +134,8 @@ async function testChannel(channel, form, result, busy) {
     try {
         const r = await post(route('notify-settings.test', channel), form.data());
         if (r.errors) {
-            form.setError(firstErrors(r.errors));
-            result.value = { ok: false, message: 'Chưa gửi được: kiểm tra lại các ô báo đỏ.' };
+            form.setError(r.errors);
+            result.value = { ok: false, message: r.message };
             return;
         }
         result.value = { ok: !!r.ok, message: r.message };
@@ -188,6 +200,7 @@ const failedCount = computed(() => props.deliveries.filter((d) => d.status === '
                     <Tab value="email">
                         Email <i v-if="ready.email" class="pi pi-check-circle nt-on" aria-label="đang bật" />
                     </Tab>
+                    <Tab value="options">Giờ gửi</Tab>
                     <Tab value="log">
                         Nhật ký gửi <span v-if="failedCount" class="nt-badge">{{ failedCount }}</span>
                     </Tab>
@@ -207,21 +220,28 @@ const failedCount = computed(() => props.deliveries.filter((d) => d.status === '
                             <div v-else class="nt-matrix" role="table" aria-label="Loại thông báo và kênh gửi">
                                 <div class="nt-mrow nt-mhead" role="row">
                                     <span role="columnheader">Loại thông báo</span>
-                                    <span v-for="c in CHANNELS" :key="c.key" role="columnheader" class="nt-mch" :title="c.hint">
+                                    <span v-for="c in CHANNELS" :key="c.key" role="columnheader" class="nt-mch">
                                         <i :class="c.icon" aria-hidden="true" /> {{ c.label }}
+                                        <HelpTip>{{ c.hint }}</HelpTip>
                                     </span>
                                 </div>
-                                <div v-for="t in types" :key="t.key" class="nt-mrow" role="row">
-                                    <span role="cell" class="nt-mtype">
-                                        <strong>{{ t.label }}</strong>
-                                        <small class="field-hint">{{ t.module }}</small>
-                                    </span>
-                                    <label v-for="c in CHANNELS" :key="c.key" role="cell" class="nt-mcell">
-                                        <Checkbox v-model="typesForm.types[t.key][c.key]" binary :inputId="`nt-${t.key}-${c.key}`" />
-                                        <span class="nt-mcell-label">{{ c.label }}</span>
-                                        <small v-if="c.key !== 'app' && typesForm.types[t.key][c.key] && !ready[c.key]" class="nt-warn">chưa bật kênh</small>
-                                    </label>
-                                </div>
+                                <template v-for="g in typeGroups" :key="g.module">
+                                    <div class="nt-mgroup" role="row"><span role="cell">{{ g.module }}</span></div>
+                                    <div v-for="t in g.items" :key="t.key" class="nt-mrow" role="row">
+                                        <span role="cell" class="nt-mtype">
+                                            <span class="nt-mtype-name">
+                                                <strong>{{ t.label }}</strong>
+                                                <span v-if="t.schedule" class="nt-tag"><i class="pi pi-clock" aria-hidden="true" /> theo giờ</span>
+                                                <HelpTip v-if="t.hint">{{ t.hint }}</HelpTip>
+                                            </span>
+                                        </span>
+                                        <label v-for="c in CHANNELS" :key="c.key" role="cell" class="nt-mcell">
+                                            <Checkbox v-model="typesForm.types[t.key][c.key]" binary :inputId="`nt-${t.key}-${c.key}`" />
+                                            <span class="nt-mcell-label">{{ c.short }}</span>
+                                            <small v-if="c.key !== 'app' && typesForm.types[t.key][c.key] && !ready[c.key]" class="nt-warn">chưa bật kênh</small>
+                                        </label>
+                                    </div>
+                                </template>
                             </div>
 
                             <div class="dialog-actions">
@@ -404,6 +424,93 @@ const failedCount = computed(() => props.deliveries.filter((d) => d.status === '
                         </form>
                     </TabPanel>
 
+                    <!-- ============ Giờ gửi & tùy chọn ============ -->
+                    <TabPanel value="options">
+                        <form class="st-form" novalidate @submit.prevent="saveOpts">
+                            <h3 class="set-title">Nhắc lịch hẹn</h3>
+                            <div class="st-row">
+                                <div class="field">
+                                    <FieldLabel for="op-digest">Gửi danh sách lịch hẹn hôm nay lúc
+                                        <template #help>Mỗi sáng một tin liệt kê các lịch hẹn còn lại trong ngày.</template>
+                                    </FieldLabel>
+                                    <TimeSelect v-model="optForm.appointment_digest" inputId="op-digest" :start="0" :end="23" :step="30" placeholder="Chọn giờ" :invalid="!!optForm.errors.appointment_digest" />
+                                    <small v-if="optForm.errors.appointment_digest" class="field-error">{{ optForm.errors.appointment_digest }}</small>
+                                </div>
+                                <div class="field">
+                                    <FieldLabel for="op-before">Nhắc trước giờ hẹn
+                                        <template #help>0 = không nhắc. Chỉ nhắc lịch có hẹn giờ.</template>
+                                    </FieldLabel>
+                                    <InputNumber v-model="optForm.appointment_before" inputId="op-before" suffix=" phút" :min="0" :max="720" fluid :invalid="!!optForm.errors.appointment_before" />
+                                    <small v-if="optForm.errors.appointment_before" class="field-error">{{ optForm.errors.appointment_before }}</small>
+                                </div>
+                            </div>
+
+                            <h3 class="set-title">Gói sắp hết hạn</h3>
+                            <div class="st-row">
+                                <div class="field">
+                                    <label for="op-pkg-time">Gửi lúc</label>
+                                    <TimeSelect v-model="optForm.package_expiring_time" inputId="op-pkg-time" :start="0" :end="23" :step="30" placeholder="Chọn giờ" :invalid="!!optForm.errors.package_expiring_time" />
+                                    <small v-if="optForm.errors.package_expiring_time" class="field-error">{{ optForm.errors.package_expiring_time }}</small>
+                                </div>
+                                <div class="field">
+                                    <label for="op-pkg-days">Báo gói hết hạn trong vòng</label>
+                                    <InputNumber v-model="optForm.package_expiring_days" inputId="op-pkg-days" suffix=" ngày" :min="1" :max="60" fluid :invalid="!!optForm.errors.package_expiring_days" />
+                                    <small v-if="optForm.errors.package_expiring_days" class="field-error">{{ optForm.errors.package_expiring_days }}</small>
+                                </div>
+                            </div>
+
+                            <h3 class="set-title">Khác</h3>
+                            <div class="st-row">
+                                <div class="field">
+                                    <label for="op-summary">Tổng kết cuối ngày lúc</label>
+                                    <TimeSelect v-model="optForm.daily_summary" inputId="op-summary" :start="0" :end="23" :step="30" placeholder="Chọn giờ" :invalid="!!optForm.errors.daily_summary" />
+                                    <small v-if="optForm.errors.daily_summary" class="field-error">{{ optForm.errors.daily_summary }}</small>
+                                </div>
+                                <div class="field">
+                                    <FieldLabel for="op-min">Chỉ báo đơn hàng từ
+                                        <template #help>Áp dụng cho loại "Đơn hàng mới". 0 = báo mọi đơn.</template>
+                                    </FieldLabel>
+                                    <InputNumber v-model="optForm.sale_min_total" inputId="op-min" locale="vi-VN" :min="0" :maxFractionDigits="0" fluid :invalid="!!optForm.errors.sale_min_total" />
+                                    <small v-if="optForm.errors.sale_min_total" class="field-error">{{ optForm.errors.sale_min_total }}</small>
+                                    <small v-else class="field-hint">{{ optForm.sale_min_total > 0 ? money(optForm.sale_min_total) : 'Báo mọi đơn' }}</small>
+                                </div>
+                            </div>
+
+                            <div class="dialog-actions">
+                                <span v-if="optForm.recentlySuccessful" class="pf-saved" role="status">Đã lưu.</span>
+                                <Button type="submit" label="Lưu" icon="pi pi-check" :loading="optForm.processing" />
+                            </div>
+                        </form>
+
+                        <div class="st-form nt-cron">
+                            <h3 class="set-title">Gửi đúng giờ</h3>
+                            <p class="ap-note">
+                                Mặc định tin theo giờ được gửi khi có người mở app (5 phút kiểm tra một lần), nên có thể trễ nếu không ai mở.
+                                Muốn đúng giờ, đặt một trong hai cách dưới đây chạy <strong>mỗi 5 phút</strong>.
+                                <br />Lần chạy gần nhất: <strong>{{ cron.last_run ?? 'chưa chạy' }}</strong>
+                            </p>
+                            <div class="field">
+                                <FieldLabel for="op-cron-cmd">Cron Jobs của cPanel (lệnh)
+                                    <template #help>cPanel > Cron Jobs > Common Settings: "Once Per Five Minutes", dán lệnh này vào ô Command.</template>
+                                </FieldLabel>
+                                <div class="nt-inline">
+                                    <InputText id="op-cron-cmd" :modelValue="cron.command" readonly fluid class="nt-mono" />
+                                    <Button type="button" :label="copied === 'cmd' ? 'Đã chép' : 'Chép'" icon="pi pi-copy" severity="secondary" outlined @click="copy(cron.command, 'cmd')" />
+                                </div>
+                            </div>
+                            <div class="field">
+                                <FieldLabel for="op-cron-url">Hoặc đường dẫn (cron-job.org, UptimeRobot...)
+                                    <template #help>Dịch vụ gọi đường dẫn này mỗi 5 phút. Giữ bí mật: ai có đường dẫn đều kích hoạt được việc gửi (nhưng không gửi trùng).</template>
+                                </FieldLabel>
+                                <div class="nt-inline">
+                                    <InputText id="op-cron-url" :modelValue="cron.url" readonly fluid class="nt-mono" />
+                                    <Button type="button" :label="copied === 'url' ? 'Đã chép' : 'Chép'" icon="pi pi-copy" severity="secondary" outlined @click="copy(cron.url, 'url')" />
+                                </div>
+                                <div><Button type="button" label="Đổi đường dẫn" icon="pi pi-refresh" text size="small" severity="secondary" @click="resetCron" /></div>
+                            </div>
+                        </div>
+                    </TabPanel>
+
                     <!-- ============ Nhật ký ============ -->
                     <TabPanel value="log">
                         <div class="nt-log">
@@ -463,10 +570,17 @@ const failedCount = computed(() => props.deliveries.filter((d) => d.status === '
 .nt-result.is-fail { background: #fef2f2; color: #991b1b; }
 
 .nt-matrix { display: flex; flex-direction: column; }
-.nt-mrow { display: grid; grid-template-columns: 1fr repeat(3, 7rem); gap: 0.5rem; align-items: center; padding: 0.65rem 0; border-top: 1px solid var(--app-line); }
-.nt-mhead { border-top: 0; padding-top: 0; color: var(--app-muted); font-size: 0.8rem; font-weight: 600; }
-.nt-mch { text-align: center; }
+.nt-mrow { display: grid; grid-template-columns: 1fr repeat(3, 7.5rem); gap: 0.5rem; align-items: center; padding: 0.55rem 0; border-top: 1px solid var(--app-line); }
+.nt-mhead { border-top: 0; padding-top: 0; color: var(--app-muted); font-size: 0.8rem; font-weight: 600; position: sticky; top: 0; z-index: 1; background: var(--app-glass, rgba(255, 255, 255, 0.85)); }
+.nt-mch { display: flex; align-items: center; justify-content: center; gap: 0.25rem; text-align: center; }
+.nt-mgroup { padding: 0.9rem 0 0.3rem; font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--app-primary); }
 .nt-mtype { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.nt-mtype-name { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; }
+.nt-mtype-name strong { font-weight: 500; }
+.nt-tag { display: inline-flex; align-items: center; gap: 0.2rem; padding: 0 0.4rem; border-radius: 999px; background: rgba(0, 0, 0, 0.05); color: var(--app-muted); font-size: 0.72rem; }
+.nt-tag .pi { font-size: 0.7rem; }
+.nt-cron { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--app-line); }
+.nt-mono { font-family: ui-monospace, monospace; font-size: 0.82rem; }
 .nt-mcell { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; cursor: pointer; }
 .nt-mcell-label { display: none; font-size: 0.85rem; }
 .nt-warn { color: #b45309; font-size: 0.72rem; text-align: center; }

@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Reports\Support\DailySummary;
+
 return [
     'label' => 'Báo cáo',
     'depends_on' => ['Core', 'Catalog', 'Inventory', 'Customers', 'ServiceCatalog', 'Packages', 'Sales', 'Appointments'],
@@ -11,6 +13,14 @@ return [
                 'view' => 'Xem báo cáo cửa hàng (doanh thu, khách, nhân viên). Lãi gộp cần thêm quyền Xem giá vốn',
             ],
         ],
+    ],
+
+    'notifications' => [
+        'daily.summary' => ['label' => 'Tổng kết cuối ngày', 'can' => 'reports.view', 'schedule' => true, 'hint' => 'Doanh thu, số đơn, gói bán trong ngày và lịch hẹn ngày mai.', 'defaults' => ['telegram' => true, 'email' => true]],
+    ],
+
+    'schedules' => [
+        [DailySummary::class, 'run'],
     ],
 
     'default_roles' => [

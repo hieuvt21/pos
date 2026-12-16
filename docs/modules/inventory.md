@@ -127,3 +127,4 @@ Module khác dùng được: `StockAlerts::status($qty, $min)` (`out`/`low`/`ok`
 - 12/11/2026: bước (b): trang Tồn kho, thẻ kho, cài đặt tồn âm, menu Kho, `StockLabels`, 3 hàm mới ở `CatalogService`, test `StockPagesTest`.
 - 12/11/2026: bước (a): migration Catalog (`allow_decimal`, `min_stock`) và Inventory, `StockService`, quyền, test Pest. Bỏ "huỷ phiếu" khỏi phạm vi.
 - 14/12/2026: `InventoryServiceProvider` đăng ký `StockService` làm `Catalog\Contracts\StockReader` (trang Sản phẩm hiện tồn thật). Ô ngày ở phiếu nhập/xuất, kiểm kho và bộ lọc Phiếu kho đổi sang `Components/DateInput.vue`.
+- 16/12/2026 (đợt 5): **thông báo hàng sắp hết / hết hàng** (`stock.low`, quyền `inventory.view`): `StockService::issue` và `adjustToCount` gọi `notifyIfLow` khi tồn vừa vượt xuống tồn tối thiểu (hoặc về 0); không báo lặp khi tồn tiếp tục giảm dưới mức.

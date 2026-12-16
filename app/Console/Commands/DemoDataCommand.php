@@ -10,6 +10,7 @@ use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductPrice;
 use App\Modules\Catalog\Models\Unit;
 use App\Modules\Core\Support\DocumentNumber;
+use App\Modules\Core\Support\Notifier;
 use App\Modules\Customers\Models\Customer;
 use App\Modules\Customers\Services\CustomerService;
 use App\Modules\Inventory\Models\Supplier;
@@ -53,6 +54,8 @@ class DemoDataCommand extends Command
 
             return self::FAILURE;
         }
+        // Dữ liệu mẫu không gửi thông báo (hàng trăm hóa đơn, gói...)
+        Notifier::$muted = true;
         if (User::where('username', 'demo.quanly')->exists()) {
             $this->warn('Đã có dữ liệu mẫu (tài khoản demo.quanly). Bỏ qua.');
 

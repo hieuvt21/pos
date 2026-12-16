@@ -2,6 +2,7 @@
 
 namespace App\Modules\Core\Support;
 
+use App\Models\User;
 use App\Modules\Core\Models\AppNotification;
 use App\Modules\Core\Models\PushSubscription;
 use Illuminate\Support\Str;
@@ -17,22 +18,53 @@ use function Illuminate\Support\defer;
  */
 final class Notifier
 {
+    /** Tắt mọi thông báo (lệnh tạo dữ liệu mẫu, nhập hàng loạt). */
+    public static bool $muted = false;
+
+    /**
+     * Gửi theo loại đã khai ở module.php: người nhận trong app = người có quyền `can` của loại đó (luôn gồm quản trị viên)
+     * + `$extra`, trừ `$except` (thường là người vừa thao tác).
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<int|null>  $extra
+     */
+    public static function event(string $type, string $title, ?string $body = null, ?string $url = null, array $data = [], array $extra = [], ?int $except = null): void
+    {
+        if (self::$muted) {
+            return;
+        }
+        try {
+            $can = app(ModuleRegistry::class)->notificationType($type)['can'] ?? null;
+            $ids = array_merge($can ? StaffDirectory::idsCan($can) : [], array_map('intval', array_filter($extra)));
+            if ($except) {
+                $ids = array_diff($ids, [$except]);
+            }
+            self::send($ids, $type, $title, $body, $url, $data);
+        } catch (Throwable $e) {
+            report($e); // thông báo lỗi không được làm hỏng thao tác chính
+        }
+    }
+
     /**
      * @param  array<int|null>  $userIds
      * @param  array<string, mixed>  $data
      */
     public static function send(array $userIds, string $type, string $title, ?string $body = null, ?string $url = null, array $data = []): void
     {
+        if (self::$muted) {
+            return;
+        }
         $ids = array_values(array_unique(array_filter(array_map('intval', $userIds))));
 
         $now = now();
         $title = Str::limit($title, 150, '');
         $body = $body !== null ? Str::limit($body, 300, '') : null;
         $url = $url !== null ? Str::limit($url, 300, '') : null;
+        $toStaff = NotifyChannels::route($type)['app'];
 
-        // Kênh ngoài app (Telegram, email): gửi một lần cho cả cửa hàng, theo Cài đặt > Thông báo
+        // Kênh ngoài app: nhóm / email chung của cửa hàng + Telegram / email riêng của người nhận đã bật
         try {
-            $external = NotifyChannels::queue($type, $title, $body, $url);
+            $external = NotifyChannels::queue($type, $title, $body, $url, $toStaff ? $ids : []);
             if ($external !== []) {
                 defer(fn () => NotifyChannels::deliver($external));
                 if (random_int(1, 50) === 1) {
@@ -43,7 +75,15 @@ final class Notifier
             report($e);
         }
 
-        if ($ids === [] || ! NotifyChannels::route($type)['app']) {
+        if ($ids === [] || ! $toStaff) {
+            return;
+        }
+
+        // Ai tự tắt App cho loại này ở Hồ sơ > Thông báo thì không ghi chuông
+        $ids = User::whereIn('id', $ids)->get(['id', 'notify_prefs'])
+            ->filter(fn (User $u) => NotifyChannels::userRoute($u->notify_prefs, $type)['app'])
+            ->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+        if ($ids === []) {
             return;
         }
 

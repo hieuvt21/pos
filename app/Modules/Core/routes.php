@@ -9,6 +9,7 @@ use App\Modules\Core\Http\Controllers\MemberTierController;
 use App\Modules\Core\Http\Controllers\NotificationController;
 use App\Modules\Core\Http\Controllers\NotifySettingsController;
 use App\Modules\Core\Http\Controllers\ProfileController;
+use App\Modules\Core\Http\Controllers\ProfileNotifyController;
 use App\Modules\Core\Http\Controllers\RoleController;
 use App\Modules\Core\Http\Controllers\StoreSettingsController;
 use App\Modules\Core\Http\Controllers\UserController;
@@ -23,6 +24,10 @@ Route::get('/apps/{app}/manifest.webmanifest', [InstallAppController::class, 'ma
     ->where('app', '[a-z][a-z0-9-]*')->name('apps.manifest');
 Route::get('/apps/{app}/icon-{variant}-{size}.png', [InstallAppController::class, 'icon'])
     ->where(['app' => '[a-z][a-z0-9-]*', 'variant' => 'any|maskable|apple', 'size' => '[0-9]+'])->name('apps.icon');
+
+// Gọi theo lịch (Cron Jobs của cPanel / cron-job.org): chạy tin theo giờ. Khóa bí mật trong đường dẫn.
+Route::get('/cron/notify/{key}', [NotifySettingsController::class, 'cron'])
+    ->where('key', '[A-Za-z0-9]{32}')->middleware('throttle:30,1')->name('notify.cron');
 
 Route::middleware('guest')->group(function () {
     Route::get('login', [AuthenticatedSessionController::class, 'create'])->name('login');
@@ -48,6 +53,13 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+
+    // Hồ sơ > Thông báo: mỗi người chọn kênh cho từng loại, kết nối Telegram riêng
+    Route::put('/profile/notifications', [ProfileNotifyController::class, 'update'])->name('profile.notify');
+    Route::post('/profile/telegram/link', [ProfileNotifyController::class, 'link'])->middleware('throttle:20,1')->name('profile.telegram.link');
+    Route::post('/profile/telegram/check', [ProfileNotifyController::class, 'check'])->middleware('throttle:20,1')->name('profile.telegram.check');
+    Route::delete('/profile/telegram', [ProfileNotifyController::class, 'disconnect'])->name('profile.telegram.disconnect');
+    Route::post('/profile/notifications/test', [ProfileNotifyController::class, 'test'])->middleware('throttle:10,1')->name('profile.notify.test');
 
     // Giao diện: ai cũng xem được; lưu thương hiệu cửa hàng cần settings.manage
     Route::get('/appearance', [AppearanceController::class, 'edit'])->name('appearance.edit');
@@ -76,6 +88,8 @@ Route::middleware('auth')->group(function () {
         Route::put('/telegram', [NotifySettingsController::class, 'updateTelegram'])->name('telegram');
         Route::put('/email', [NotifySettingsController::class, 'updateEmail'])->name('email');
         Route::put('/types', [NotifySettingsController::class, 'updateTypes'])->name('types');
+        Route::put('/options', [NotifySettingsController::class, 'updateOptions'])->name('options');
+        Route::post('/cron-key', [NotifySettingsController::class, 'resetCronKey'])->middleware('throttle:10,1')->name('cron_key');
         Route::post('/telegram/chats', [NotifySettingsController::class, 'telegramChats'])->middleware('throttle:20,1')->name('telegram.chats');
         Route::post('/test/{channel}', [NotifySettingsController::class, 'test'])
             ->whereIn('channel', ['telegram', 'email'])->middleware('throttle:10,1')->name('test');

@@ -18,6 +18,9 @@ final class TelegramBot
     /** Mã chat hợp lệ: số (nhóm là số âm) hoặc @tên_kênh. */
     public const CHAT_ID_PATTERN = '/^(-?\d{1,20}|@[A-Za-z0-9_]{5,32})$/';
 
+    /** Loại tin lấy qua getUpdates (dùng chung mọi lần gọi). */
+    private const UPDATES = ['message', 'my_chat_member', 'channel_post'];
+
     /** Mã bot dạng 123456:ABC... */
     public const TOKEN_PATTERN = '/^\d{5,15}:[A-Za-z0-9_-]{30,60}$/';
 
@@ -53,7 +56,8 @@ final class TelegramBot
      */
     public static function chats(string $token): array
     {
-        $res = self::check(self::call($token, 'getUpdates', ['limit' => 100, 'allowed_updates' => ['message', 'my_chat_member', 'channel_post']]));
+        // offset -100: lấy 100 tin gần nhất (tin cũ không bị "xác nhận" nên không mất)
+        $res = self::check(self::call($token, 'getUpdates', ['offset' => -100, 'limit' => 100, 'allowed_updates' => self::UPDATES]));
 
         $chats = [];
         foreach ($res->json('result') ?? [] as $update) {
@@ -75,6 +79,23 @@ final class TelegramBot
         }
 
         return array_values(array_reverse($chats));
+    }
+
+    /**
+     * Tìm mã chat riêng của người vừa bấm Start với mã kết nối `$code` (link t.me/bot?start=<mã>).
+     */
+    public static function findStart(string $token, string $code): ?string
+    {
+        // allowed_updates giữ giống chats(): Telegram nhớ danh sách này cho các lần gọi sau
+        $res = self::check(self::call($token, 'getUpdates', ['offset' => -100, 'limit' => 100, 'allowed_updates' => self::UPDATES]));
+        foreach (array_reverse($res->json('result') ?? []) as $update) {
+            $msg = $update['message'] ?? null;
+            if (($msg['chat']['type'] ?? '') === 'private' && trim((string) ($msg['text'] ?? '')) === '/start '.$code) {
+                return (string) $msg['chat']['id'];
+            }
+        }
+
+        return null;
     }
 
     /** @param  array<string, mixed>  $params */

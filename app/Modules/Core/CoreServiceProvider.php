@@ -2,6 +2,7 @@
 
 namespace App\Modules\Core;
 
+use App\Modules\Core\Console\NotifyCommand;
 use App\Modules\Core\Console\SyncCommand;
 use App\Modules\Core\Support\InstallableApps;
 use App\Modules\Core\Support\ModuleRegistry;
@@ -48,6 +49,6 @@ class CoreServiceProvider extends ServiceProvider
             }
         }
 
-        $this->commands([SyncCommand::class]);
+        $this->commands([SyncCommand::class, NotifyCommand::class]);
     }
 }

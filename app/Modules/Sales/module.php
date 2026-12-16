@@ -18,6 +18,13 @@ return [
         ],
     ],
 
+    // Loại thông báo (chọn kênh ở Cài đặt > Thông báo, mỗi người tự chọn ở Hồ sơ > Thông báo)
+    'notifications' => [
+        'sale.created' => ['label' => 'Đơn hàng mới', 'can' => 'sales.view', 'hint' => 'Có thể chỉ báo đơn từ một số tiền (thẻ Giờ gửi & tùy chọn).', 'defaults' => ['app' => false, 'telegram' => true]],
+        'sale.debt' => ['label' => 'Bán ghi nợ', 'can' => 'sales.view', 'defaults' => ['telegram' => true]],
+        'sale.return' => ['label' => 'Trả hàng / hoàn tiền', 'can' => 'sales.view', 'defaults' => ['telegram' => true]],
+    ],
+
     'default_roles' => [
         'manager' => ['sales.pos', 'sales.view', 'sales.discount', 'sales.debt', 'sales.return', 'sales.backdate'],
         'cashier' => ['sales.pos', 'sales.view', 'sales.discount', 'sales.debt'],

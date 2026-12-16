@@ -56,3 +56,6 @@ Xử lý công nợ khi hủy gói nếu cần; báo cáo hoa hồng bán và d�
 - `packageArray` trả thêm `warranty_months`, `warranty_label` ("3 tháng" / "10 ngày" / null); hộp thoại Bán gói và thẻ gói hiện `warranty_label`. Prop `templates` của trang có `warranty_label` thay `warranty_days`.
 - Popup "Đặt lịch nhắc": gợi ý đầu là "{N tháng / N ngày} (theo gói)" (đổi ra số ngày từ hôm nay bằng `daysAfter` ở `utils/validity.js`), rồi 7 / 14 / 30 ngày (bỏ trùng).
 - Test trong `CustomerPackageTest` (bảo hành theo tháng, gói cũ theo ngày, không nhận cả hai đơn vị, quá 120 tháng, `warranty_label` của mẫu).
+
+## Thông báo (16/12/2026 (đợt 5))
+`Packages\Support\PackageNotices`: **Khách mua combo / liệu trình** (`package.sold`, khi `issue`), **Khách dùng buổi** (`package.used`, khi `consume`, mặc định chỉ nhóm Telegram), **Hủy gói / hoàn tiền** (`package.cancelled`), quyền `customer_packages.view`. **Gói sắp hết hạn** (`package.expiring`, theo giờ, mặc định 08:00, gói còn buổi hết hạn trong 7 ngày, mỗi ngày một tin) qua `schedules` => `PackageNotices::run`.

@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property string $channel
+ * @property ?int $user_id người nhận tin riêng (null = nhóm / email chung)
  * @property string $type
  * @property string $title
  * @property ?string $body

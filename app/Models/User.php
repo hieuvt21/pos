@@ -12,8 +12,12 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Permission\Traits\HasRoles;
 
+/**
+ * @property ?string $telegram_chat_id mã chat Telegram riêng (Hồ sơ > Thông báo)
+ * @property ?array<string, array<string, bool>> $notify_prefs kênh riêng theo loại thông báo
+ */
 #[Fillable(['name', 'username', 'email', 'phone', 'password'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'telegram_chat_id', 'notify_prefs'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -33,6 +37,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'must_change_password' => 'boolean',
+            'notify_prefs' => 'array',
         ];
     }
 
