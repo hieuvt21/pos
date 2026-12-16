@@ -42,11 +42,11 @@ jobs:
         run: zip -rq deploy.zip . -x "**/.git/**" "**/.github/**" "**/node_modules/**" "tests/**" ".env*" "public/hot" "deploy-helper.php"
 
       - name: Upload File ZIP lên thư mục gốc
-        run: curl -T deploy.zip --ftp-ssl --insecure -u "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" ftp://${{ secrets.FTP_SERVER }}/
+        run: curl -T deploy.zip --ssl-reqd --insecure -u "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" ftp://${{ secrets.FTP_SERVER }}/
 
       - name: Upload File Helper thẳng vào thư mục Public
         # Đẩy file này vào public/ để nó có thể được gọi thông qua domain
-        run: curl -T deploy-helper.php --ftp-ssl --insecure -u "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" ftp://${{ secrets.FTP_SERVER }}/public/deploy-helper.php
+        run: curl -T deploy-helper.php --ssl-reqd --ftp-create-dirs --insecure -u "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" ftp://${{ secrets.FTP_SERVER }}/public/deploy-helper.php
 
       - name: Gọi File Helper kích hoạt quá trình
         env:

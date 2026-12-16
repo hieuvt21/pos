@@ -287,6 +287,7 @@ Attendance (Chấm công) -> chỉ Core (Setting, StaffDirectory, Notifier, Xlsx
 - Mật khẩu: model đã cast `hashed`, truyền chuỗi thường, không `bcrypt()`.
 - Email cho phép rỗng; username 10 chữ số bị cấm (tránh nhầm số điện thoại).
 - Sau khi thêm quyền ở `module.php` phải chạy `php artisan pos:sync` (deploy tự chạy).
+- Deploy lỗi `curl: (9) Server denied you to change to the given directory` khi tải `deploy-helper.php`: trên server chưa có `public/` (lần deploy đầu, zip chưa giải nén). Đã thêm `--ftp-create-dirs` và đổi `--ftp-ssl` thành `--ssl-reqd` (16/12/2026). Thư mục gốc của FTP phải là thư mục gốc app, document root của domain trỏ vào `public/`.
 - Múi giờ: `config/app.php` của bộ khung Laravel ghi cứng `UTC`, không đọc `APP_TIMEZONE`; đã sửa (quyết định #50). Không dùng `NOW()` / `useCurrent()` của MySQL để giờ luôn theo cấu hình Laravel.
 - Vue: `v-else` sau một `v-if` có điều kiện ghép (`!a && b`) sẽ chạy cả khi `a` rỗng. Khối dùng dữ liệu có thể null phải dùng `v-else-if` kiểm tra rõ, nếu không lỗi JS làm trắng cả trang.
 - Trắng trang (cả trang đăng nhập) khi còn file `public/hot` mà Vite dev server không chạy: trang tải JS từ `[::1]:5173`. Chạy `npm run dev`, hoặc xóa `public/hot` để dùng bản `npm run build`.
