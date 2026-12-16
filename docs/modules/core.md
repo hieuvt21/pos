@@ -1,0 +1,75 @@
+# Module Core
+
+Nền tảng của mọi module: đăng nhập nhân viên, hồ sơ, người dùng, vai trò & quyền, cài đặt cửa hàng, giao diện, khung nạp module.
+
+## Thư mục
+```
+app/Modules/Core/
+  module.php                    # khai báo quyền, vai trò, menu
+  CoreServiceProvider.php       # quét app/Modules: nạp migration, route, provider riêng của module
+  Console/SyncCommand.php       # php artisan pos:sync
+  Http/Controllers/...          # Auth, Profile, User, Role, StoreSettings, Appearance, Home
+  Http/Middleware/EnsurePasswordIsChanged.php
+  Http/Requests/LoginRequest.php
+  Models/Setting.php
+  Support/{ModuleRegistry,DocumentNumber,Money,SqlDate,Period}.php
+  Database/migrations/
+  Resources/js/Pages/{Auth,Users,Roles,Store,Appearance,Profile}/...   # trang chủ /dashboard nay ở module Reports
+  routes.php
+app/Models/User.php            # giữ ở app/Models (Laravel mặc định)
+app/Http/Middleware/HandleInertiaRequests.php
+resources/js/{Layouts,Components,composables,utils}/   # giao diện dùng chung cho mọi module
+resources/css/{app.css,ui.css}
+```
+
+## Bảng
+- `users`: thêm `username` (unique), `phone` (10 số, unique), `avatar`, `must_change_password`; `email` cho phép rỗng.
+- `settings` (key, value): `Setting::read/write/json/putJson`, có cache. Khóa dùng: `shop_name`, `theme`, `logo_*`, `store_info`, `finance`, `numbering`.
+- `document_sequences` (type, period, last_number): bộ đếm mã chứng từ.
+- Bảng Spatie (permissions, roles, ...) do `vendor:publish` của gói tạo.
+- `app_notifications` (user_id, type, title, body, url, data json, read_at, created_at): thông báo trong app (chuông), tự xóa bản cũ hơn 60 ngày (ngẫu nhiên 1/50 lần gửi).
+- `push_subscriptions` (user_id, endpoint_hash unique, endpoint, p256dh, auth, user_agent, last_used_at): máy đã bật thông báo đẩy; một máy thuộc một người (đăng nhập người khác thì chuyển sang người đó). Khóa VAPID lưu ở setting `webpush` (khóa riêng mã hóa bằng `Crypt`, tự tạo lần đầu).
+
+## API công khai (module khác được gọi)
+**Backend**
+- `Setting::read($key)`, `Setting::finance()`, `Setting::storeInfo()`, `Setting::branding()`.
+- `Commission::amount($type, $value, $price)` (`Support/Commission.php`): tính hoa hồng nhân viên từ định mức, dùng chung cho Dịch vụ và Sản phẩm (`amount`: đúng số tiền; `percent`: % của giá, tối đa 100; không vượt giá, làm tròn theo số lẻ tiền tệ). Ô nhập dùng chung: `resources/js/Components/CommissionField.vue`. Chú thích: `HelpTip.vue` (biểu tượng ? bấm để xem, dùng PrimeVue Popover) và `FieldLabel.vue` (nhãn ô nhập kèm ?, biểu tượng nằm ngoài thẻ `<label>`); thay cho các dòng `field-hint` dưới ô nhập.
+- `DocumentNumber::next('invoice'|'sale_return'|'purchase'|'stock_in'|'stock_out'|'stock_check'|'service'|'cash_in'|'cash_out'|'shift'|'product'|'customer'|'supplier')`. Thứ tự nhóm menu cố định trong `ModuleRegistry::GROUP_ORDER` (Tổng quan, Bán hàng, Khách hàng, Sản phẩm, Dịch vụ, Kho, Hàng hóa, Báo cáo, Hệ thống); nhóm không có trong danh sách (hoặc không khai `order`) xếp ở mức 80. Mục menu có thể khai `'badge' => [Class::class, 'method']`: hàm tĩnh nhận người dùng và trả số (hoặc null) hiện thành huy hiệu đỏ cạnh mục; lỗi khi tính thì bỏ huy hiệu, không làm hỏng menu.
+- `Money::round($n)`, `Money::format($n)` (khoảng trắng không ngắt dòng U+00A0 trước ký hiệu, giống `formatMoney` ở `utils/money.js`).
+- `Validity` (`Support/Validity.php`): hạn theo **tháng** hoặc **ngày** (`Validity::MONTH|DAY`, `MAX` = 120 tháng / 3650 ngày, `REMIND_MAX` = 12 tháng / 365 ngày cho "Nhắc lại sau"). `add($from, $qty, $unit)` (tháng cộng kiểu không tràn `addMonthsNoOverflow`: 31/01 + 1 tháng = 28/02; luôn đến 23:59:59 ngày cuối), `until($from, $days, $months)` (ưu tiên tháng, cả hai null = không hạn), `label($days, $months)` ("1 tháng" / "30 ngày"), `unitLabel($unit)`. Dùng cho hạn, bảo hành, nhắc lại của combo / liệu trình và gia hạn gói. Giao diện: `utils/validity.js` (`addValidity`, `daysLeftLabel`, `unitLabel`, `VALIDITY_MAX`, `REMIND_MAX`, `durationLabel({qty, unit})` → "1 tháng", `daysAfter(ymd, {qty, unit})` → số ngày từ `ymd` đến hết hạn), `utils/date.js` có `addMonths` (cùng quy tắc), ô nhập `Components/DurationInput.vue` (ô số + nút Tháng | Ngày, `v-model` + `v-model:unit`, prop `maxes` = giới hạn theo đơn vị, mặc định `VALIDITY_MAX`).
+- `SqlDate::bucket($column, SqlDate::HOUR|DAY|MONTH)`: biểu thức SQL nhóm thời gian theo giờ / ngày / tháng, chạy được cả MySQL (`DATE_FORMAT`) và sqlite (`strftime`, dùng trong test). Dùng cho báo cáo.
+- `Period::make($key, $from, $to, $now)`: kỳ báo cáo / kỳ lọc (`today`, `yesterday`, `7d`, `month`, `last_month`, `custom`; sai thì về `today`), kèm kỳ trước để so sánh, `bucket` (giờ / ngày / tháng), `toArray()`, `compareLabel()`. Dùng ở trang Cửa hàng (Reports) và trang Hóa đơn (Sales).
+- `CustomerTiers::for($spent)` (hạng + hạng kế tiếp), `discountFor($spent)`, `config()`, `enabled()`; setting `customer_tiers`.
+- `ModuleRegistry` (đọc module.php): `permissionNames()`, `permissionGroups()`, `defaultRoles()`, `navigation($user)`.
+- `Notifier::send($userIds, $type, $title, $body, $url, $data)`: ghi thông báo trong app cho từng người rồi gửi thông báo đẩy sau khi trả trang (`defer`). Lỗi gửi đẩy chỉ `report()`, không làm hỏng thao tác chính; máy trả 404/410 thì xóa đăng ký.
+- `WebPush` (`Support/WebPush.php`): Web Push viết tay bằng OpenSSL của PHP (VAPID ES256 + mã hóa aes128gcm RFC 8291), không cần thư viện; `publicKey()`, `send(...)` trả `ok|gone|error`. Trên Windows cần `Support/openssl.cnf` khi tạo khóa EC.
+- `StaffDirectory::idsCan($permission)` (id người có quyền + admin), `StaffDirectory::profiles($ids)` (`{id,name,avatar_url}`, sắp theo tên).
+- `Xlsx::write(..., $sheetName = 'Khách hàng')`: thêm tham số tên sheet (tối đa 31 ký tự, bỏ ký tự cấm).
+- Trait `ManagesIdentity` (chuẩn hóa username/email/phone, ảnh đại diện) cho controller liên quan người dùng.
+
+**Frontend** (`@/`): `usePermission()`, `useMoney()`, `useNavigation()`, `useBranding()`, `useUiSettings()`, `useUniqueCheck(field, getValue, { url, ignoreId, original })`; component `AppDialog`, `HelpTip` (dấu ? mở khung giải thích; prop `icon`, `hover`: có chuột thì rê vào hiện, rời ra ẩn, bấm thì giữ mở; cảm ứng thì chạm), `CommissionTip` (icon (i) cạnh giá, prop `rows` [{ label, value, note }], `title`; dùng ở Dịch vụ, Combo, Liệu trình, chi tiết sản phẩm), `FieldStatus`, `PhoneInput`, `ImageInput`, `AvatarPicker`, `UserAvatar`, `BrandMark`; layout `AppLayout`.
+- Component `NotificationBell` (trên thanh trên, cạnh nút người dùng) + `composables/useNotifications.js`: hỏi `notifications.feed` 30 giây/lần khi trang đang mở (ẩn trang thì ngừng), hiện toast khi có thông báo mới, đánh dấu đã đọc, bật/tắt thông báo đẩy trên máy (`public/sw.js`). Route: `notifications.feed|read|push.subscribe|push.unsubscribe`, `manifest` (`/manifest.webmanifest`, để "Thêm vào màn hình chính" trên iPhone).
+- Component `PeriodBar` (thanh chọn kỳ: chip `.app-chip` + lịch Tự chọn; prop `period`, `presets` (có thể thêm `all` = Mọi ngày), `today`, `maxDays`, `idPrefix`; phát `change({ period, from?, to? })`). CSS dùng chung trong `ui.css`: `.app-sr` (chỉ cho trình đọc màn hình), `.app-period`, `.app-chips`, `.app-chip`.
+
+## Dữ liệu chia sẻ cho mọi trang (Inertia)
+`auth.user {id,name,username,email,avatar_url,roles,permissions}`, `navigation` (menu đã lọc quyền), `branding`, `finance`, `flash {success,error}`.
+
+## Quyền (khai báo trong module.php)
+`users.view|create|update|delete`, `roles.manage`, `settings.manage` (gồm Giao diện chung, Thiết lập cửa hàng, Hạng thành viên). Vai trò mặc định: `admin` (toàn quyền), `manager`, `cashier`, `warehouse`.
+
+## Đăng nhập & đổi mật khẩu lần đầu
+- Đăng nhập bằng tên đăng nhập, số điện thoại hoặc email; chặn dò mật khẩu 5 lần/khóa.
+- `users.must_change_password = true` khi tài khoản mới tạo, hoặc quản trị viên đặt lại mật khẩu người khác. Middleware `EnsurePasswordIsChanged` chuyển mọi trang về `password.force` cho tới khi đổi xong.
+- Mật khẩu tối thiểu 6 ký tự. Màn đổi lần đầu không hỏi mật khẩu cũ.
+- Không có đăng ký công khai, không có quên mật khẩu tự phục vụ (admin đặt lại ở trang Người dùng).
+
+## Lịch sử
+- Chuyển từ Almira (bản phẳng): bỏ Breeze/Sanctum/đăng ký/xác minh email; menu và quyền chuyển sang khai báo theo module.
+- 2026-12-11: bỏ trang "Bảng điều khiển" (`DashboardController`, `Dashboard.vue`, CSS `.dash-*`); route `dashboard` chuyển sang module Reports (trang Cửa hàng), tên route giữ nguyên nên chuyển hướng sau đăng nhập không đổi. Menu Hệ thống "Cửa hàng" (thông tin in hóa đơn, tiền tệ & thuế, đánh số) đổi tên thành **"Thiết lập cửa hàng"**. Thêm `SqlDate`.
+- 2026-12-11: múi giờ app đọc `APP_TIMEZONE`, mặc định `Asia/Ho_Chi_Minh` (`config/app.php` trước đó ghi cứng `UTC`).
+- 2026-12-12: `Period` chuyển từ module Reports về `Core\Support`, thêm kỳ `yesterday`; thêm component `PeriodBar` và các lớp `.app-sr`, `.app-chip` trong `ui.css`.
+- 2026-12-14: lệnh `php artisan pos:demo` (`app/Console/Commands/DemoDataCommand.php`) tạo dữ liệu mẫu cho máy dev qua service thật của các module; không chạy khi `APP_ENV=production`, chỉ chạy một lần (dựa vào tài khoản `demo.quanly`), mật khẩu tài khoản mẫu lấy từ `DEMO_PASSWORD`.
+- 2026-12-15: thông báo trong app + thông báo đẩy (`Notifier`, `WebPush`, `NotificationController`, bảng `app_notifications`, `push_subscriptions`, `NotificationBell`, `public/sw.js`, manifest); `StaffDirectory::idsCan|profiles`; `Xlsx::write` thêm tên sheet. Dùng đầu tiên cho module Chấm công. `AppDialog` bỏ qua ô chọn ngày khi tự đặt con trỏ; `ui.css`: toast vừa màn hình điện thoại; manifest lấy màu theo chủ đề (`THEME_COLORS`).
+- 2026-12-16: `Core\Support\Validity` (hạn theo tháng / ngày), `utils/validity.js`, `addMonths` trong `utils/date.js`, component `DurationInput.vue`. Test `tests/Unit/ValidityTest.php`.
+- 2026-12-16: chuỗi tiền dùng khoảng trắng không ngắt dòng trước `₫` (`formatMoney`, `Money::format`) để "650.000 ₫" không bị tách dòng; test so chuỗi tiền viết `"1.234.567\u{00A0}₫"`.
+- 2026-12-16 (đợt 2): `Validity::REMIND_MAX`; `utils/validity.js` thêm `REMIND_MAX`, `durationLabel`, `daysAfter`; `DurationInput` prop `maxes`; `HelpTip` thêm prop `icon`, `hover`; component mới `CommissionTip.vue`.

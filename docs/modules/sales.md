@@ -1,0 +1,88 @@
+# Module Sales (Bán hàng / POS)
+
+Màn bán hàng tại quầy, hóa đơn, in hóa đơn 80mm. Phụ thuộc: Core, Catalog, Inventory, Customers, ServiceCatalog (chỉ qua Service công khai).
+
+## Phạm vi đợt S1 (đã code, chờ chạy thử)
+Bán sản phẩm và dịch vụ lẻ. **Chưa có:** trả hàng (S2), bán gói vào giỏ (S3), ca làm việc (bước 7). Gói vẫn bán ở trang "Gói của khách".
+
+## Trang
+- `/pos` (`pos.index`), làm lại 11/12/2026:
+  - **Bố cục:** máy tính / tablet ngang 2 cột (chọn hàng 40% | đơn hàng + thanh toán 60%, cột phải đủ rộng thì chia đôi: đơn hàng | thanh toán, dùng container query). Điện thoại / tablet dọc (≤1023px): một cột, 2 tab "Chọn hàng | Đơn hàng", thanh dưới hiện tổng tiền. Không còn hộp thoại Thanh toán.
+  - **Chọn hàng:** tab Tất cả | Sản phẩm | Dịch vụ | Combo | Liệu trình (`pos.lookup?type=all|product|service|combo|course`). Tất cả khi chưa gõ = 20 mặt hàng vừa bán gần nhất (bù hàng khác nếu chưa đủ). Thẻ: ảnh, nhãn loại (màu theo loại), tên, giá, nút −/số lượng/+, dấu tích xanh khi đã có trong đơn.
+  - **Quét mã vạch toàn trang:** khi con trỏ không nằm trong ô nhập, chuỗi phím gõ nhanh (< 50ms/ký tự, ≥ 3 ký tự) kết thúc bằng Enter được coi là mã vạch (`pos.scan`), có tiếng bíp. Đang gõ trong ô nhập khác thì bỏ qua. Ô tìm kiếm vẫn nhận mã như cũ.
+  - **Khách:** chọn khách thì gọi `pos.customer_profile` (thông tin, hạng, công nợ, gói đang có, 20 hóa đơn gần nhất, tổng số hóa đơn); nút "Thông tin" và "Lịch sử mua". Giảm theo hạng tự áp khi cài đặt Hạng thành viên bật (tắt được cho từng đơn).
+  - **Nhân viên bán:** một người cho cả đơn; không chọn nhân viên từng dòng. Dòng dịch vụ không gửi `staff_id` thì server lấy `sold_by`.
+  - **Giá bán:** bỏ ô Bảng giá chung. Dòng sản phẩm có ô chọn bảng giá (chỉ hiện khi sản phẩm có từ 2 bảng giá đang dùng). Dịch vụ, combo, liệu trình giá cố định, chỉnh bằng giảm giá dòng.
+  - **Thanh toán:** Tiền mặt | Chuyển khoản | Thẻ, mặc định tiền mặt và đủ tiền (tự theo tổng tới khi người dùng sửa). Gợi ý mệnh giá: gõ số nhỏ (vd 50) gợi ý 50.000, 500.000 (không quá max(5 × tổng, 500.000)); chưa gõ thì gợi ý "Đủ tiền" + mức chẵn ngay trên tổng. Có "Trả bằng nhiều hình thức". Tiền thừa / còn thiếu (ghi nợ) hiện ngay.
+  - **Ghi chú** (nút mở ô), **Ngày giờ hóa đơn** (nút "Đổi ngày giờ", quyền `sales.backdate`, gửi `sold_at`), ô tích **In hóa đơn** (nhớ ở trình duyệt `pos.sales.autoprint`): thanh toán xong tự in bằng khung ẩn (iframe) trang `sales.print?auto=1`, không bị chặn cửa sổ bật lên.
+  - Phím tắt F2 (về ô tìm), F9 (thanh toán).
+- `/sales` (`sales.index`, trang Hóa đơn, làm lại 12/12/2026):
+  - **Kỳ:** `PeriodBar` (Hôm nay mặc định / Hôm qua / 7 ngày / Tháng này / Tháng trước / Tự chọn / Mọi ngày), kỳ tính bằng `Core\Support\Period`.
+  - **Tham số trên địa chỉ trang** (chuẩn hóa ở `SaleSearch::normalize`, giá trị sai thì bỏ qua): `period`, `from`, `to`, `q` (mã HĐ, tên khách, SĐT từ 3 số), `seller` (id), `customer` (id hoặc `walkin` = khách lẻ), `item` (`product|service|package:id`), `type` (product/service/package), `method` (cash/transfer/card), `status` (`debt` còn nợ / `returned` có trả hàng), `sort` (`new` / `total`), `tab` (`invoices` / `items`), `per_page`, `page`.
+  - **Lọc nhân viên:** hóa đơn có người bán là nhân viên đó HOẶC có dòng do nhân viên đó thực hiện. Tab Mặt hàng khi lọc nhân viên chỉ tính dòng của người đó (`COALESCE(staff_id, sold_by)`).
+  - **Số tổng theo bộ lọc:** số hóa đơn, tổng tiền, đã thu, ghi nợ, đã trả hàng.
+  - **Tab Hóa đơn:** máy tính (≥1024px) dạng bảng: mã + giờ, khách + SĐT, mặt hàng (2 tên đầu + "+n"), nhân viên, thanh toán (nhãn màu, "Nợ"), tổng tiền, nút In. Nhỏ hơn: thẻ nhóm theo ngày.
+  - **Tab Mặt hàng đã bán** (cần `reports.view`): số lượng, số hóa đơn, doanh thu (đã trừ hàng trả), lãi gộp (cần `inventory.cost`). Bấm một mặt hàng = lọc hóa đơn có mặt hàng đó.
+  - **Ô lọc:** máy tính hiện sẵn (`Partials/SaleFilters.vue`, áp dụng ngay); máy tính bảng dọc / điện thoại: nút "Bộ lọc (n)" mở ngăn kéo dưới, bấm "Xem kết quả" mới áp dụng. Bộ lọc đang bật hiện thành chip có ×, kèm "Xóa bộ lọc". Gợi ý khách / mặt hàng gọi `sales.lookup`.
+  - **Xem nhanh:** ≥768px bấm hóa đơn mở panel bên phải (`sales.preview`) với In / Trả hàng / Mở trang chi tiết; điện thoại mở thẳng trang chi tiết.
+  - Liên kết tới đây: trang Cửa hàng (tên nhân viên → tab Mặt hàng của người đó; khách; sản phẩm / dịch vụ bán chạy, giữ kỳ đang xem), chi tiết khách ("Xem các hóa đơn và mặt hàng đã mua", `customer=id&period=all`). Trang danh sách lưu địa chỉ vào `sessionStorage` `pos.sales.list` để nút "Về danh sách" ở trang chi tiết quay đúng chỗ.
+- `/sales/{id}` xem (nội dung dùng chung `Partials/SaleDetail.vue` với panel xem nhanh; tên khách bấm được = các hóa đơn của khách), `/sales/{id}/print` in 80mm (`?auto=1` tự mở hộp thoại in).
+
+## Quy tắc
+- **Giá luôn tính ở server** (`SaleService::quote`, route `pos.quote`); màn hình không tự tính. Bấm Thanh toán gửi kèm `expected_total`, lệch thì không lập hóa đơn.
+- **Giảm giá** (cần quyền `sales.discount`): theo từng dòng và/hoặc cả hóa đơn, mỗi nơi chọn ₫ hoặc %. Thứ tự: giảm dòng, giảm hạng thành viên (tự áp khi có khách, tắt được cho từng hóa đơn), giảm cả hóa đơn (tính trên phần còn lại). Phần giảm hạng + giảm hóa đơn chia cho từng dòng theo tỷ lệ thành tiền (dư chia cho dòng có phần lẻ lớn nhất) để hoa hồng và trả hàng sau này tính theo dòng.
+- **Hoa hồng:** mọi dòng tính cho nhân viên bán của hóa đơn (nhớ lựa chọn lần cuối ở trình duyệt). API vẫn nhận `lines.*.staff_id` nếu có. Tính lại theo giá bán thực tế sau mọi khoản giảm, chốt vào dòng hóa đơn.
+- **Giá theo số lượng:** POS gợi ý "Từ N được giá X" kèm nút Áp dụng; server chỉ nhận bảng giá khi đủ số lượng tối thiểu, không thì dùng giá bán lẻ.
+- **Thanh toán** nhiều phương thức. Tiền thừa chỉ trả từ tiền mặt (khoản tiền mặt lưu đã trừ tiền thừa). Thiếu tiền thì ghi công nợ: cần khách và quyền `sales.debt`.
+- **Kho:** trừ qua `StockService::issue`, giá vốn chụp vào dòng. Không đủ tồn thì không lập hóa đơn (trừ khi bật tồn âm).
+- **Làm tròn và thuế** theo `Setting::finance()`; phần làm tròn ghi riêng (`rounding_amount`).
+- **Chống trùng:** `idempotency_key` do trình duyệt sinh; cùng khóa chỉ ra một hóa đơn.
+- Hóa đơn không sửa, không xóa. Sai thì trả hàng (S2). Tên khách, tên/giá/giá vốn/hoa hồng từng dòng đều là bản chụp.
+- **Đơn chờ** lưu ở `localStorage` của trình duyệt (không có bảng), mất khi xóa dữ liệu trình duyệt.
+
+## API công khai
+`SaleService::quote(array, options)`, `checkout(array, actorId, options)`, `detail(Sale)`. S2 thêm `refund`, `forCustomer`.
+
+`Services\SaleSearch` (trang Hóa đơn, chỉ đọc): `static normalize(array $input, ?CarbonImmutable $now)` (tham số địa chỉ trang → bộ lọc; `period` null = mọi ngày), `query($f)` (Builder hóa đơn, chưa sắp xếp), `summary($f)` {count, total, paid, debt, returned}, `list($f, $perPage)` (phân trang, dòng gọn cho danh sách), `items($f, $withProfit)` (mặt hàng đã bán: qty, invoices, revenue, profit; đã trừ hàng trả), `itemOptions($term)` (mặt hàng đã từng bán, lấy từ `sale_lines`), `itemName($item)`, `static methodOptions()`.
+
+Route JSON: `sales.lookup` (`/sales/lookup?kind=customer|item&q=`, gợi ý cho ô lọc), `sales.preview` (`/sales/{id}/preview`: {sale, returns, can_return}). Cả hai cần `sales.view`, giới hạn 120 lần/phút.
+
+`Services\SalesReport` (chỉ đọc, cho trang Cửa hàng của module Reports; ngày giờ so sánh bằng chuỗi): `totals`, `returnTotals` (trả hàng theo `returned_at`, kể cả hóa đơn kỳ trước; thuế và giá vốn trả tính theo tỷ lệ số lượng), `series($from,$to,$bucket)`, `byType` (doanh thu theo loại dòng, trừ phần trả), `payments` (theo phương thức + công nợ + tiền hoàn theo `refund_method`), `items` (mặt hàng, đã trừ phần trả), `staff` (theo `staff_id`, thiếu thì người bán; hoa hồng trừ theo tỷ lệ trả), `buyerIds`, `customersBoughtBefore`, `walkinOrders`, `customerSpending`, `sellerTotals($userId,...)`, `recent($limit, ?$sellerId)`. Doanh thu dòng = `line_total` (+ `tax_amount` nếu giá chưa gồm thuế).
+
+## Bảng
+`sales`, `sale_lines`, `sale_payments` (migration `2026_11_27_100001`). Cột `returned_total`, `returned_qty` để sẵn cho trả hàng.
+
+## Quyền
+`sales.pos|view|discount|debt|return|backdate`. Cashier: pos, view, discount, debt. Manager thêm return, backdate.
+
+Trang Hóa đơn: ai có `sales.view` cũng xem mọi hóa đơn; lọc theo nhân viên và tab Mặt hàng đã bán cần `reports.view` (không có quyền thì server bỏ qua `seller`, `tab=items`).
+
+**Đổi ngày giờ hóa đơn (`sold_at`):** cần `sales.backdate`; không cho tương lai (chừa 5 phút), không lùi quá 1 năm; lệch dưới 1 phút coi như không đổi. Mã hóa đơn đánh số theo ngày hóa đơn. Sổ kho, công nợ, gói cấp cho khách vẫn ghi theo thời điểm nhập thực tế.
+
+## Để sau
+Trả hàng (S2); bán gói trong giỏ (S3, phải sửa `PackageService::issue` để hóa đơn là nơi duy nhất ghi tiền, công nợ, chi tiêu); ca làm việc (thêm `shift_id`).
+
+## S2 — Trả hàng
+
+- Quyền `sales.return` (mặc định chỉ quản lý). Route `GET /sales/{sale}/return`, `POST .../return/preview` (tính trước), `POST .../return`.
+- `SaleReturnService`: hoàn tiền theo tỷ lệ số lượng trên giá thực thu của dòng (sau mọi giảm giá, cộng thuế nếu giá chưa gồm thuế); lần trả cuối của một dòng nhận phần dư.
+- Hàng quản lý tồn nhập lại kho theo giá vốn lúc bán (`StockService::returnToStock`, lý do `sale_return`); dịch vụ chỉ hoàn tiền.
+- Hóa đơn còn nợ: ưu tiên trừ vào công nợ (`CustomerService::offsetDebt`, sổ loại `adjust`), phần còn lại hoàn theo phương thức chọn.
+- Giảm `total_spent` của khách bằng giá trị hàng trả. Trạng thái hóa đơn: `completed` → `partial_return` → `returned`.
+- Bảng `sale_returns`, `sale_return_lines`, cột `sale_lines.returned_amount`. Gửi lại cùng `idempotency_key` không tạo phiếu thứ hai. Dòng gói không trả tại đây.
+
+## S3 — Bán gói trong giỏ
+
+- Dòng `type = package`: bắt buộc có khách, số lượng 1 mỗi dòng, giá lấy từ mẫu gói, hoa hồng bán theo định mức của gói trên giá sau giảm.
+- Khi lập hóa đơn, `PackageService::issue` được gọi với `sale_id`: gói ghi giá bán = số khách thực trả cho dòng, KHÔNG tự ghi chi tiêu/công nợ (hóa đơn ghi một lần). `sale_lines.customer_package_id` trỏ tới gói đã cấp.
+- Dòng gói trên hóa đơn không trả hàng được. Từ 16/12/2026 gói bán qua hóa đơn **hủy / hoàn tiền ở trang Gói của khách** (hóa đơn giữ nguyên; tiền hoàn tự nhập, trừ doanh thu theo ngày hủy; chi tiêu khách giảm đúng giá gói = số đã trả cho dòng gói).
+- POS có tab "Gói" và nhắc "khách còn gói …" khi chọn khách (`GET /pos/customers/{id}/packages`).
+
+## Lịch sử
+- 14/12/2026: gói bán trong hóa đơn lùi ngày lấy ngày mua = `sold_at` (hạn dùng tính từ đó). POS: lúc chờ server tính lần đầu hiện tổng ước tính (mờ) thay vì "0 ₫".
+
+## Hạn dùng gói ở POS (16/12/2026)
+- `SaleController::packageRow` trả thêm `validity_label` ("1 tháng" / "30 ngày" / null): thẻ combo / liệu trình hiện "Combo · Hạn 1 tháng" (hoặc "Không hạn"), dòng gói trong đơn hiện "1 gói, hạn 1 tháng từ ngày bán".
+- `pos.customer_packages` và `pos.customer_profile` (gói đang có) trả thêm `expires_on`, `days_left`, `warranty_left_days`, `remaining` (tổng buổi còn, null nếu có dịch vụ không giới hạn) qua `packageBrief()`. Thẻ khách hiện "Còn N gói (M sắp hết hạn)" (còn ≤ 7 ngày); hộp thoại Thông tin hiện từng gói "hạn đến dd/mm/yyyy (còn N ngày) · còn K buổi".
+- Chạy thử trên trình duyệt: thẻ combo hiện "Hạn 180 ngày" / "Không hạn", dòng gói trong đơn, thẻ khách "Còn N gói", hộp Thông tin hiện hạn + số buổi còn. Sửa: câu "Bán combo / liệu trình cần chọn khách hàng" hiện 2 lần (cảnh báo trên máy + lỗi `lines.i.id` của server tính tiền) → chỉ hiện cảnh báo khi dòng chưa có lỗi server.
+

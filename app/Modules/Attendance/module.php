@@ -1,0 +1,42 @@
+<?php
+
+return [
+    'label' => 'Chấm công',
+    'depends_on' => ['Core'],
+
+    'permissions' => [
+        'attendance' => [
+            'label' => 'Chấm công',
+            'actions' => [
+                'checkin' => 'Chấm công cho bản thân',
+                'view' => 'Xem chấm công của mọi người',
+                'manage' => 'Từ chối, sửa giờ, thêm công',
+                'settings' => 'Cài đặt chấm công',
+            ],
+        ],
+    ],
+
+    'default_roles' => [
+        'manager' => ['attendance.checkin', 'attendance.view', 'attendance.manage', 'attendance.settings'],
+        'cashier' => ['attendance.checkin'],
+        'warehouse' => ['attendance.checkin'],
+    ],
+
+    // `attendance.board` không phải quyền: là cổng (Gate) = có quyền xem, hoặc cài đặt cho phép nhân viên xem của nhau
+    'navigation' => [
+        [
+            'group' => 'Nhân viên',
+            'order' => 28,
+            'items' => [
+                ['label' => 'Chấm công', 'icon' => 'pi pi-map-marker', 'route' => 'attendance.index', 'can' => 'attendance.checkin', 'order' => 10],
+                ['label' => 'Theo ngày', 'icon' => 'pi pi-users', 'route' => 'attendance.board', 'match' => 'attendance.board*', 'can' => 'attendance.board', 'order' => 20],
+                ['label' => 'Bảng công', 'icon' => 'pi pi-table', 'route' => 'attendance.timesheet', 'match' => 'attendance.timesheet*', 'can' => 'attendance.board', 'order' => 30],
+                ['label' => 'Cài đặt chấm công', 'icon' => 'pi pi-cog', 'route' => 'attendance.settings', 'match' => 'attendance.settings*', 'can' => 'attendance.settings', 'order' => 40],
+            ],
+        ],
+    ],
+
+    'shortcuts' => [
+        ['label' => 'Chấm công', 'icon' => 'pi pi-map-marker', 'route' => 'attendance.index', 'can' => 'attendance.checkin', 'order' => 40],
+    ],
+];

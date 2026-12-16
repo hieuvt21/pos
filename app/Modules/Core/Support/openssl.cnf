@@ -1,0 +1,5 @@
+# Cấu hình tối thiểu để PHP tạo khóa EC (P-256) cho Web Push trên Windows (thiếu file openssl.cnf hệ thống).
+[ req ]
+default_bits = 2048
+distinguished_name = dn
+[ dn ]

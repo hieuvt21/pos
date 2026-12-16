@@ -1,0 +1,116 @@
+<?php
+
+use App\Models\User;
+use App\Modules\Core\Models\AppNotification;
+use App\Modules\Core\Models\PushSubscription;
+use App\Modules\Core\Support\Notifier;
+use App\Modules\Core\Support\WebPush;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->artisan('pos:sync');
+    $this->user = User::factory()->create();
+    $this->other = User::factory()->create();
+});
+
+/** Giả lập trình duyệt: cặp khóa P-256 + auth secret như PushManager.subscribe() trả về. */
+function tbBrowserKeys(): array
+{
+    $key = WebPush::newKey();
+
+    return ['key' => $key, 'p256dh' => WebPush::b64(WebPush::rawPublic($key)), 'auth' => WebPush::b64(random_bytes(16))];
+}
+
+/** Giải mã như trình duyệt (RFC 8291) để kiểm tra nội dung đã mã hóa đúng. */
+function tbDecrypt(string $body, array $browser): string
+{
+    $salt = substr($body, 0, 16);
+    $idLen = ord($body[20]);
+    $serverPublic = substr($body, 21, $idLen);
+    $cipher = substr($body, 21 + $idLen);
+    $uaPublic = WebPush::b64d($browser['p256dh']);
+
+    $shared = openssl_pkey_derive(WebPush::publicKeyFromRaw($serverPublic), $browser['key'], 32);
+    $ikm = hash_hkdf('sha256', $shared, 32, "WebPush: info\0".$uaPublic.$serverPublic, WebPush::b64d($browser['auth']));
+    $cek = hash_hkdf('sha256', $ikm, 16, "Content-Encoding: aes128gcm\0", $salt);
+    $nonce = hash_hkdf('sha256', $ikm, 12, "Content-Encoding: nonce\0", $salt);
+    $plain = openssl_decrypt(substr($cipher, 0, -16), 'aes-128-gcm', $cek, OPENSSL_RAW_DATA, $nonce, substr($cipher, -16));
+
+    return rtrim((string) $plain, "\x02\0");
+}
+
+it('chuông thông báo: mỗi người chỉ thấy của mình, đếm chưa đọc, đánh dấu đã đọc', function () {
+    Notifier::send([$this->user->id], 'test', 'Xin chào', 'Nội dung', '/dashboard');
+    Notifier::send([$this->other->id], 'test', 'Của người khác');
+
+    $this->getJson(route('notifications.feed'))->assertUnauthorized();
+    $this->actingAs($this->user)->getJson(route('notifications.feed'))
+        ->assertOk()->assertJsonPath('unread', 1)->assertJsonCount(1, 'items')->assertJsonPath('items.0.title', 'Xin chào');
+
+    $this->actingAs($this->user)->postJson(route('notifications.read'))->assertOk();
+    expect(AppNotification::where('user_id', $this->user->id)->whereNull('read_at')->count())->toBe(0)
+        ->and(AppNotification::where('user_id', $this->other->id)->whereNull('read_at')->count())->toBe(1);
+});
+
+it('đăng ký / hủy nhận thông báo đẩy theo máy; cùng máy đổi tài khoản thì chuyển sang người mới', function () {
+    $sub = ['endpoint' => 'https://fcm.googleapis.com/fcm/send/abc', 'keys' => ['p256dh' => 'BPk', 'auth' => 'xyz']];
+
+    $this->actingAs($this->user)->postJson(route('notifications.push.subscribe'), $sub)->assertOk();
+    $this->actingAs($this->other)->postJson(route('notifications.push.subscribe'), $sub)->assertOk();
+    expect(PushSubscription::sole()->user_id)->toBe($this->other->id);
+
+    $this->actingAs($this->user)->postJson(route('notifications.push.subscribe'), ['endpoint' => 'http://x.test', 'keys' => []])
+        ->assertStatus(422);
+
+    $this->actingAs($this->other)->deleteJson(route('notifications.push.unsubscribe'), ['endpoint' => $sub['endpoint']])->assertOk();
+    expect(PushSubscription::count())->toBe(0);
+});
+
+it('khóa VAPID tạo một lần và dùng lại', function () {
+    $key = WebPush::publicKey();
+    expect(strlen(WebPush::b64d($key)))->toBe(65)->and(WebPush::publicKey())->toBe($key);
+    $this->actingAs($this->user)->getJson(route('notifications.feed', ['key' => 1]))->assertJsonPath('push_key', $key);
+});
+
+it('mã hóa nội dung đẩy đúng chuẩn: trình duyệt giải mã được', function () {
+    $browser = tbBrowserKeys();
+    $body = WebPush::encrypt('{"title":"Lan vào ca"}', WebPush::b64d($browser['p256dh']), WebPush::b64d($browser['auth']));
+
+    expect(tbDecrypt($body, $browser))->toBe('{"title":"Lan vào ca"}');
+});
+
+it('gửi đẩy kèm VAPID; máy đã hủy (410) thì xóa đăng ký', function () {
+    $browser = tbBrowserKeys();
+    PushSubscription::create(['user_id' => $this->user->id, 'endpoint_hash' => hash('sha256', 'https://push.example.com/ok'), 'endpoint' => 'https://push.example.com/ok', 'p256dh' => $browser['p256dh'], 'auth' => $browser['auth']]);
+    PushSubscription::create(['user_id' => $this->user->id, 'endpoint_hash' => hash('sha256', 'https://push.example.com/gone'), 'endpoint' => 'https://push.example.com/gone', 'p256dh' => $browser['p256dh'], 'auth' => $browser['auth']]);
+
+    Http::fake([
+        'push.example.com/ok' => Http::response('', 201),
+        'push.example.com/gone' => Http::response('', 410),
+    ]);
+
+    Notifier::push([$this->user->id], ['title' => 'Lan vào ca', 'body' => '07:58 · Tại cửa hàng', 'url' => '/attendance/board']);
+
+    Http::assertSent(function (HttpRequest $req) use ($browser) {
+        if ($req->url() !== 'https://push.example.com/ok') {
+            return false;
+        }
+        [$jwtHead, $jwtClaims] = explode('.', explode(',', substr($req->header('Authorization')[0], 8))[0]);
+        $claims = json_decode(WebPush::b64d($jwtClaims), true);
+
+        return $req->header('Content-Encoding')[0] === 'aes128gcm'
+            && str_contains($req->header('Authorization')[0], 'k='.WebPush::publicKey())
+            && $claims['aud'] === 'https://push.example.com'
+            && json_decode(tbDecrypt($req->body(), $browser), true)['title'] === 'Lan vào ca';
+    });
+    expect(PushSubscription::pluck('endpoint')->all())->toBe(['https://push.example.com/ok'])
+        ->and(PushSubscription::sole()->last_used_at)->not->toBeNull();
+});
+
+it('manifest cho "Thêm vào màn hình chính"', function () {
+    $this->get('/manifest.webmanifest')->assertOk()->assertJsonPath('display', 'standalone')->assertJsonPath('start_url', '/');
+});

@@ -1,0 +1,28 @@
+<?php
+
+use App\Modules\Sales\Http\Controllers\SaleController;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware('auth')->group(function () {
+    // Màn bán hàng. Route cố định (/pos/...) không trùng route có {sale}
+    Route::get('/pos', [SaleController::class, 'pos'])->middleware('can:sales.pos')->name('pos.index');
+    Route::get('/pos/lookup', [SaleController::class, 'lookup'])->middleware(['can:sales.pos', 'throttle:240,1'])->name('pos.lookup');
+    Route::get('/pos/scan', [SaleController::class, 'scan'])->middleware(['can:sales.pos', 'throttle:240,1'])->name('pos.scan');
+    Route::get('/pos/customers/{customer}/packages', [SaleController::class, 'customerPackages'])->whereNumber('customer')->middleware(['can:sales.pos', 'throttle:120,1'])->name('pos.customer_packages');
+    Route::get('/pos/customers/{customer}/profile', [SaleController::class, 'customerProfile'])->whereNumber('customer')->middleware(['can:sales.pos', 'throttle:120,1'])->name('pos.customer_profile');
+    Route::get('/pos/customers', [SaleController::class, 'customers'])->middleware(['can:sales.pos', 'throttle:120,1'])->name('pos.customers');
+    Route::post('/pos/quote', [SaleController::class, 'quote'])->middleware(['can:sales.pos', 'throttle:240,1'])->name('pos.quote');
+    Route::post('/pos/checkout', [SaleController::class, 'store'])->middleware(['can:sales.pos', 'throttle:60,1'])->name('pos.store');
+
+    // Hóa đơn đã lập
+    Route::get('/sales', [SaleController::class, 'index'])->middleware('can:sales.view')->name('sales.index');
+    Route::get('/sales/lookup', [SaleController::class, 'filterLookup'])->middleware(['can:sales.view', 'throttle:120,1'])->name('sales.lookup');
+    Route::get('/sales/{sale}/preview', [SaleController::class, 'preview'])->whereNumber('sale')->middleware(['can:sales.view', 'throttle:120,1'])->name('sales.preview');
+    Route::get('/sales/{sale}', [SaleController::class, 'show'])->whereNumber('sale')->middleware('can:sales.view')->name('sales.show');
+    Route::get('/sales/{sale}/print', [SaleController::class, 'print'])->whereNumber('sale')->middleware('can:sales.view')->name('sales.print');
+
+    // Trả hàng
+    Route::get('/sales/{sale}/return', [SaleController::class, 'returnForm'])->whereNumber('sale')->middleware('can:sales.return')->name('sales.return');
+    Route::post('/sales/{sale}/return/preview', [SaleController::class, 'returnPreview'])->whereNumber('sale')->middleware(['can:sales.return', 'throttle:120,1'])->name('sales.return.preview');
+    Route::post('/sales/{sale}/return', [SaleController::class, 'returnStore'])->whereNumber('sale')->middleware(['can:sales.return', 'throttle:30,1'])->name('sales.return.store');
+});

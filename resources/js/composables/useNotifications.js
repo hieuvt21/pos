@@ -1,0 +1,194 @@
+import { reactive } from 'vue';
+
+/**
+ * Thông báo trong app (chuông trên thanh trên) + thông báo đẩy về máy.
+ * Trạng thái dùng chung cho cả app (layout được tạo lại mỗi lần chuyển trang nên không giữ trong component).
+ * Hỏi server khoảng 30 giây một lần khi trang đang mở; trang ẩn thì ngừng, mở lại thì hỏi ngay.
+ */
+const POLL_MS = 30000;
+
+const state = reactive({
+    items: [],
+    unread: 0,
+    loaded: false,
+    fresh: [], // thông báo mới đến kể từ lần hỏi trước (để hiện toast)
+    push: 'checking', // checking | unsupported | insecure | ios-install | denied | off | on | busy
+    pushError: '',
+});
+
+let users = 0;
+let timer = null;
+let lastFetch = 0;
+let maxId = 0;
+let inflight = null;
+let listening = false;
+
+function xsrf() {
+    const m = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+}
+
+async function api(url, method = 'GET', body = null) {
+    const res = await fetch(url, {
+        method,
+        credentials: 'same-origin',
+        headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            ...(body ? { 'Content-Type': 'application/json' } : {}),
+            ...(method !== 'GET' ? { 'X-XSRF-TOKEN': xsrf() } : {}),
+        },
+        body: body ? JSON.stringify(body) : null,
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+async function refresh(force = false) {
+    if (inflight) return inflight;
+    if (!force && Date.now() - lastFetch < 10000) return Promise.resolve();
+    inflight = (async () => {
+        try {
+            const data = await api(route('notifications.feed'));
+            const newest = data.items.reduce((m, n) => Math.max(m, n.id), 0);
+            if (state.loaded) state.fresh = data.items.filter((n) => n.id > maxId && !n.read);
+            maxId = Math.max(maxId, newest);
+            state.items = data.items;
+            state.unread = data.unread;
+            state.loaded = true;
+            lastFetch = Date.now();
+        } catch {
+            // Mất mạng / hết phiên: lần sau hỏi lại
+        } finally {
+            inflight = null;
+        }
+    })();
+    return inflight;
+}
+
+function schedule() {
+    clearTimeout(timer);
+    if (!users || document.visibilityState !== 'visible') return;
+    timer = setTimeout(async () => {
+        await refresh(true);
+        schedule();
+    }, POLL_MS);
+}
+
+function onVisibility() {
+    if (document.visibilityState === 'visible') refresh().then(schedule);
+    else clearTimeout(timer);
+}
+
+function onWorkerMessage(e) {
+    if (e.data?.type === 'notification') refresh(true);
+}
+
+async function markRead(ids = null) {
+    const list = ids ? state.items.filter((n) => ids.includes(n.id) && !n.read) : state.items.filter((n) => !n.read);
+    if (ids && !list.length) return;
+    list.forEach((n) => (n.read = true));
+    state.unread = ids ? Math.max(0, state.unread - list.length) : 0;
+    try {
+        await api(route('notifications.read'), 'POST', ids ? { ids } : {});
+    } catch {
+        refresh(true);
+    }
+}
+
+/* ---------- Thông báo đẩy ---------- */
+const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+function urlB64ToUint8Array(b64) {
+    const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+async function currentSubscription() {
+    const reg = await navigator.serviceWorker.getRegistration('/');
+    return reg ? reg.pushManager.getSubscription() : null;
+}
+
+async function checkPush(userId) {
+    if (!window.isSecureContext) return (state.push = 'insecure');
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+        return (state.push = isIos() && !isStandalone() ? 'ios-install' : 'unsupported');
+    }
+    if (Notification.permission === 'denied') return (state.push = 'denied');
+    try {
+        const sub = await currentSubscription();
+        state.push = sub && Notification.permission === 'granted' ? 'on' : 'off';
+        // Máy dùng chung: đăng nhập người khác thì chuyển việc nhận thông báo của máy này sang người đó
+        const key = `push-owner:${userId}`;
+        if (sub && !sessionStorage.getItem(key)) {
+            await api(route('notifications.push.subscribe'), 'POST', sub.toJSON());
+            sessionStorage.setItem(key, '1');
+        }
+    } catch {
+        state.push = 'off';
+    }
+}
+
+async function enablePush() {
+    state.pushError = '';
+    state.push = 'busy';
+    try {
+        const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+        await navigator.serviceWorker.ready;
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') {
+            state.push = permission === 'denied' ? 'denied' : 'off';
+            return;
+        }
+        const { push_key: key } = await api(route('notifications.feed', { key: 1 }));
+        if (!key) throw new Error('Máy chủ chưa tạo được khóa thông báo.');
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(key) });
+        await api(route('notifications.push.subscribe'), 'POST', sub.toJSON());
+        state.push = 'on';
+    } catch (e) {
+        state.pushError = e?.message ? `Không bật được: ${e.message}` : 'Không bật được thông báo trên máy này.';
+        state.push = 'off';
+    }
+}
+
+async function disablePush() {
+    state.push = 'busy';
+    try {
+        const sub = await currentSubscription();
+        if (sub) {
+            await api(route('notifications.push.unsubscribe'), 'DELETE', { endpoint: sub.endpoint });
+            await sub.unsubscribe();
+        }
+    } catch {
+        // bỏ qua
+    }
+    state.push = 'off';
+}
+
+/** Gọi trong onMounted của layout; trả về hàm dọn dẹp cho onBeforeUnmount. */
+function attach(userId) {
+    users++;
+    if (users === 1) {
+        document.addEventListener('visibilitychange', onVisibility);
+        refresh().then(schedule);
+    }
+    if (!listening && 'serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('message', onWorkerMessage);
+        listening = true;
+    }
+    if (state.push === 'checking') checkPush(userId);
+    return () => {
+        users--;
+        if (!users) {
+            document.removeEventListener('visibilitychange', onVisibility);
+            clearTimeout(timer);
+        }
+    };
+}
+
+export function useNotifications() {
+    return { state, attach, refresh, markRead, enablePush, disablePush };
+}

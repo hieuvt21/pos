@@ -1,0 +1,454 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\User;
+use App\Modules\Appointments\Services\AppointmentService;
+use App\Modules\Catalog\Models\Category;
+use App\Modules\Catalog\Models\PriceList;
+use App\Modules\Catalog\Models\Product;
+use App\Modules\Catalog\Models\ProductPrice;
+use App\Modules\Catalog\Models\Unit;
+use App\Modules\Core\Support\DocumentNumber;
+use App\Modules\Customers\Models\Customer;
+use App\Modules\Customers\Services\CustomerService;
+use App\Modules\Inventory\Models\Supplier;
+use App\Modules\Inventory\Services\StockDocumentService;
+use App\Modules\Packages\Models\CustomerPackage;
+use App\Modules\Packages\Services\PackageService;
+use App\Modules\Sales\Models\Sale;
+use App\Modules\Sales\Services\SaleReturnService;
+use App\Modules\Sales\Services\SaleService;
+use App\Modules\ServiceCatalog\Models\Service;
+use App\Modules\ServiceCatalog\Models\ServiceCategory;
+use App\Modules\ServiceCatalog\Models\ServicePackage;
+use Carbon\CarbonImmutable;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Tạo dữ liệu mẫu để chạy thử trên máy dev: nhân viên, sản phẩm, dịch vụ, combo / liệu trình, khách,
+ * nhà cung cấp, phiếu nhập, ~60 ngày hóa đơn, trả hàng, gói của khách, lịch hẹn.
+ * Mọi chứng từ đi qua service thật (kho, công nợ, hoa hồng, chi tiêu khách tính như dùng thật).
+ * Chỉ chạy một lần (dựa vào tài khoản `demo.quanly`); không chạy ở production.
+ */
+class DemoDataCommand extends Command
+{
+    protected $signature = 'pos:demo {--days=60 : Số ngày hóa đơn lùi về trước} {--password= : Mật khẩu cho tài khoản mẫu (mặc định lấy DEMO_PASSWORD trong .env)}';
+
+    protected $description = 'Tạo dữ liệu mẫu để chạy thử (chỉ dùng trên máy dev)';
+
+    /** @var array<string, User> */
+    private array $staff = [];
+
+    private int $ok = 0;
+
+    private int $skipped = 0;
+
+    public function handle(): int
+    {
+        if (app()->environment('production')) {
+            $this->error('Không chạy lệnh này trên máy thật (APP_ENV=production).');
+
+            return self::FAILURE;
+        }
+        if (User::where('username', 'demo.quanly')->exists()) {
+            $this->warn('Đã có dữ liệu mẫu (tài khoản demo.quanly). Bỏ qua.');
+
+            return self::SUCCESS;
+        }
+        $password = (string) ($this->option('password') ?: env('DEMO_PASSWORD', ''));
+        if (strlen($password) < 6) {
+            $this->error('Cần mật khẩu cho tài khoản mẫu: đặt DEMO_PASSWORD trong .env (tối thiểu 6 ký tự) hoặc dùng --password=...');
+
+            return self::FAILURE;
+        }
+
+        mt_srand(20261214);
+        $days = max(1, min(300, (int) $this->option('days')));
+        $start = CarbonImmutable::now()->subDays($days)->startOfDay();
+
+        // Một transaction: lỗi giữa chừng thì không để lại dữ liệu dở
+        DB::transaction(fn () => $this->build($password, $start, $days));
+
+        $this->newLine();
+        $this->info("Xong: {$this->ok} hóa đơn, bỏ qua {$this->skipped} (hết hàng hoặc giờ ở tương lai).");
+        $this->line('Tài khoản mẫu (mật khẩu chung là DEMO_PASSWORD): demo.quanly (quản lý), demo.thungan1, demo.thungan2 (thu ngân), demo.kho (kho), demo.ktv (kỹ thuật viên).');
+
+        return self::SUCCESS;
+    }
+
+    private function build(string $password, CarbonImmutable $start, int $days): void
+    {
+        $this->info('Nhân viên...');
+        $this->makeStaff($password);
+        $this->info('Sản phẩm, nhà cung cấp, phiếu nhập...');
+        $products = $this->makeProducts($start);
+        $this->info('Dịch vụ, combo, liệu trình...');
+        [$services, $packages] = $this->makeServices();
+        $this->info('Khách hàng...');
+        $customers = $this->makeCustomers();
+        $this->info('Hóa đơn...');
+        $sales = $this->makeSales($start, $days, $products, $services, $packages, $customers);
+        $this->info('Trả hàng, thu nợ, gói của khách, lịch hẹn...');
+        $this->makeReturns($sales);
+        $this->collectDebts($customers);
+        $this->makePackages($start, $packages, $customers);
+        $this->makeAppointments($services, $customers);
+    }
+
+    private function makeStaff(string $password): void
+    {
+        $rows = [
+            'quanly' => ['Trần Thu Hà', '0911000001', 'manager'],
+            'thungan1' => ['Lê Ngọc Ánh', '0911000002', 'cashier'],
+            'thungan2' => ['Phạm Minh Tú', '0911000003', 'cashier'],
+            'kho' => ['Đỗ Văn Nam', '0911000004', 'warehouse'],
+            'ktv' => ['Vũ Thanh Thảo', '0911000005', 'cashier'],
+        ];
+        foreach ($rows as $key => [$name, $phone, $role]) {
+            $user = User::create(['name' => $name, 'username' => 'demo.'.$key, 'phone' => $phone, 'password' => $password]);
+            $user->forceFill(['must_change_password' => false])->save();
+            $user->assignRole($role);
+            $this->staff[$key] = $user;
+        }
+    }
+
+    /** @return list<array{id: int, price: float, tracked: bool}> */
+    private function makeProducts(CarbonImmutable $start): array
+    {
+        $unit = fn (string $name, bool $decimal = false) => Unit::firstOrCreate(['name' => $name], ['is_default' => false, 'is_active' => true, 'allow_decimal' => $decimal])->id;
+        $cat = fn (string $name) => Category::firstOrCreate(['name' => $name], ['is_active' => true])->id;
+        $retail = PriceList::where('is_default', true)->value('id');
+        $wholesale = PriceList::where('is_default', false)->where('is_active', true)->value('id');
+
+        // [tên, danh mục, đơn vị, giá bán, giá vốn, tồn đầu, tồn tối thiểu, mã vạch]
+        $rows = [
+            ['Nước suối Aquafina 500ml', 'Đồ uống', 'Chai', 6000, 3800, 240, 48, '8934588012112'],
+            ['Coca-Cola lon 320ml', 'Đồ uống', 'Lon', 10000, 7200, 180, 48, '8935049500018'],
+            ['Trà xanh Không Độ 455ml', 'Đồ uống', 'Chai', 10000, 7000, 120, 24, '8936010530158'],
+            ['Sữa tươi Vinamilk 180ml', 'Đồ uống', 'Hộp', 8000, 6100, 150, 30, '8934673102114'],
+            ['Cà phê G7 hòa tan (hộp 18 gói)', 'Đồ uống', 'Hộp', 56000, 44000, 30, 10, '8934627010014'],
+            ['Bia Sài Gòn lon 330ml', 'Đồ uống', 'Lon', 15000, 11500, 8, 24, '8934822101014'],
+            ['Mì Hảo Hảo tôm chua cay', 'Thực phẩm khô', 'Gói', 4500, 3400, 300, 60, '8934563138165'],
+            ['Phở bò ăn liền Vifon', 'Thực phẩm khô', 'Gói', 9000, 6800, 80, 20, '8934561260101'],
+            ['Gạo ST25 túi 5kg', 'Thực phẩm khô', 'Túi', 185000, 150000, 25, 5, null],
+            ['Đường cát trắng 1kg', 'Gia vị', 'Gói', 28000, 22000, 40, 10, null],
+            ['Nước mắm Nam Ngư 500ml', 'Gia vị', 'Chai', 32000, 25500, 36, 12, '8936017360031'],
+            ['Dầu ăn Neptune 1L', 'Gia vị', 'Chai', 62000, 51000, 24, 8, '8934988010017'],
+            ['Hạt nêm Knorr 400g', 'Gia vị', 'Gói', 38000, 30500, 4, 10, '8934868130125'],
+            ['Bánh Chocopie hộp 12 cái', 'Bánh kẹo', 'Hộp', 52000, 42000, 30, 8, '8936036020015'],
+            ['Kẹo Alpenliebe gói 120g', 'Bánh kẹo', 'Gói', 22000, 16500, 40, 10, '8934680030016'],
+            ['Snack Oishi tôm cay 40g', 'Bánh kẹo', 'Gói', 6000, 4300, 100, 20, '8934803020011'],
+            ['Bột giặt OMO 800g', 'Hóa phẩm', 'Gói', 45000, 37000, 30, 8, '8934868140018'],
+            ['Nước rửa chén Sunlight 750g', 'Hóa phẩm', 'Chai', 29000, 23000, 30, 8, '8934868150017'],
+            ['Giấy vệ sinh Pulppy 10 cuộn', 'Hóa phẩm', 'Bịch', 65000, 52000, 20, 5, '8935049920016'],
+            ['Kem đánh răng P/S 230g', 'Hóa phẩm', 'Tuýp', 32000, 25000, 40, 10, '8934839120015'],
+            ['Dầu gội Clear 340g', 'Mỹ phẩm', 'Chai', 98000, 79000, 18, 6, '8934868160016'],
+            ['Sữa rửa mặt Senka 100g', 'Mỹ phẩm', 'Tuýp', 95000, 72000, 15, 5, '4901872837144'],
+            ['Kem chống nắng Anessa 60ml', 'Mỹ phẩm', 'Chai', 520000, 410000, 8, 3, '4909978112957'],
+            ['Mặt nạ giấy Innisfree', 'Mỹ phẩm', 'Miếng', 25000, 15000, 60, 15, '8809707283311'],
+            ['Serum Vitamin C 30ml', 'Mỹ phẩm', 'Chai', 350000, 230000, 10, 3, null],
+            ['Tinh dầu massage oải hương 100ml', 'Mỹ phẩm', 'Chai', 180000, 110000, 12, 4, null],
+            ['Thịt heo xay', 'Thực phẩm tươi', 'Kg', 140000, 112000, 20, 5, null],
+            ['Trứng gà (vỉ 10 quả)', 'Thực phẩm tươi', 'Vỉ', 35000, 28000, 40, 10, null],
+            ['Túi nilon đựng hàng', 'Khác', 'Cái', 1000, 0, 0, 0, null],
+            ['Phí giao hàng', 'Khác', 'Lần', 15000, 0, 0, 0, null],
+        ];
+
+        $supplier = Supplier::create(['code' => DocumentNumber::next('supplier'), 'name' => 'Công ty TNHH Phân phối Minh Phát', 'phone' => '02838000111', 'address' => 'Q. Tân Bình, TP.HCM', 'is_active' => true]);
+        Supplier::create(['code' => DocumentNumber::next('supplier'), 'name' => 'Đại lý mỹ phẩm Hồng Nhung', 'phone' => '0909111222', 'is_active' => true]);
+
+        $out = [];
+        $opening = [];
+        foreach ($rows as [$name, $category, $unitName, $price, $cost, $stock, $min, $barcode]) {
+            $tracked = $stock > 0;
+            $p = Product::create([
+                'code' => DocumentNumber::next('product'), 'name' => $name, 'barcode' => $barcode,
+                'category_id' => $cat($category), 'unit_id' => $unit($unitName, $unitName === 'Kg'),
+                'cost_price' => $cost, 'track_stock' => $tracked, 'min_stock' => $tracked ? $min : 0,
+                'commission_type' => $category === 'Mỹ phẩm' ? 'percent' : 'amount', 'commission_value' => $category === 'Mỹ phẩm' ? 5 : 0,
+                'tax_rate' => 0, 'is_active' => true,
+            ]);
+            ProductPrice::create(['product_id' => $p->id, 'price_list_id' => $retail, 'price' => $price, 'min_qty' => null]);
+            if ($wholesale && $tracked && $price < 70000) {
+                ProductPrice::create(['product_id' => $p->id, 'price_list_id' => $wholesale, 'price' => round($price * 0.9, -2), 'min_qty' => 10]);
+            }
+            if ($tracked) {
+                $opening[] = ['product_id' => $p->id, 'qty' => $stock, 'unit_cost' => $cost];
+            }
+            $out[] = ['id' => $p->id, 'price' => (float) $price, 'tracked' => $tracked];
+        }
+
+        $docs = app(StockDocumentService::class);
+        $docs->create('receipt', ['doc_date' => $start->subDay()->toDateString(), 'reason' => 'opening', 'note' => 'Tồn đầu kỳ (dữ liệu mẫu)', 'lines' => $opening]);
+        // Nhập thêm giữa kỳ từ nhà cung cấp
+        $restock = array_values(array_filter($opening, fn ($l) => $l['qty'] >= 100));
+        $docs->create('receipt', [
+            'doc_date' => CarbonImmutable::now()->subDays(20)->toDateString(), 'reason' => 'purchase', 'supplier_id' => $supplier->id, 'note' => 'Nhập hàng định kỳ',
+            'lines' => array_map(fn ($l) => ['product_id' => $l['product_id'], 'qty' => 60, 'unit_cost' => $l['unit_cost']], $restock),
+        ]);
+
+        return $out;
+    }
+
+    /** @return array{0: list<array{id: int, price: float}>, 1: list<int>} */
+    private function makeServices(): array
+    {
+        $hair = ServiceCategory::create(['name' => 'Chăm sóc tóc', 'is_active' => true])->id;
+        $skin = ServiceCategory::create(['name' => 'Chăm sóc da', 'is_active' => true])->id;
+        $body = ServiceCategory::create(['name' => 'Massage & thư giãn', 'is_active' => true])->id;
+        $nail = ServiceCategory::create(['name' => 'Làm móng', 'is_active' => true])->id;
+
+        $rows = [
+            ['Gội đầu dưỡng sinh', $hair, 60000, 'amount', 15000],
+            ['Gội + sấy tạo kiểu', $hair, 80000, 'amount', 20000],
+            ['Hấp dầu phục hồi', $hair, 150000, 'percent', 15],
+            ['Chăm sóc da cơ bản', $skin, 250000, 'percent', 10],
+            ['Lấy nhân mụn', $skin, 200000, 'percent', 10],
+            ['Đắp mặt nạ collagen', $skin, 120000, 'amount', 20000],
+            ['Massage cổ vai gáy 30 phút', $body, 150000, 'amount', 30000],
+            ['Massage body 60 phút', $body, 350000, 'percent', 12],
+            ['Sơn gel tay', $nail, 120000, 'amount', 25000],
+            ['Cắt da + sơn thường', $nail, 70000, 'amount', 15000],
+        ];
+        $services = [];
+        $ids = [];
+        foreach ($rows as [$name, $category, $price, $ctype, $cvalue]) {
+            $s = Service::create(['code' => DocumentNumber::next('service'), 'name' => $name, 'service_category_id' => $category, 'price' => $price, 'commission_type' => $ctype, 'commission_value' => $cvalue, 'is_active' => true]);
+            $services[] = ['id' => $s->id, 'price' => (float) $price];
+            $ids[$name] = $s->id;
+        }
+
+        $package = function (string $type, string $name, int $category, float $price, ?int $validity, array $items, ?int $remind = null) {
+            $p = ServicePackage::create([
+                'code' => DocumentNumber::next('service_package'), 'type' => $type, 'name' => $name, 'service_category_id' => $category, 'price' => $price,
+                'validity_days' => $validity, 'warranty_days' => null, 'remind_after_days' => $remind,
+                'sale_commission_type' => 'percent', 'sale_commission_value' => 5,
+                'usage_commission_mode' => 'per_item', 'usage_commission_type' => 'amount', 'usage_commission_value' => 0, 'is_active' => true,
+            ]);
+            foreach ($items as [$serviceId, $qty, $commission]) {
+                $p->items()->create(['service_id' => $serviceId, 'quantity' => $qty, 'commission_type' => 'amount', 'commission_value' => $commission]);
+            }
+
+            return $p->id;
+        };
+        $packages = [
+            $package('combo', 'Combo 10 lần gội dưỡng sinh', $hair, 500000, 180, [[$ids['Gội đầu dưỡng sinh'], 10, 10000]], 7),
+            $package('combo', 'Combo 5 lần massage cổ vai gáy', $body, 650000, 90, [[$ids['Massage cổ vai gáy 30 phút'], 5, 25000]], 14),
+            $package('course', 'Liệu trình trị mụn 6 buổi', $skin, 1500000, 120, [[$ids['Lấy nhân mụn'], 4, 20000], [$ids['Chăm sóc da cơ bản'], 2, 20000]], 10),
+        ];
+
+        return [$services, $packages];
+    }
+
+    /** @return list<int> */
+    private function makeCustomers(): array
+    {
+        $names = [
+            ['Nguyễn Thị Hoa', 'female'], ['Trần Văn Minh', 'male'], ['Lê Thị Thu', 'female'], ['Phạm Quốc Bảo', 'male'],
+            ['Hoàng Thị Mai', 'female'], ['Võ Thanh Tâm', 'female'], ['Đặng Minh Khoa', 'male'], ['Bùi Thị Lan', 'female'],
+            ['Ngô Gia Hân', 'female'], ['Huỳnh Văn Phúc', 'male'], ['Phan Thị Ngọc', 'female'], ['Trương Mỹ Linh', 'female'],
+            ['Đinh Công Danh', 'male'], ['Lý Thị Kim', 'female'], ['Mai Anh Tuấn', 'male'], ['Tạ Thị Yến', 'female'],
+            ['Châu Ngọc Trâm', 'female'], ['Dương Văn Hải', 'male'], ['Kiều Thị Nhung', 'female'], ['La Bảo Ngân', 'female'],
+            ['Quách Văn Toàn', 'male'], ['Tôn Nữ Diệu', 'female'], ['Vương Thị Hạnh', 'female'], ['Hà Minh Đức', 'male'],
+            ['Từ Thị Phương', 'female'],
+        ];
+        $jobs = ['Nhân viên văn phòng', 'Giáo viên', 'Kinh doanh', 'Sinh viên', 'Nội trợ', 'Kế toán', null];
+        $streets = ['Lê Lợi', 'Nguyễn Trãi', 'Hai Bà Trưng', 'Trần Hưng Đạo', 'Lý Thường Kiệt', 'Phan Đình Phùng'];
+        $month = (int) now()->format('m');
+
+        $ids = [];
+        foreach ($names as $i => [$name, $gender]) {
+            $birth = $i % 6 === 0
+                ? sprintf('%d-%02d-%02d', mt_rand(1975, 2003), $month, mt_rand(1, 28)) // sinh nhật trong tháng
+                : sprintf('%d-%02d-%02d', mt_rand(1970, 2004), mt_rand(1, 12), mt_rand(1, 28));
+            $c = Customer::create([
+                'code' => DocumentNumber::next('customer'), 'name' => $name, 'gender' => $gender,
+                'avatar' => $gender === 'male' ? 'preset:nam' : 'preset:nu', 'phone' => sprintf('09%08d', 12340000 + $i * 7919),
+                'address' => mt_rand(1, 250).' '.$streets[$i % count($streets)], 'occupation' => $jobs[$i % count($jobs)],
+                'birth_date' => $i % 4 === 3 ? null : $birth, 'birth_year' => $i % 4 === 3 ? mt_rand(1975, 2000) : null,
+            ]);
+            $ids[] = $c->id;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @param  list<array{id: int, price: float, tracked: bool}>  $products
+     * @param  list<array{id: int, price: float}>  $services
+     * @param  list<int>  $packages
+     * @param  list<int>  $customers
+     * @return list<Sale>
+     */
+    private function makeSales(CarbonImmutable $start, int $days, array $products, array $services, array $packages, array $customers): array
+    {
+        $checkout = app(SaleService::class);
+        $now = CarbonImmutable::now();
+        $sellers = [$this->staff['thungan1']->id, $this->staff['thungan2']->id, $this->staff['quanly']->id];
+        $ktv = $this->staff['ktv']->id;
+        $regulars = array_slice($customers, 0, 10); // khách quen mua nhiều hơn
+        $sales = [];
+
+        for ($d = 0; $d <= $days; $d++) {
+            $day = $start->addDays($d);
+            $count = mt_rand(1, 3) + ($day->isWeekend() ? 2 : 0);
+            $times = [];
+            for ($k = 0; $k < $count; $k++) {
+                $times[] = $day->setTime(mt_rand(8, 20), mt_rand(0, 59));
+            }
+            sort($times);
+
+            foreach ($times as $at) {
+                if ($at->greaterThan($now->subMinutes(10))) {
+                    $this->skipped++;
+
+                    continue;
+                }
+                $r = mt_rand(1, 100);
+                $customer = $r <= 35 ? $regulars[array_rand($regulars)] : ($r <= 65 ? $customers[array_rand($customers)] : null);
+
+                $lines = [];
+                $kind = mt_rand(1, 100);
+                if ($kind <= 55) { // tạp hóa
+                    foreach ((array) array_rand($products, mt_rand(1, 4)) as $idx) {
+                        $lines[] = ['type' => 'product', 'id' => $products[$idx]['id'], 'qty' => mt_rand(1, 100) <= 80 ? 1 : mt_rand(2, 6)];
+                    }
+                } else { // spa, có khi mua kèm sản phẩm
+                    foreach ((array) array_rand($services, mt_rand(1, 2)) as $idx) {
+                        $lines[] = ['type' => 'service', 'id' => $services[$idx]['id'], 'qty' => 1, 'staff_id' => $ktv];
+                    }
+                    if (mt_rand(1, 100) <= 30) {
+                        $lines[] = ['type' => 'product', 'id' => $products[mt_rand(20, 25)]['id'], 'qty' => 1];
+                    }
+                }
+                if ($customer && mt_rand(1, 100) <= 6) { // bán gói ngay tại quầy
+                    $lines[] = ['type' => 'package', 'id' => $packages[array_rand($packages)], 'qty' => 1];
+                }
+                if (mt_rand(1, 100) <= 10) {
+                    $lines[0] += ['discount_type' => 'percent', 'discount_value' => 10];
+                }
+
+                $data = ['customer_id' => $customer, 'sold_by' => $sellers[array_rand($sellers)], 'lines' => $lines, 'sold_at' => $at->format('Y-m-d\TH:i')];
+                if (mt_rand(1, 100) <= 5) {
+                    $data += ['discount_type' => 'amount', 'discount_value' => 5000];
+                }
+
+                try {
+                    $total = (float) $checkout->quote($data, ['allow_discount' => true])['totals']['total'];
+                    $pay = mt_rand(1, 100);
+                    $data['payments'] = match (true) {
+                        $customer && $pay <= 8 => [['method' => 'cash', 'amount' => round($total * 0.5, -3)]], // ghi nợ một nửa
+                        $pay <= 33 => [['method' => 'transfer', 'amount' => $total]],
+                        $pay <= 43 => [['method' => 'card', 'amount' => $total]],
+                        default => [['method' => 'cash', 'amount' => ceil($total / 10000) * 10000]], // khách đưa chẵn, trả lại tiền thừa
+                    };
+                    $sales[] = $checkout->checkout($data, $data['sold_by'], ['allow_discount' => true, 'allow_debt' => true, 'allow_backdate' => true]);
+                    $this->ok++;
+                } catch (ValidationException) {
+                    $this->skipped++;
+                }
+            }
+        }
+
+        return $sales;
+    }
+
+    /** @param list<Sale> $sales */
+    private function makeReturns(array $sales): void
+    {
+        $returns = app(SaleReturnService::class);
+        $done = 0;
+        foreach (array_reverse($sales) as $sale) {
+            $line = $sale->lines->firstWhere('type', 'product');
+            if (! $line || $done >= 5 || mt_rand(1, 100) > 15) {
+                continue;
+            }
+            try {
+                $returns->create($sale, [['line_id' => $line->id, 'quantity' => 1]], 'cash', 'Khách đổi ý (dữ liệu mẫu)', $this->staff['quanly']->id);
+                $done++;
+            } catch (ValidationException) {
+                // bỏ qua dòng không trả được
+            }
+        }
+    }
+
+    /** @param list<int> $customers */
+    private function collectDebts(array $customers): void
+    {
+        $service = app(CustomerService::class);
+        $paidOnce = 0;
+        foreach ($customers as $id) {
+            $debt = $service->debtBalance($id);
+            if ($debt > 0 && $paidOnce < 3) {
+                $service->receiveDebt($id, round($debt / 2, -3) ?: $debt, 'cash', $this->staff['thungan1']->id, 'Khách trả bớt nợ (dữ liệu mẫu)');
+                $paidOnce++;
+            }
+        }
+    }
+
+    /**
+     * @param  list<int>  $packages
+     * @param  list<int>  $customers
+     */
+    private function makePackages(CarbonImmutable $start, array $packages, array $customers): void
+    {
+        $service = app(PackageService::class);
+        foreach (array_slice($customers, 0, 6) as $i => $customerId) {
+            $at = $start->addDays(5 + $i * 6)->setTime(10, 0);
+            try {
+                $service->issue([
+                    'customer_id' => $customerId, 'service_package_id' => $packages[$i % count($packages)], 'sold_by' => $this->staff['quanly']->id,
+                    'payment_method' => $i % 2 ? 'transfer' : 'cash', 'purchased_at' => $at->toDateTimeString(),
+                ]);
+            } catch (ValidationException) {
+                continue;
+            }
+        }
+
+        // Dùng bớt buổi: gói nào cũng đã làm vài lần, một gói gần hết
+        foreach (CustomerPackage::with('items')->get() as $n => $package) {
+            foreach ($package->items as $item) {
+                $total = $item->total_qty === null ? 6 : (int) $item->total_qty; // gói không giới hạn: dùng vài lần
+                $uses = min($total - 1, $n === 0 ? $total - 1 : mt_rand(1, 3));
+                for ($k = 0; $k < $uses; $k++) {
+                    try {
+                        $service->consume($package->id, $item->id, $this->staff['ktv']->id, 1, $this->staff['thungan1']->id);
+                    } catch (ValidationException) {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * @param  list<array{id: int, price: float}>  $services
+     * @param  list<int>  $customers
+     */
+    private function makeAppointments(array $services, array $customers): void
+    {
+        $service = app(AppointmentService::class);
+        $today = CarbonImmutable::today();
+        $plan = [[0, '09:00'], [0, '10:30'], [0, '14:00'], [0, '16:30'], [1, '09:30'], [1, '15:00'], [2, '10:00'], [3, '17:00'], [5, '11:00']];
+        foreach ($plan as $i => [$offset, $time]) {
+            $customerId = $customers[($i * 3 + 7) % count($customers)];
+            $items = [['service_id' => $services[$i % count($services)]['id']]];
+            // Khách có gói thì đặt lịch dùng buổi trong gói
+            $option = collect($service->packageOptions($customerId))->first();
+            if ($option && $i % 2 === 0) {
+                $items = [['service_id' => $option['items'][0]['service_id'], 'customer_package_id' => $option['id']]];
+            }
+            try {
+                $a = $service->create(['customer_id' => $customerId, 'date' => $today->addDays($offset)->toDateString(), 'time' => $time, 'items' => $items, 'note' => null], $this->staff['thungan1']->id);
+                if ($offset === 0 && $i === 0) {
+                    $service->arrive($a->id, $this->staff['thungan1']->id);
+                }
+            } catch (ValidationException $e) {
+                $this->warn('Lịch hẹn bỏ qua: '.collect($e->errors())->flatten()->first());
+            }
+        }
+    }
+}

@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pos-local",
+      "runtimeExecutable": "E:/app-laravel/laragon/bin/php/php-8.4.12-nts-Win32-vs17-x64/php.exe",
+      "runtimeArgs": ["artisan", "serve", "--host=127.0.0.1", "--port=8123"],
+      "port": 8123,
+      "url": "http://localhost:8123"
+    }
+  ]
+}

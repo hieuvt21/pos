@@ -1,0 +1,109 @@
+/* Trang Lịch hẹn (Appointments/Index.vue). Tiền tố lh- */
+.lh-wrap { display: flex; flex-direction: column; gap: 1rem; max-width: 76rem; width: 100%; margin: 0 auto; }
+.lh-sub { color: var(--app-muted); font-size: 0.84rem; overflow-wrap: anywhere; }
+.lh-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Thanh ngày */
+.lh-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; padding: 0.6rem 0.9rem; }
+.lh-nav { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
+.lh-day { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; padding: 0 0.25rem; }
+.lh-day strong { font-size: 1.15rem; font-weight: 700; }
+.lh-bar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.lh-cal-toggle { display: none !important; }
+
+/* Bố cục: lịch tháng bên trái, danh sách bên phải */
+.lh-body { display: grid; grid-template-columns: 19.5rem minmax(0, 1fr); gap: 1rem; align-items: start; }
+.lh-cal { position: sticky; top: 5rem; padding: 0.5rem; }
+.lh-calendar, .lh-calendar .p-datepicker-panel { width: 100%; }
+.lh-calendar .p-datepicker-panel { border: 0; background: transparent; padding: 0.25rem; }
+.lh-calendar .p-datepicker-day { position: relative; }
+.lh-cal-day { display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.lh-dot { position: absolute; bottom: 1px; left: 50%; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--app-primary); }
+.lh-calendar .p-datepicker-day-selected .lh-dot { background: #fff; }
+.lh-legend { display: flex; align-items: center; gap: 0.45rem; margin: 0.25rem 0.5rem 0.3rem; color: var(--app-muted); font-size: 0.8rem; }
+.lh-dot-static { position: static; margin: 0; }
+
+/* Danh sách */
+.lh-list { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+.lh-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+.lh-filter { max-width: 100%; flex-wrap: wrap; }
+.lh-empty { display: flex; flex-direction: column; align-items: center; gap: 0.6rem; padding: 2rem 1rem; text-align: center; color: var(--app-muted); }
+.lh-empty > .pi { font-size: 2rem; color: var(--app-primary); opacity: 0.7; }
+.lh-empty p { margin: 0; }
+
+.lh-item { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr) auto; gap: 0.6rem 1rem; align-items: start; padding: 0.85rem 1rem; border-left: 4px solid var(--app-primary); }
+.lh-st-missed { border-left-color: #dc2626; }
+.lh-st-arrived { border-left-color: #16a34a; }
+.lh-st-cancelled { border-left-color: #94a3b8; opacity: 0.75; }
+.lh-time { display: flex; flex-direction: column; line-height: 1.2; }
+.lh-time strong { font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lh-time small { color: var(--app-muted); font-size: 0.75rem; }
+.lh-main { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+.lh-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; }
+.lh-name { margin: 0; font-size: 1.05rem; font-weight: 700; overflow-wrap: anywhere; }
+.lh-contact { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.75rem; margin: 0; }
+.lh-phone { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--app-primary); font-weight: 600; text-decoration: none; }
+.lh-phone:hover { text-decoration: underline; }
+.lh-svcs { margin: 0.1rem 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.lh-svcs li { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem; padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--app-primary-soft); font-size: 0.88rem; }
+.lh-pkg { color: var(--app-muted); font-size: 0.78rem; }
+.lh-note { margin: 0; display: flex; gap: 0.4rem; font-size: 0.9rem; overflow-wrap: anywhere; }
+.lh-note .pi { margin-top: 0.2rem; color: var(--app-muted); }
+.lh-meta { margin: 0; display: flex; flex-wrap: wrap; gap: 0.15rem 0.9rem; color: var(--app-muted); font-size: 0.8rem; }
+.lh-meta:empty { display: none; }
+.lh-actions { display: flex; flex-direction: column; align-items: stretch; gap: 0.35rem; min-width: 8.5rem; }
+
+/* Hộp thoại đặt lịch */
+.lh-flabel { display: block; margin-bottom: 0.4rem; font-weight: 500; padding: 0; }
+.lh-sublabel { display: block; margin: 0.5rem 0 0.35rem; font-size: 0.88rem; color: var(--app-muted); }
+.lh-fieldset { border: 0; margin: 0 0 1rem; padding: 0; min-width: 0; }
+.lh-cust { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.55rem 0.8rem; border: 1px solid var(--app-glass-border); border-radius: 12px; background: var(--app-primary-soft); }
+.lh-cust-text { display: flex; flex-direction: column; min-width: 0; }
+.lh-cust > .p-button { flex: 0 0 auto; white-space: nowrap; }
+.lh-cust-meta { display: flex; flex-wrap: wrap; column-gap: 0.75rem; }
+.lh-cust-meta > span { white-space: nowrap; }
+.lh-cust-search { display: flex; align-items: flex-start; gap: 0.5rem; }
+.lh-cust-search .p-autocomplete { flex: 1 1 auto; min-width: 0; }
+.lh-opt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.6rem; }
+.lh-newcust { margin-top: 0.6rem; padding: 0.7rem 0.8rem 0.5rem; border: 1px dashed var(--app-glass-border); border-radius: 12px; background: rgba(255, 255, 255, 0.55); }
+.lh-newcust-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0 0.75rem; }
+.lh-newcust-grid .field { margin-bottom: 0.5rem; }
+.lh-newcust-actions { display: flex; justify-content: flex-end; gap: 0.4rem; }
+.lh-upcoming { display: flex; gap: 0.6rem; margin: -0.25rem 0 1rem; padding: 0.55rem 0.8rem; border: 1px solid #f59e0b; border-radius: 12px; background: rgba(245, 158, 11, 0.1); color: #92400e; font-size: 0.88rem; }
+.lh-upcoming .pi { margin-top: 0.15rem; }
+.lh-upcoming ul { margin: 0.15rem 0 0; padding-left: 1.1rem; }
+
+.lh-pkgs { display: flex; flex-direction: column; gap: 0.55rem; padding: 0.6rem 0.75rem; border: 1px solid var(--app-glass-border); border-radius: 12px; background: rgba(255, 255, 255, 0.5); }
+.lh-pkgs-title { margin: 0; display: flex; align-items: center; gap: 0.4rem; font-weight: 600; font-size: 0.9rem; }
+.lh-pkg-group { display: flex; flex-direction: column; gap: 0.3rem; }
+.lh-pkg-name { font-size: 0.82rem; color: var(--app-muted); }
+.lh-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.lh-chip { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.4rem; padding: 0.35rem 0.8rem; border: 1px solid var(--app-glass-border); border-radius: 999px; background: #fff; color: var(--app-text); font: inherit; font-size: 0.9rem; text-align: left; cursor: pointer; }
+.lh-chip small { color: var(--app-muted); font-size: 0.78rem; }
+.lh-chip:hover { border-color: var(--app-primary); }
+.lh-chip[aria-pressed='true'] { border-color: var(--app-primary); background: var(--app-primary-soft); color: var(--app-primary); font-weight: 600; }
+.lh-chip:focus-visible { outline: 2px solid var(--app-primary); outline-offset: 2px; }
+.lh-chip-stale { border-color: #f59e0b !important; background: rgba(245, 158, 11, 0.1) !important; color: #92400e !important; }
+.lh-time-row { display: flex; align-items: center; gap: 0.5rem; }
+.lh-time-row .p-select { width: 12rem; max-width: 100%; }
+.lh-confirm { margin: 0 0 1rem; line-height: 1.5; }
+
+/* Máy tính bảng: lịch tháng ẩn, bấm "Chọn ngày" để mở */
+@media (max-width: 1023px) {
+    .lh-body { grid-template-columns: 1fr; }
+    .lh-cal { display: none; position: static; max-width: 24rem; width: 100%; justify-self: center; }
+    .lh-cal.is-open { display: block; }
+    .lh-cal-toggle { display: inline-flex !important; }
+    .lh-chip { min-height: 2.75rem; }
+}
+
+@media (max-width: 767px) {
+    .lh-bar { padding: 0.5rem 0.6rem; }
+    .lh-bar-actions { width: 100%; }
+    .lh-bar-actions .p-button { flex: 1 1 auto; }
+    .lh-item { grid-template-columns: 3.9rem minmax(0, 1fr); padding: 0.75rem; }
+    .lh-time strong { font-size: 1.1rem; }
+    .lh-actions { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; min-width: 0; }
+    .lh-actions .p-button { flex: 1 1 auto; }
+    .lh-cust-search { flex-direction: column; align-items: stretch; }
+}
