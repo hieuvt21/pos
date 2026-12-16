@@ -4,10 +4,13 @@ namespace App\Modules\Attendance\Services;
 
 use App\Models\User;
 use App\Modules\Attendance\Models\AttendanceRecord;
+use App\Modules\Attendance\Models\CorrectionRequest;
 use App\Modules\Attendance\Models\Shift;
 use App\Modules\Attendance\Models\StaffSetting;
 use App\Modules\Attendance\Support\AttendanceSettings;
 use App\Modules\Attendance\Support\Geo;
+use App\Modules\Attendance\Support\Geocoder;
+use App\Modules\Core\Models\Setting;
 use App\Modules\Core\Support\Notifier;
 use App\Modules\Core\Support\StaffDirectory;
 use Carbon\Carbon;
@@ -21,13 +24,17 @@ use Illuminate\Validation\ValidationException;
 /**
  * Chấm công bằng GPS: ghi giờ (theo server) và vị trí lúc bấm, tự phân loại Tại cửa hàng / Công tác / Chưa rõ.
  * Không chặn ai: quản lý từ chối, sửa hoặc xác nhận sau. Ba kiểu chấm: 1 lần/ngày, theo ca, theo giờ.
+ * Bấm ngoài cửa hàng thì tra địa chỉ (Google Maps). Nhân viên gửi yêu cầu sửa giờ, quản lý duyệt.
  */
 class AttendanceService
 {
+    /** Nhân viên xin sửa giờ được cho tối đa bao nhiêu ngày trước. */
+    public const REQUEST_DAYS = 31;
+
     /**
      * Cài đặt áp dụng cho một nhân viên (riêng nếu có, không thì theo cài đặt chung).
      *
-     * @return array{mode: string, start_time: string, tracked: bool, own_mode: ?string, own_start: ?string}
+     * @return array{mode: string, start_time: string, half_after: ?string, tracked: bool, own_mode: ?string, own_start: ?string, own_half: ?string}
      */
     public function profile(int $userId): array
     {
@@ -35,13 +42,16 @@ class AttendanceService
         $own = StaffSetting::find($userId);
         $ownMode = $own && in_array($own->mode, AttendanceRecord::MODES, true) ? $own->mode : null;
         $ownStart = $own?->start_time ? substr((string) $own->start_time, 0, 5) : null;
+        $ownHalf = $own?->half_after ? substr((string) $own->half_after, 0, 5) : null;
 
         return [
             'mode' => $ownMode ?? $s['mode'],
             'start_time' => $ownStart ?? $s['start_time'],
+            'half_after' => $ownHalf ?? $s['half_after'],
             'tracked' => $own?->tracked ?? true,
             'own_mode' => $ownMode,
             'own_start' => $ownStart,
+            'own_half' => $ownHalf,
         ];
     }
 
@@ -87,13 +97,15 @@ class AttendanceService
      */
     public function checkIn(User $user, array $loc, ?int $shiftId = null, ?string $note = null, array $meta = []): AttendanceRecord
     {
-        $record = $this->locked($user->id, function () use ($user, $loc, $shiftId, $note, $meta) {
+        $settings = AttendanceSettings::get();
+        $where = Geo::classify($loc['lat'] ?? null, $loc['lng'] ?? null, $loc['accuracy'] ?? null, $settings);
+        $address = $this->addressFor($where['place'], $loc); // tra trước khi khóa: gọi Google mất tới vài giây
+
+        $record = $this->locked($user->id, function () use ($user, $loc, $shiftId, $note, $meta, $settings, $where, $address) {
             $now = now();
             $today = $now->toDateString();
             $profile = $this->profile($user->id);
-            $settings = AttendanceSettings::get();
             $records = $this->dayRecords($user->id, $today)->reject(fn (AttendanceRecord $r) => $r->isRejected());
-            $where = Geo::classify($loc['lat'] ?? null, $loc['lng'] ?? null, $loc['accuracy'] ?? null, $settings);
 
             $base = [
                 'user_id' => $user->id,
@@ -107,6 +119,7 @@ class AttendanceService
                 'in_distance' => $where['distance'],
                 'in_place' => $where['place'],
                 'in_note' => $this->cleanNote($note),
+                'in_address' => $address,
                 'place' => $where['place'],
                 'status' => AttendanceRecord::VALID,
                 'source' => 'self',
@@ -121,7 +134,7 @@ class AttendanceService
                         throw ValidationException::withMessages(['action' => 'Hôm nay bạn đã chấm công lúc '.$done->check_in_at->format('H:i').'.']);
                     }
                     $base += [
-                        'workday' => 1,
+                        'workday' => $this->dailyWorkday($now, $profile['half_after']),
                         'expected_start' => $profile['start_time'],
                         'late_minutes' => $this->lateMinutes($now, $today, $profile['start_time'], $settings['grace_minutes']),
                     ];
@@ -178,7 +191,11 @@ class AttendanceService
      */
     public function checkOut(User $user, array $loc, ?int $recordId = null, ?string $note = null): AttendanceRecord
     {
-        $record = $this->locked($user->id, function () use ($user, $loc, $recordId, $note) {
+        $settings = AttendanceSettings::get();
+        $where = Geo::classify($loc['lat'] ?? null, $loc['lng'] ?? null, $loc['accuracy'] ?? null, $settings);
+        $address = $this->addressFor($where['place'], $loc);
+
+        $record = $this->locked($user->id, function () use ($user, $loc, $recordId, $note, $settings, $where, $address) {
             $now = now();
             $open = $this->dayRecords($user->id, $now->toDateString())
                 ->filter(fn (AttendanceRecord $r) => ! $r->isRejected() && $r->isOpen())
@@ -191,8 +208,6 @@ class AttendanceService
                     : 'Bạn chưa vào ca nào hôm nay.']);
             }
 
-            $settings = AttendanceSettings::get();
-            $where = Geo::classify($loc['lat'] ?? null, $loc['lng'] ?? null, $loc['accuracy'] ?? null, $settings);
             $open->fill([
                 'check_out_at' => $now,
                 'out_lat' => $loc['lat'] ?? null,
@@ -201,6 +216,7 @@ class AttendanceService
                 'out_distance' => $where['distance'],
                 'out_place' => $where['place'],
                 'out_note' => $this->cleanNote($note),
+                'out_address' => $address,
             ]);
             $open->place = $open->reviewed_at && $open->place === AttendanceRecord::OFFICE
                 ? AttendanceRecord::OFFICE // quản lý đã xác nhận tại cửa hàng thì giữ
@@ -269,36 +285,8 @@ class AttendanceService
      */
     public function updateTimes(AttendanceRecord $record, array $data, string $reason, User $actor): AttendanceRecord
     {
-        $date = $record->work_date->toDateString();
-        $before = ['in' => $record->check_in_at?->format('H:i'), 'out' => $record->check_out_at?->format('H:i'), 'shift' => $record->shift_name];
-
-        $in = Carbon::parse($date.' '.$data['check_in']);
-        $out = $record->mode === AttendanceRecord::DAILY || empty($data['check_out']) ? null : Carbon::parse($date.' '.$data['check_out']);
-        if ($out && $out->lte($in)) {
-            $out->addDay(); // ra ca sau nửa đêm
-        }
-        $this->guardNotFuture($in, $out);
-
-        if ($record->mode === AttendanceRecord::SHIFT && ! empty($data['shift_id']) && (int) $data['shift_id'] !== (int) $record->shift_id) {
-            $this->applyShift($record, $this->findShift((int) $data['shift_id']));
-        }
-
-        $record->check_in_at = $in;
-        $record->check_out_at = $out;
-        $grace = AttendanceSettings::get()['grace_minutes'];
-        if ($record->expected_start) {
-            $record->late_minutes = $this->lateMinutes($in, $date, substr((string) $record->expected_start, 0, 5), $grace);
-        }
-        $this->computeTimes($record, $grace);
+        $changes = $this->setTimes($record, $data);
         $record->forceFill(['reviewed_by' => $actor->id, 'reviewed_at' => now(), 'review_note' => $this->cleanNote($reason)]);
-
-        $after = ['in' => $in->format('H:i'), 'out' => $out?->format('H:i'), 'shift' => $record->shift_name];
-        $changes = [];
-        foreach ($before as $k => $v) {
-            if ($v !== $after[$k]) {
-                $changes[$k] = [$v, $after[$k]];
-            }
-        }
         $this->log($record, $actor, 'edit', $reason, $changes);
         $record->save();
 
@@ -314,58 +302,203 @@ class AttendanceService
     {
         $user = User::findOrFail($data['user_id']);
         $profile = $this->profile($user->id);
-        $date = $data['date'];
-        $in = Carbon::parse($date.' '.$data['check_in']);
-        $out = $profile['mode'] === AttendanceRecord::DAILY || empty($data['check_out']) ? null : Carbon::parse($date.' '.$data['check_out']);
-        if ($out && $out->lte($in)) {
-            $out->addDay();
-        }
+        [$in, $out] = $this->parseTimes($data['date'], $data['check_in'], $data['check_out'] ?? null, $profile['mode']);
         $this->guardNotFuture($in, $out);
-        $grace = AttendanceSettings::get()['grace_minutes'];
 
-        return $this->locked($user->id, function () use ($user, $profile, $date, $in, $out, $data, $reason, $actor, $grace) {
-            $existing = $this->dayRecords($user->id, $date)->reject(fn (AttendanceRecord $r) => $r->isRejected());
+        return $this->locked($user->id, function () use ($user, $profile, $data, $in, $out, $reason, $actor) {
+            $existing = $this->dayRecords($user->id, $data['date'])->reject(fn (AttendanceRecord $r) => $r->isRejected());
             if ($profile['mode'] === AttendanceRecord::DAILY && $existing->isNotEmpty()) {
                 throw ValidationException::withMessages(['date' => $user->name.' đã có công ngày này. Hãy sửa lượt đã có.']);
             }
-
-            $record = new AttendanceRecord([
-                'user_id' => $user->id,
-                'user_name' => $user->name,
-                'work_date' => $date,
-                'mode' => $profile['mode'],
-                'check_in_at' => $in,
-                'check_out_at' => $out,
-                'in_place' => $data['place'],
-                'out_place' => $out ? $data['place'] : null,
-                'place' => $data['place'],
-                'status' => AttendanceRecord::VALID,
-                'source' => 'manual',
-                'created_by' => $actor->id,
-                'reviewed_by' => $actor->id,
-                'reviewed_at' => now(),
-                'review_note' => $this->cleanNote($reason),
-            ]);
-
-            if ($profile['mode'] === AttendanceRecord::SHIFT) {
-                $shift = $this->findShift((int) ($data['shift_id'] ?? 0));
-                if ($existing->firstWhere('shift_id', $shift->id)) {
-                    throw ValidationException::withMessages(['shift_id' => $user->name.' đã có '.$shift->name.' ngày này.']);
-                }
-                $this->applyShift($record, $shift);
-            } else {
-                $record->workday = $profile['mode'] === AttendanceRecord::DAILY ? 1 : null;
-                $record->expected_start = $profile['mode'] === AttendanceRecord::DAILY || $existing->isEmpty() ? $profile['start_time'] : null;
-            }
-            if ($record->expected_start) {
-                $record->late_minutes = $this->lateMinutes($in, $date, substr((string) $record->expected_start, 0, 5), $grace);
-            }
-            $this->computeTimes($record, $grace);
+            $record = $this->buildRecord($user, $profile, $data['date'], $in, $out, (int) ($data['shift_id'] ?? 0), $data['place'], 'manual', $actor, $reason, $existing);
             $this->log($record, $actor, 'manual', $reason);
             $record->save();
 
             return $record;
         });
+    }
+
+    /* ---------- Yêu cầu sửa giờ của nhân viên ---------- */
+
+    /**
+     * Nhân viên xin sửa giờ một lượt, hoặc xin thêm công khi quên chấm. Gửi lại cho cùng lượt (cùng ngày khi xin thêm)
+     * thì yêu cầu cũ đang chờ được thay bằng yêu cầu mới.
+     *
+     * @param  array{date: string, record_id?: ?int, check_in: string, check_out?: ?string, shift_id?: ?int, reason: string}  $data
+     */
+    public function requestCorrection(User $user, array $data): CorrectionRequest
+    {
+        $date = $data['date'];
+        $profile = $this->profile($user->id);
+        $record = null;
+        if (! empty($data['record_id'])) {
+            $record = AttendanceRecord::where('user_id', $user->id)->whereKey((int) $data['record_id'])->first();
+            if (! $record || $record->work_date->toDateString() !== $date) {
+                throw ValidationException::withMessages(['record_id' => 'Không tìm thấy lượt chấm công này.']);
+            }
+        } elseif ($profile['mode'] === AttendanceRecord::DAILY) {
+            // Kiểu 1 lần/ngày: ngày đó đã có lượt thì là xin sửa giờ lượt đó
+            $record = $this->dayRecords($user->id, $date)->sortBy(fn (AttendanceRecord $r) => $r->isRejected() ? 1 : 0)->first();
+        }
+
+        $mode = $record->mode ?? $profile['mode'];
+        [$in, $out] = $this->parseTimes($date, $data['check_in'], $data['check_out'] ?? null, $mode);
+        $this->guardNotFuture($in, $out);
+        $shiftId = null;
+        if ($mode === AttendanceRecord::SHIFT) {
+            $shiftId = $this->findShift((int) ($data['shift_id'] ?? $record->shift_id ?? 0))->id;
+        }
+        if ($record && ! $record->isRejected() && $record->check_in_at->format('H:i') === $in->format('H:i')
+            && $record->check_out_at?->format('H:i') === $out?->format('H:i') && (int) $record->shift_id === (int) $shiftId) {
+            throw ValidationException::withMessages(['check_in' => 'Giờ mới giống giờ đã chấm. Hãy chọn lại giờ.']);
+        }
+
+        $request = DB::transaction(function () use ($user, $date, $record, $in, $out, $shiftId, $data) {
+            CorrectionRequest::where('user_id', $user->id)->where('status', CorrectionRequest::PENDING)->whereDate('work_date', $date)
+                ->when($record, fn ($q) => $q->where('record_id', $record->id), fn ($q) => $q->whereNull('record_id')->when($shiftId, fn ($q) => $q->where('shift_id', $shiftId)))
+                ->update(['status' => CorrectionRequest::CANCELLED, 'review_note' => 'Đã gửi yêu cầu mới thay thế.', 'reviewed_at' => now()]);
+
+            return CorrectionRequest::create([
+                'user_id' => $user->id,
+                'user_name' => $user->name,
+                'record_id' => $record?->id,
+                'work_date' => $date,
+                'check_in' => $in->format('H:i'),
+                'check_out' => $out?->format('H:i'),
+                'shift_id' => $shiftId,
+                'reason' => $this->cleanNote($data['reason']),
+                'status' => CorrectionRequest::PENDING,
+            ]);
+        });
+
+        Notifier::event(
+            'attendance.request',
+            $user->name.' xin '.($record ? 'sửa giờ' : 'thêm công').' ngày '.$request->work_date->format('d/m'),
+            $this->requestTimes($request).' · Lý do: '.$request->reason,
+            route('attendance.board', ['date' => $date], false).'#yeu-cau',
+            ['request_id' => $request->id],
+            except: $user->id,
+        );
+
+        return $request;
+    }
+
+    /** Quản lý duyệt: áp giờ vào lượt chấm (hoặc tạo lượt mới), lịch sử ghi lý do của nhân viên. */
+    public function approveCorrection(CorrectionRequest $request, User $actor, ?string $note = null): AttendanceRecord
+    {
+        $user = $request->user_id ? User::find($request->user_id) : null;
+        if (! $user) {
+            throw ValidationException::withMessages(['request' => 'Tài khoản của nhân viên này không còn.']);
+        }
+
+        $record = $this->locked($user->id, function () use ($request, $user, $actor, $note) {
+            $request->refresh();
+            if (! $request->isPending()) {
+                throw ValidationException::withMessages(['request' => 'Yêu cầu này đã được xử lý.']);
+            }
+            $date = $request->work_date->toDateString();
+            $data = ['check_in' => $request->inLabel(), 'check_out' => $request->outLabel(), 'shift_id' => $request->shift_id];
+            $extra = ['requested_by' => $request->user_name];
+
+            $record = $request->record_id ? AttendanceRecord::find($request->record_id) : null;
+            $profile = $this->profile($user->id);
+            $existing = $this->dayRecords($user->id, $date)->reject(fn (AttendanceRecord $r) => $r->isRejected());
+            // Trong lúc chờ duyệt đã có lượt (vd quản lý vừa thêm) thì sửa lượt đó thay vì tạo trùng
+            $record ??= match ($profile['mode']) {
+                AttendanceRecord::DAILY => $existing->first(),
+                AttendanceRecord::SHIFT => $request->shift_id ? $existing->firstWhere('shift_id', $request->shift_id) : null,
+                default => null,
+            };
+
+            if ($record) {
+                $changes = $this->setTimes($record, $data);
+                if ($record->isRejected()) {
+                    $record->status = AttendanceRecord::VALID;
+                    $changes['status'] = ['rejected', 'valid'];
+                }
+                $record->forceFill(['reviewed_by' => $actor->id, 'reviewed_at' => now(), 'review_note' => $request->reason]);
+            } else {
+                [$in, $out] = $this->parseTimes($date, $data['check_in'], $data['check_out'], $profile['mode']);
+                $record = $this->buildRecord($user, $profile, $date, $in, $out, (int) $request->shift_id, AttendanceRecord::OFFICE, 'request', $actor, $request->reason, $existing);
+                $changes = [];
+            }
+            $this->log($record, $actor, 'request', $request->reason, $changes, $extra);
+            $record->save();
+
+            $request->forceFill([
+                'status' => CorrectionRequest::APPROVED,
+                'record_id' => $record->id,
+                'reviewed_by' => $actor->id,
+                'reviewer_name' => $actor->name,
+                'reviewed_at' => now(),
+                'review_note' => $this->cleanNote($note),
+            ])->save();
+
+            return $record;
+        });
+
+        $this->notifyResult($request);
+
+        return $record;
+    }
+
+    public function rejectCorrection(CorrectionRequest $request, string $note, User $actor): void
+    {
+        if (! $request->isPending()) {
+            throw ValidationException::withMessages(['request' => 'Yêu cầu này đã được xử lý.']);
+        }
+        $request->forceFill([
+            'status' => CorrectionRequest::REJECTED,
+            'reviewed_by' => $actor->id,
+            'reviewer_name' => $actor->name,
+            'reviewed_at' => now(),
+            'review_note' => $this->cleanNote($note),
+        ])->save();
+
+        $this->notifyResult($request);
+    }
+
+    /** Nhân viên tự hủy yêu cầu đang chờ của mình. */
+    public function cancelCorrection(CorrectionRequest $request, User $user): void
+    {
+        if ((int) $request->user_id !== $user->id) {
+            abort(403);
+        }
+        if (! $request->isPending()) {
+            throw ValidationException::withMessages(['request' => 'Yêu cầu này đã được xử lý.']);
+        }
+        $request->forceFill(['status' => CorrectionRequest::CANCELLED, 'reviewed_at' => now()])->save();
+    }
+
+    /** Yêu cầu dạng mảng cho giao diện. */
+    public function presentRequest(CorrectionRequest $q): array
+    {
+        $old = $q->relationLoaded('record') ? $q->record : ($q->record_id ? AttendanceRecord::find($q->record_id) : null);
+
+        return [
+            'id' => $q->id,
+            'user_id' => $q->user_id,
+            'user_name' => $q->user_name,
+            'date' => $q->work_date->toDateString(),
+            'record_id' => $q->record_id,
+            'kind' => $q->record_id || $q->status === CorrectionRequest::APPROVED ? 'edit' : 'add',
+            'check_in' => $q->inLabel(),
+            'check_out' => $q->outLabel(),
+            'shift_name' => $q->shift?->name,
+            'old' => $old && $q->isPending() ? [
+                'in' => $old->check_in_at->format('H:i'),
+                'out' => $old->check_out_at?->format('H:i'),
+                'shift_name' => $old->shift_name,
+                'rejected' => $old->isRejected(),
+            ] : null,
+            'reason' => $q->reason,
+            'status' => $q->status,
+            'status_label' => CorrectionRequest::STATUS_LABELS[$q->status] ?? $q->status,
+            'sent_at' => $q->created_at?->format('d/m H:i'),
+            'reviewer_name' => $q->reviewer_name,
+            'reviewed_at' => $q->reviewed_at?->format('d/m H:i'),
+            'review_note' => $q->review_note,
+        ];
     }
 
     /* ---------- Dữ liệu cho màn hình ---------- */
@@ -390,6 +523,8 @@ class AttendanceService
             'lng' => $r->{$p.'_lng'},
             'accuracy' => $r->{$p.'_accuracy'},
             'note' => $r->{$p.'_note'},
+            // Tại cửa hàng: lấy địa chỉ cửa hàng; ngoài cửa hàng: địa chỉ tra lúc bấm
+            'address' => $r->{$p.'_address'} ?? ($r->{$p.'_place'} === AttendanceRecord::OFFICE ? $this->storeAddress() : null),
         ];
 
         return [
@@ -404,6 +539,7 @@ class AttendanceService
             'shift_start' => $r->shift_start ? substr((string) $r->shift_start, 0, 5) : null,
             'shift_end' => $r->shift_end ? substr((string) $r->shift_end, 0, 5) : null,
             'workday' => $r->workday,
+            'half' => $r->mode === AttendanceRecord::DAILY && $r->workday !== null && $r->workday < 1,
             'in' => $point('in'),
             'out' => $r->check_out_at ? $point('out') : null,
             'place' => $r->place,
@@ -422,6 +558,153 @@ class AttendanceService
     }
 
     /* ---------- Nội bộ ---------- */
+
+    /**
+     * Đặt giờ vào / ra (và ca), tính lại trễ, về sớm, giờ làm, số công (1 lần/ngày: có thể còn nửa công).
+     *
+     * @param  array{check_in: string, check_out?: ?string, shift_id?: ?int}  $data
+     * @return array<string, array{0: mixed, 1: mixed}> các thay đổi để ghi lịch sử
+     */
+    private function setTimes(AttendanceRecord $record, array $data): array
+    {
+        $date = $record->work_date->toDateString();
+        $before = ['in' => $record->check_in_at?->format('H:i'), 'out' => $record->check_out_at?->format('H:i'), 'shift' => $record->shift_name, 'workday' => $record->workday];
+
+        [$in, $out] = $this->parseTimes($date, $data['check_in'], $data['check_out'] ?? null, $record->mode);
+        $this->guardNotFuture($in, $out);
+
+        if ($record->mode === AttendanceRecord::SHIFT && ! empty($data['shift_id']) && (int) $data['shift_id'] !== (int) $record->shift_id) {
+            $this->applyShift($record, $this->findShift((int) $data['shift_id']));
+        }
+
+        $record->check_in_at = $in;
+        $record->check_out_at = $out;
+        $grace = AttendanceSettings::get()['grace_minutes'];
+        if ($record->mode === AttendanceRecord::DAILY) {
+            $record->workday = $this->dailyWorkday($in, $this->profile((int) $record->user_id)['half_after']);
+        }
+        if ($record->expected_start) {
+            $record->late_minutes = $this->lateMinutes($in, $date, substr((string) $record->expected_start, 0, 5), $grace);
+        }
+        $this->computeTimes($record, $grace);
+
+        $after = ['in' => $in->format('H:i'), 'out' => $out?->format('H:i'), 'shift' => $record->shift_name, 'workday' => $record->workday];
+        $changes = [];
+        foreach ($before as $k => $v) {
+            if ($v !== $after[$k]) {
+                $changes[$k] = [$v, $after[$k]];
+            }
+        }
+
+        return $changes;
+    }
+
+    /**
+     * Giờ HH:MM của một ngày thành thời điểm; giờ ra nhỏ hơn giờ vào là ra sau nửa đêm. Kiểu 1 lần/ngày không có giờ ra.
+     *
+     * @return array{0: Carbon, 1: ?Carbon}
+     */
+    private function parseTimes(string $date, string $checkIn, ?string $checkOut, string $mode): array
+    {
+        $in = Carbon::parse($date.' '.$checkIn);
+        $out = $mode === AttendanceRecord::DAILY || empty($checkOut) ? null : Carbon::parse($date.' '.$checkOut);
+        if ($out && $out->lte($in)) {
+            $out->addDay();
+        }
+
+        return [$in, $out];
+    }
+
+    /**
+     * Lượt mới do quản lý thêm hoặc từ yêu cầu đã duyệt (chưa lưu).
+     *
+     * @param  array{mode: string, start_time: string, half_after: ?string}  $profile
+     * @param  Collection<int, AttendanceRecord>  $existing  các lượt hợp lệ cùng ngày
+     */
+    private function buildRecord(User $user, array $profile, string $date, Carbon $in, ?Carbon $out, int $shiftId, string $place, string $source, User $actor, string $reason, Collection $existing): AttendanceRecord
+    {
+        $record = new AttendanceRecord([
+            'user_id' => $user->id,
+            'user_name' => $user->name,
+            'work_date' => $date,
+            'mode' => $profile['mode'],
+            'check_in_at' => $in,
+            'check_out_at' => $out,
+            'in_place' => $place,
+            'out_place' => $out ? $place : null,
+            'place' => $place,
+            'status' => AttendanceRecord::VALID,
+            'source' => $source,
+            'created_by' => $actor->id,
+            'reviewed_by' => $actor->id,
+            'reviewed_at' => now(),
+            'review_note' => $this->cleanNote($reason),
+        ]);
+
+        if ($profile['mode'] === AttendanceRecord::SHIFT) {
+            $shift = $this->findShift($shiftId);
+            if ($existing->firstWhere('shift_id', $shift->id)) {
+                throw ValidationException::withMessages(['shift_id' => $user->name.' đã có '.$shift->name.' ngày này.']);
+            }
+            $this->applyShift($record, $shift);
+        } else {
+            $record->workday = $profile['mode'] === AttendanceRecord::DAILY ? $this->dailyWorkday($in, $profile['half_after']) : null;
+            $record->expected_start = $profile['mode'] === AttendanceRecord::DAILY || $existing->isEmpty() ? $profile['start_time'] : null;
+        }
+        $grace = AttendanceSettings::get()['grace_minutes'];
+        if ($record->expected_start) {
+            $record->late_minutes = $this->lateMinutes($in, $date, substr((string) $record->expected_start, 0, 5), $grace);
+        }
+        $this->computeTimes($record, $grace);
+
+        return $record;
+    }
+
+    /** Kiểu 1 lần/ngày: chấm sau giờ trừ công (vd sau 12:00) thì chỉ tính nửa công. */
+    private function dailyWorkday(CarbonInterface $in, ?string $halfAfter): float
+    {
+        return $halfAfter !== null && $in->format('H:i') > $halfAfter ? 0.5 : 1.0;
+    }
+
+    /**
+     * Địa chỉ nơi bấm: chỉ tra khi ở ngoài cửa hàng (tại cửa hàng thì dùng địa chỉ cửa hàng, không tốn lượt tra).
+     *
+     * @param  array{lat?: ?float, lng?: ?float}  $loc
+     */
+    private function addressFor(string $place, array $loc): ?string
+    {
+        return $place === AttendanceRecord::OFFICE ? null : Geocoder::lookup($loc['lat'] ?? null, $loc['lng'] ?? null);
+    }
+
+    private function storeAddress(): ?string
+    {
+        return trim((string) (Setting::storeInfo()['address'] ?? '')) ?: null;
+    }
+
+    /** "Vào 08:00" / "Ca sáng, 08:00 → 12:00". */
+    private function requestTimes(CorrectionRequest $q): string
+    {
+        $shift = $q->shift_id ? Shift::find($q->shift_id)?->name : null;
+
+        return ($shift ? $shift.', ' : '').($q->outLabel() ? $q->inLabel().' → '.$q->outLabel() : 'Vào '.$q->inLabel());
+    }
+
+    /** Báo kết quả duyệt cho người gửi yêu cầu. */
+    private function notifyResult(CorrectionRequest $q): void
+    {
+        if (! $q->user_id) {
+            return;
+        }
+        $ok = $q->status === CorrectionRequest::APPROVED;
+        Notifier::send(
+            [$q->user_id],
+            'attendance.request_result',
+            ($ok ? 'Đã duyệt' : 'Không duyệt').' yêu cầu sửa công ngày '.$q->work_date->format('d/m'),
+            $ok ? $this->requestTimes($q).($q->review_note ? ' · '.$q->review_note : '') : 'Lý do: '.$q->review_note,
+            route('attendance.timesheet', ['month' => $q->work_date->format('Y-m')], false),
+            ['request_id' => $q->id],
+        );
+    }
 
     /** Khóa theo nhân viên để bấm đúp / hai máy cùng lúc không tạo hai lượt. */
     private function locked(int $userId, callable $fn): mixed
@@ -483,7 +766,7 @@ class AttendanceService
         }
     }
 
-    private function log(AttendanceRecord $r, User $actor, string $action, ?string $note = null, array $changes = []): void
+    private function log(AttendanceRecord $r, User $actor, string $action, ?string $note = null, array $changes = [], array $extra = []): void
     {
         $history = $r->history ?? [];
         $history[] = array_filter([
@@ -492,6 +775,7 @@ class AttendanceService
             'action' => $action,
             'note' => $this->cleanNote($note),
             'changes' => $changes ?: null,
+            ...$extra,
         ], fn ($v) => $v !== null);
         $r->history = $history;
     }
@@ -529,6 +813,9 @@ class AttendanceService
         $where = AttendanceRecord::PLACE_LABELS[$place] ?? '';
         if ($place === AttendanceRecord::AWAY && $distance !== null) {
             $where .= ', cách '.Geo::label($distance);
+        }
+        if ($address = $kind === 'in' ? $r->in_address : $r->out_address) {
+            $where .= ' · '.$address;
         }
         $lat = $kind === 'in' ? $r->in_lat : $r->out_lat;
         $lng = $kind === 'in' ? $r->in_lng : $r->out_lng;

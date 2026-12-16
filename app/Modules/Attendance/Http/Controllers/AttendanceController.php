@@ -9,6 +9,9 @@ use App\Modules\Attendance\Services\AttendanceReport;
 use App\Modules\Attendance\Services\AttendanceService;
 use App\Modules\Attendance\Support\AttendanceSettings;
 use App\Modules\Attendance\Support\Geo;
+use App\Modules\Attendance\Support\Geocoder;
+use App\Modules\Core\Models\Setting;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -54,14 +57,19 @@ class AttendanceController extends Controller
 
         return Inertia::render('Attendance/Index', [
             'me' => [
+                'id' => $user->id,
+                'name' => $user->name,
                 'mode' => $profile['mode'],
                 'mode_label' => AttendanceRecord::MODE_LABELS[$profile['mode']],
                 'start_time' => $profile['start_time'],
+                'half_after' => $profile['mode'] === AttendanceRecord::DAILY ? $profile['half_after'] : null,
             ],
             'shop' => [
                 'lat' => $settings['lat'],
                 'lng' => $settings['lng'],
                 'radius' => $settings['radius'],
+                'address' => trim((string) (Setting::storeInfo()['address'] ?? '')) ?: null,
+                'geocode' => Geocoder::hasKey(), // có mã Google Maps: ngoài cửa hàng thì hiện địa chỉ đang đứng
             ],
             'today' => [
                 'date' => $today,
@@ -78,9 +86,11 @@ class AttendanceController extends Controller
                 'summary' => $summary,
                 'records' => $this->report->userMonth($user->id, $month),
             ],
+            'requests' => $this->report->requests($user->id, limit: 10),
             'serverTime' => now()->toIso8601String(),
             'canBoard' => $user->can('attendance.board'),
             'canSettings' => $user->can('attendance.settings'),
+            'canManage' => $user->can('attendance.manage'), // quản lý sửa ngày của mình luôn, không cần gửi yêu cầu
         ]);
     }
 
@@ -122,6 +132,17 @@ class AttendanceController extends Controller
         }
 
         return redirect()->route('attendance.index')->with('success', $msg);
+    }
+
+    /** Địa chỉ nơi đang đứng (trang Chấm công hiện khi ở ngoài cửa hàng). */
+    public function geocode(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'lat' => ['required', 'numeric', 'between:-90,90'],
+            'lng' => ['required', 'numeric', 'between:-180,180'],
+        ]);
+
+        return response()->json(['address' => Geocoder::lookup((float) $data['lat'], (float) $data['lng'])]);
     }
 
     /** 812 -> "13 giờ 32 phút", 45 -> "45 phút". */

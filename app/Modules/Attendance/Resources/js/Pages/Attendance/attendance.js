@@ -144,3 +144,27 @@ export function useGeolocation() {
 
     return { geo, start, stop, refresh, waitForFix };
 }
+
+/** 'YYYY-MM-DD HH:MM' -> '16/12 09:30'. */
+export const shortAt = (at) => (at ? `${at.slice(8, 10)}/${at.slice(5, 7)} ${at.slice(11, 16)}` : '');
+
+/** Một lần sửa trên bảng công (chấm vàng): ai sửa, lúc nào, lý do. */
+export function editText(e) {
+    const why = e.note ? `: “${e.note}”` : '';
+    if (e.action === 'request') return `${e.requested_by ?? 'Nhân viên'} xin sửa${why} · ${e.by} duyệt ${shortAt(e.at)}`;
+    if (e.action === 'manual') return `${e.by} thêm công ${shortAt(e.at)}${why}`;
+    return `${e.by} sửa giờ ${shortAt(e.at)}${why}`;
+}
+
+/** Lượt chấm (dạng trả về từ server) -> dạng gọn cho khung Sửa công. */
+export const toRec = (r) => ({
+    id: r.id,
+    mode: r.mode,
+    shift_id: r.shift_id,
+    shift_name: r.shift_name,
+    in: r.in.at,
+    out: r.out?.at ?? null,
+    rejected: r.status === 'rejected',
+});
+
+export const REQUEST_SEVERITY = { pending: 'warn', approved: 'success', rejected: 'danger', cancelled: 'secondary' };

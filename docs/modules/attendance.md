@@ -5,36 +5,42 @@ Nhân viên tự chấm công bằng điện thoại riêng (đã đăng nhập)
 - ngoài bán kính (kể cả trừ sai số GPS) → **Công tác** (vẫn tính công);
 - không có vị trí / GPS kém / cửa hàng chưa cài vị trí → **Chưa rõ vị trí**.
 
-Quản lý xem lại và sửa được: từ chối lượt bấm nhầm (bắt buộc lý do, vẫn giữ bản ghi), chuyển tại cửa hàng ↔ công tác, sửa giờ, thêm công bằng tay. Mọi lần sửa ghi vào lịch sử của lượt. Không làm: tính lương, nghỉ phép (làm sau).
+Quản lý xem lại và sửa được: từ chối lượt bấm nhầm (bắt buộc lý do, vẫn giữ bản ghi), chuyển tại cửa hàng ↔ công tác, sửa giờ, thêm công bằng tay. Nhân viên gửi **yêu cầu sửa giờ** (quên chấm, quên điện thoại...) để quản lý duyệt. Mọi lần sửa ghi vào lịch sử của lượt và hiện **chấm vàng** trên Bảng công. Bảng công đếm **ngày vắng** (trừ ngày cửa hàng nghỉ). Chấm ngoài cửa hàng ghi **địa chỉ** (Google Maps). Không làm: tính lương, nghỉ phép (làm sau).
 
 ## Thư mục
 ```
 app/Modules/Attendance/
   module.php, routes.php, AttendanceServiceProvider.php   # Gate `attendance.board`
-  Models/{AttendanceRecord,Shift,StaffSetting}.php
-  Services/AttendanceService.php     # chấm vào/ra, thao tác quản lý, present(), gửi thông báo
-  Services/AttendanceReport.php      # theo ngày, cần xem, bảng công tháng, dòng Excel
+  Models/{AttendanceRecord,Shift,StaffSetting,CorrectionRequest,Holiday}.php
+  Services/AttendanceService.php     # chấm vào/ra, thao tác quản lý, yêu cầu sửa (gửi/duyệt/từ chối/hủy), present(), thông báo
+  Services/AttendanceReport.php      # theo ngày, cần xem, bảng công tháng (vắng, chấm vàng, chờ duyệt), yêu cầu, dòng Excel
   Support/{AttendanceSettings,Geo}.php
-  Http/Controllers/{Attendance,Board,Timesheet,Record,AttendanceSettings}Controller.php
+  Support/ClosedDays.php             # ngày cửa hàng nghỉ = thứ đóng cửa hằng tuần + ngày lễ
+  Support/VietnamHolidays.php        # ngày lễ VN của một năm (đổi âm lịch, thuật toán Hồ Ngọc Đức, múi giờ +7)
+  Support/Geocoder.php               # tọa độ -> địa chỉ (Google Geocoding API), mã lưu mã hóa
+  Http/Controllers/{Attendance,Board,Timesheet,Record,Request,Holiday,AttendanceSettings}Controller.php
   Database/migrations/2026_12_15_200001_create_attendance_tables.php
+  Database/migrations/2026_12_16_200001_upgrade_attendance.php   # địa chỉ, giờ trừ công riêng, yêu cầu sửa, ngày lễ
   Resources/js/Pages/Attendance/{Index,Board,Timesheet,Settings}.vue
-  Resources/js/Pages/Attendance/Partials/{RecordLine,RecordActions,ManualDialog}.vue
+  Resources/js/Pages/Attendance/Partials/{RecordLine,RecordActions,ManualDialog,DayEditDialog,RequestItem}.vue
   Resources/js/Pages/Attendance/{attendance.js,attendance.css}   # tiện ích GPS/khoảng cách, CSS tiền tố cc-
-tests/Feature/Attendance/AttendanceTest.php
+tests/Feature/Attendance/{AttendanceTest,AttendanceUpgradeTest}.php
 ```
 
 ## Bảng dữ liệu
 | Bảng | Cột chính | Ghi chú |
 |---|---|---|
 | `attendance_shifts` | name, start_time, end_time, workday (số công), position, is_active | Ca làm việc (kiểu theo ca). Ca qua đêm: end < start |
-| `attendance_staff` | user_id (PK), mode, start_time, tracked | Cài đặt riêng; null = theo cài đặt chung. `tracked=false`: không hiện ở bảng công |
-| `attendance_records` | user_id (null khi xóa người), user_name, work_date, mode, shift_* (chụp lại tên/giờ ca), workday, expected_start, check_in_at, in_lat/lng/accuracy/distance/place/note, check_out_at, out_*, place, late_minutes, early_minutes, worked_minutes, status (valid/rejected), source (self/manual), created_by, reviewed_by/at, review_note, history (json), ip, user_agent | Một lượt = một lần vào (và ra) |
+| `attendance_staff` | user_id (PK), mode, start_time, half_after, tracked | Cài đặt riêng; null = theo cài đặt chung. `tracked=false`: không hiện ở bảng công, không tính vắng |
+| `attendance_records` | user_id (null khi xóa người), user_name, work_date, mode, shift_* (chụp lại tên/giờ ca), workday, expected_start, check_in_at, in_lat/lng/accuracy/distance/place/note/address, check_out_at, out_*, place, late_minutes, early_minutes, worked_minutes, status (valid/rejected), source (self/manual/request), created_by, reviewed_by/at, review_note, history (json), ip, user_agent | Một lượt = một lần vào (và ra). `*_address` chỉ có khi bấm ngoài cửa hàng và đã cài mã Google |
+| `attendance_requests` | user_id, user_name, record_id (null = xin thêm công), work_date, check_in, check_out, shift_id, reason, status (pending/approved/rejected/cancelled), reviewed_by, reviewer_name, reviewed_at, review_note | Yêu cầu sửa giờ của nhân viên |
+| `attendance_holidays` | name, start_date, end_date | Ngày lễ / ngày nghỉ của cửa hàng (một hoặc nhiều ngày liền, tối đa 31) |
 
-Cài đặt chung lưu ở `Setting` khóa `attendance`: lat, lng, radius (m, mặc định 100), mode (daily/shift/hours), start_time, grace_minutes, allow_view_others, notify.
+Cài đặt chung lưu ở `Setting` khóa `attendance`: lat, lng, radius (m, mặc định 100), mode (daily/shift/hours), start_time, grace_minutes, half_after (null = không trừ), closed_weekdays (mặc định `[7]` = Chủ nhật), allow_view_others, notify. Mã Google Maps lưu riêng ở khóa `attendance_geocode` (mã hóa bằng `Crypt`, không gửi ra trình duyệt).
 
 ## Quy tắc nghiệp vụ
 - **Ba kiểu chấm** (mặc định của cửa hàng, ghi đè theo nhân viên; đổi kiểu chỉ áp dụng cho lượt mới vì mỗi lượt lưu `mode`):
-  - `daily`: một lần mỗi ngày = 1 công; trễ tính theo giờ vào.
+  - `daily`: một lần mỗi ngày = 1 công; trễ tính theo giờ vào. Có **giờ trừ công** (`half_after`, chung hoặc riêng từng người, phải sau giờ vào): chấm sau giờ này (so `H:i`, đúng giờ vẫn đủ công) chỉ được 0,5 công. Áp dụng cả khi quản lý sửa giờ / thêm công và khi duyệt yêu cầu (tính lại công, lịch sử ghi `workday`).
   - `shift`: Vào ca / Ra ca theo ca đã khai báo; app tự gợi ý ca (trong khoảng 60 phút trước giờ bắt đầu đến giờ kết thúc, gần giờ bắt đầu nhất; không có thì ca sắp tới). Mỗi ca một lượt/ngày. Tính trễ, về sớm; công = số công của ca.
   - `hours`: Vào / Ra nhiều lượt mỗi ngày, cộng giờ làm. Trễ chỉ xét lượt đầu ngày.
 - Trễ chỉ tính khi quá số phút cho phép (`grace_minutes`), và tính từ giờ vào chuẩn (trễ 15 phút, cho phép 10 → ghi 15).
@@ -43,25 +49,32 @@ Cài đặt chung lưu ở `Setting` khóa `attendance`: lat, lng, radius (m, m�
 - "Cần xem" (31 ngày): lượt công tác, chưa rõ vị trí, quên chấm ra mà quản lý chưa xem. Xác nhận / đổi nơi / sửa giờ / từ chối đều đánh dấu đã xem.
 - Từ chối: lượt không tính công nhưng vẫn giữ để đối chiếu; bỏ từ chối được.
 - Chống bấm đúp: `Cache::lock('attendance.punch.<user>')` + transaction.
-- Thông báo mỗi lần chấm (nếu bật `notify`): người có `attendance.view` (+ mọi người có `attendance.checkin` khi bật `allow_view_others`), trừ chính người chấm. Nội dung: tên, giờ, nơi + khoảng cách; dữ liệu kèm tọa độ để mở Google Maps. **Không đổi tọa độ thành địa chỉ** (không gửi vị trí nhân viên ra dịch vụ ngoài).
+- Thông báo mỗi lần chấm (nếu bật `notify`): người có `attendance.view` (+ mọi người có `attendance.checkin` khi bật `allow_view_others`), trừ chính người chấm. Nội dung: tên, giờ, nơi + khoảng cách + địa chỉ (nếu có); dữ liệu kèm tọa độ để mở Google Maps.
+- **Địa chỉ** (quyết định #74, thay #57): tại cửa hàng hiện địa chỉ cửa hàng (Cài đặt cửa hàng, không gọi ngoài). Ngoài cửa hàng (công tác / chưa rõ, có tọa độ) và đã cài mã: `Geocoder::lookup` gọi Google Geocoding (`language=vi`, timeout 3 giây, bỏ kết quả plus code, bỏ ", Việt Nam" và mã bưu chính), nhớ 30 ngày theo tọa độ làm tròn 4 số lẻ (~10 m); tra **trước khi khóa**, lỗi / hết hạn mức thì để trống, không chặn chấm công. Trang Chấm công gọi `attendance.geocode` để hiện địa chỉ đang đứng (chỉ khi ngoài cửa hàng, cùng chỗ không tra lại). Google miễn phí 10.000 lượt/tháng (cần tài khoản thanh toán).
+- **Ngày nghỉ & vắng**: ngày nghỉ = thứ đóng cửa hằng tuần (`closed_weekdays`) + `attendance_holidays`. "Điền ngày lễ Việt Nam {năm}" thêm 1/1, Tết 5 ngày (30 Tết → mùng 4), Giỗ Tổ 10/3 âm, 30/4, 1/5, 27/7 (từ 2027), Quốc khánh 2/9 + 1 ngày liền kề (2/9 thứ Ba thì 1/9, còn lại 3/9), 24/11 (từ 2026); bỏ qua ngày đã có (trùng khoảng). **Vắng** = ngày không nghỉ, không có lượt hợp lệ, từ max(đầu tháng, ngày lượt chấm đầu tiên của cả cửa hàng, ngày tạo tài khoản) tới **hôm qua**; người tắt theo dõi / đã xóa không tính. Đi làm ngày nghỉ vẫn tính công.
+- **Yêu cầu sửa giờ**: nhân viên (quyền `attendance.checkin`) gửi cho ngày từ hôm nay lùi tối đa 31 ngày (`AttendanceService::REQUEST_DAYS`): chọn lượt (kiểu 1 lần/ngày đã có lượt thì là lượt đó) hoặc "thêm lượt mới", giờ mới, lý do (bắt buộc, có nút chọn nhanh). Giờ giống giờ đang ghi thì báo lỗi. Gửi lại cho cùng lượt (cùng ngày khi xin thêm, cùng ca) thì yêu cầu cũ chuyển "Đã hủy". Báo người có `attendance.manage` (loại `attendance.request`). Quản lý **Duyệt**: áp giờ vào lượt (bị từ chối thì khôi phục) hoặc tạo lượt `source=request`, nơi = tại cửa hàng (nếu trong lúc chờ đã có lượt cùng ngày / cùng ca thì sửa lượt đó); lịch sử `action=request` kèm `requested_by`. **Không duyệt**: bắt buộc lý do. Người gửi nhận kết quả (loại `attendance.request_result`); hủy được khi còn chờ.
+- **Chấm vàng** trên Bảng công: ngày có lịch sử `edit` / `manual` / `request` (quản lý tự sửa, tự thêm, duyệt yêu cầu); di chuột (title) hoặc bấm ô xem lý do, ai sửa, lúc nào. Viền vàng đứt = có yêu cầu đang chờ.
 - GPS chỉ chạy trên trang https (hoặc localhost). Trình duyệt theo dõi vị trí tối đa 30 giây, giữ kết quả chính xác nhất, dừng sớm khi sai số ≤ 25 m.
 
 ## Route & màn hình
 | Route name | URL | Quyền | Trang Vue |
 |---|---|---|---|
-| `attendance.index` | GET /attendance | `attendance.checkin` | `Attendance/Index` (nút lớn, khoảng cách tới cửa hàng, ca hôm nay, lịch sử tháng `?month=`) |
+| `attendance.index` | GET /attendance | `attendance.checkin` | `Attendance/Index` (nút lớn, khoảng cách + địa chỉ đang đứng, ca hôm nay, lịch sử tháng `?month=` có Vắng / Nửa công, "Xin sửa" từng ngày, yêu cầu của tôi) |
 | `attendance.punch` | POST /attendance/punch | `attendance.checkin` (throttle 20/phút) | |
-| `attendance.board` | GET /attendance/board?date= | Gate `attendance.board` | `Attendance/Board` (theo ngày, lọc, Cần xem, Thêm công) |
-| `attendance.timesheet` | GET /attendance/timesheet?month= | Gate `attendance.board` | `Attendance/Timesheet` (Tổng hợp / Theo ngày 1..31, khung chi tiết) |
-| `attendance.timesheet.user` | GET /attendance/timesheet/{user}?month= | Gate `attendance.board` | JSON các lượt của một người |
+| `attendance.geocode` | GET /attendance/geocode?lat=&lng= | `attendance.checkin` (throttle 10/phút) | JSON `{address}` |
+| `attendance.board` | GET /attendance/board?date= | Gate `attendance.board` | `Attendance/Board` (theo ngày, lọc, Yêu cầu sửa giờ `#yeu-cau`, Cần xem, Thêm công, ghi chú ngày nghỉ) |
+| `attendance.timesheet` | GET /attendance/timesheet?month= | `attendance.checkin` (không có Gate `attendance.board` thì chỉ thấy dòng của mình) | `Attendance/Timesheet` (mặc định Theo ngày: giờ vào / giờ ra mỗi ô, dòng "Công, Muộn, Vắng" dưới tên, cột ngày nghỉ màu xám; bấm ô → khung nhỏ: giờ, lý do sửa, chờ duyệt, Chi tiết, Sửa. Tab Tổng hợp. Khung chi tiết có yêu cầu trong tháng) |
+| `attendance.timesheet.user` | GET /attendance/timesheet/{user}?month= | `attendance.checkin` + (Gate `attendance.board` hoặc chính mình) | JSON `{records, requests, mode}` |
+| `attendance.requests.store` / `.cancel` | POST /attendance/requests, DELETE /attendance/requests/{id} | `attendance.checkin` | Gửi / hủy yêu cầu của mình |
+| `attendance.requests.approve` / `.reject` | POST /attendance/requests/{id}/approve, /reject | `attendance.manage` | Duyệt / không duyệt (bắt buộc lý do) |
 | `attendance.timesheet.export` | GET /attendance/timesheet/export?month= | Gate `attendance.board` | Excel `bang-cong-YYYY-MM.xlsx` |
 | `attendance.records.store` / `.update` / `.review` | POST /attendance/records, PUT /attendance/records/{id}, POST /attendance/records/{id}/review | `attendance.manage` | Thêm công, sửa giờ, xác nhận/đổi nơi/từ chối/bỏ từ chối |
-| `attendance.settings` (+ `.update`, `.shifts.*`, `.staff.update`) | /attendance/settings | `attendance.settings` | `Attendance/Settings` |
+| `attendance.settings` (+ `.update`, `.shifts.*`, `.staff.update`, `.closed`, `.holidays.store/update/destroy/fill`, `.geocode`, `.geocode.destroy`, `.geocode.test`) | /attendance/settings | `attendance.settings` | `Attendance/Settings` (thêm: giờ trừ nửa công chung + riêng, Ngày nghỉ của cửa hàng, Địa chỉ nơi chấm công / mã Google Maps + Thử tra) |
 
-Gate `attendance.board` = có `attendance.view`, hoặc (bật `allow_view_others` và có `attendance.checkin`). Quyền mặc định: quản lý có cả 4; thu ngân, kho có `attendance.checkin`. Nút tắt "Chấm công" trên thanh trên.
+Gate `attendance.board` = có `attendance.view`, hoặc (bật `allow_view_others` và có `attendance.checkin`). Quyền mặc định: quản lý có cả 4; thu ngân, kho có `attendance.checkin`. Menu "Bảng công" hiện cho mọi người có `attendance.checkin`; "Theo ngày" theo Gate. Nút tắt "Chấm công" trên thanh trên. Loại thông báo: `attendance`, `attendance.request` (người duyệt), `attendance.request_result` (người gửi).
 
 ## API công khai (module khác được gọi)
-- Chưa có. Khi làm Lương: dùng `AttendanceReport::month($ym, $userIds)` (summary: days, workdays, minutes, late_count, late_minutes, away_days...).
+- Chưa có. Khi làm Lương: dùng `AttendanceReport::month($ym, $userIds)` (summary: days, workdays, minutes, absent, half_days, late_count, late_minutes, away_days, pending...).
 
 ## Phụ thuộc
 - Dùng: Core (`Setting`, `StaffDirectory::idsCan|profiles`, `Notifier`, `Xlsx`).
@@ -72,3 +85,4 @@ Gate `attendance.board` = có `attendance.view`, hoặc (bật `allow_view_other
 - 16/12/2026: app Chấm công cài riêng lên màn hình chính (`module.php` → `apps.attendance`; tên/ảnh ở Cài đặt chấm công, Setting `app_attendance`); gợi ý cài ở trang Chấm công.
 - 16/12/2026 (đợt 4): khai loại thông báo `attendance` ở `module.php` (`notifications`) để chọn kênh ở Cài đặt > Thông báo (Telegram / email). `AttendanceService::notify` không còn thoát sớm khi không ai nhận trong app (Telegram / email vẫn gửi).
 - 16/12/2026 (đợt 5): loại thông báo `attendance` khai thêm `can` = `attendance.view` (để Hồ sơ > Thông báo biết ai thấy loại này); người nhận vẫn theo Cài đặt chấm công.
+- 16/12/2026 (đợt 7, theo yêu cầu chị Ngọc): **nâng cấp**. (1) Đếm **ngày vắng** (Vắng: trừ Chủ nhật / thứ đóng cửa và ngày lễ; nút "Điền ngày lễ Việt Nam", thêm tay được). (2) **Địa chỉ** nơi chấm: tại cửa hàng = địa chỉ cửa hàng, ngoài cửa hàng tra Google Maps (mã API ở Cài đặt chấm công). (3) **Bảng công** mặc định tab Theo ngày, ô hiện giờ chấm (giờ ra dòng dưới), dưới tên "Công: 5, Muộn: 1, Vắng: 1" (theo giờ "Công: 42,5h"), bỏ cột "Công / giờ" và ô thống kê tổng; nhân viên xem được dòng của mình. (4) **Giờ trừ nửa công** cho kiểu 1 lần/ngày. (5) **Yêu cầu sửa giờ** + duyệt; **chấm vàng** cho mọi lần sửa / thêm công / duyệt. Migration `2026_12_16_200001`. Test mới `AttendanceUpgradeTest.php`. Đã chạy thử giao diện trên trình duyệt (1280 / 820 / 390 px, chưa thử lưu) và sửa 3 lỗi giao diện sau khi thử: dòng gợi ý `.cc-month-tip` chảy liền như văn bản; hàng nút T2..CN (`.app-chips.cc-weekdays`) là lưới 7 cột, luôn đủ một hàng; bảng Cài đặt riêng từng nhân viên đổi sang thẻ theo bề rộng khung (`.cc-staffwrap`, container query `max-width: 60rem`, 2 cột thẻ khi khung ≥ 36rem) thay cho media query 1023px / 600px, nên không còn cuộn ngang ở 1280 px khi ghim menu.

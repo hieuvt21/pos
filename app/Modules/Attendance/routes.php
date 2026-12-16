@@ -3,7 +3,9 @@
 use App\Modules\Attendance\Http\Controllers\AttendanceController;
 use App\Modules\Attendance\Http\Controllers\AttendanceSettingsController;
 use App\Modules\Attendance\Http\Controllers\BoardController;
+use App\Modules\Attendance\Http\Controllers\HolidayController;
 use App\Modules\Attendance\Http\Controllers\RecordController;
+use App\Modules\Attendance\Http\Controllers\RequestController;
 use App\Modules\Attendance\Http\Controllers\TimesheetController;
 use Illuminate\Support\Facades\Route;
 
@@ -13,16 +15,30 @@ Route::middleware('auth')->group(function () {
         ->middleware('can:attendance.checkin')->name('attendance.index');
     Route::post('/attendance/punch', [AttendanceController::class, 'punch'])
         ->middleware(['can:attendance.checkin', 'throttle:20,1'])->name('attendance.punch');
+    Route::get('/attendance/geocode', [AttendanceController::class, 'geocode'])
+        ->middleware(['can:attendance.checkin', 'throttle:10,1'])->name('attendance.geocode');
+
+    // Bảng công: nhân viên xem dòng của mình; xem của mọi người theo cổng attendance.board (kiểm tra trong controller)
+    Route::get('/attendance/timesheet', [TimesheetController::class, 'index'])
+        ->middleware('can:attendance.checkin')->name('attendance.timesheet');
+    Route::get('/attendance/timesheet/export', [TimesheetController::class, 'export'])
+        ->middleware(['can:attendance.board', 'throttle:20,1'])->name('attendance.timesheet.export');
+    Route::get('/attendance/timesheet/{user}', [TimesheetController::class, 'user'])
+        ->whereNumber('user')->middleware(['can:attendance.checkin', 'throttle:120,1'])->name('attendance.timesheet.user');
+
+    // Yêu cầu sửa giờ: nhân viên gửi / hủy của mình, quản lý duyệt / từ chối
+    Route::post('/attendance/requests', [RequestController::class, 'store'])
+        ->middleware(['can:attendance.checkin', 'throttle:20,1'])->name('attendance.requests.store');
+    Route::delete('/attendance/requests/{correction}', [RequestController::class, 'cancel'])
+        ->whereNumber('correction')->middleware(['can:attendance.checkin', 'throttle:30,1'])->name('attendance.requests.cancel');
+    Route::post('/attendance/requests/{correction}/approve', [RequestController::class, 'approve'])
+        ->whereNumber('correction')->middleware(['can:attendance.manage', 'throttle:60,1'])->name('attendance.requests.approve');
+    Route::post('/attendance/requests/{correction}/reject', [RequestController::class, 'reject'])
+        ->whereNumber('correction')->middleware(['can:attendance.manage', 'throttle:60,1'])->name('attendance.requests.reject');
 
     // Xem của mọi người (quyền xem, hoặc cài đặt cho phép nhân viên xem của nhau)
     Route::get('/attendance/board', [BoardController::class, 'index'])
         ->middleware('can:attendance.board')->name('attendance.board');
-    Route::get('/attendance/timesheet', [TimesheetController::class, 'index'])
-        ->middleware('can:attendance.board')->name('attendance.timesheet');
-    Route::get('/attendance/timesheet/export', [TimesheetController::class, 'export'])
-        ->middleware(['can:attendance.board', 'throttle:20,1'])->name('attendance.timesheet.export');
-    Route::get('/attendance/timesheet/{user}', [TimesheetController::class, 'user'])
-        ->whereNumber('user')->middleware(['can:attendance.board', 'throttle:120,1'])->name('attendance.timesheet.user');
 
     // Quản lý: thêm công, sửa giờ, xác nhận / từ chối
     Route::post('/attendance/records', [RecordController::class, 'store'])
@@ -40,5 +56,13 @@ Route::middleware('auth')->group(function () {
         Route::put('/shifts/{shift}', [AttendanceSettingsController::class, 'updateShift'])->whereNumber('shift')->name('.shifts.update');
         Route::delete('/shifts/{shift}', [AttendanceSettingsController::class, 'destroyShift'])->whereNumber('shift')->name('.shifts.destroy');
         Route::put('/staff/{user}', [AttendanceSettingsController::class, 'updateStaff'])->whereNumber('user')->name('.staff.update');
+        Route::put('/closed-days', [HolidayController::class, 'closedDays'])->name('.closed');
+        Route::post('/holidays', [HolidayController::class, 'store'])->name('.holidays.store');
+        Route::post('/holidays/fill', [HolidayController::class, 'fill'])->name('.holidays.fill');
+        Route::put('/holidays/{holiday}', [HolidayController::class, 'update'])->whereNumber('holiday')->name('.holidays.update');
+        Route::delete('/holidays/{holiday}', [HolidayController::class, 'destroy'])->whereNumber('holiday')->name('.holidays.destroy');
+        Route::put('/geocode', [AttendanceSettingsController::class, 'saveGeocode'])->name('.geocode');
+        Route::delete('/geocode', [AttendanceSettingsController::class, 'destroyGeocode'])->name('.geocode.destroy');
+        Route::post('/geocode/test', [AttendanceSettingsController::class, 'testGeocode'])->middleware('throttle:10,1')->name('.geocode.test');
     });
 });

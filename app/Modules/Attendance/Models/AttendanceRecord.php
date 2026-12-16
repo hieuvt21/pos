@@ -12,8 +12,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 #[Fillable([
     'user_id', 'user_name', 'work_date', 'mode', 'shift_id', 'shift_name', 'shift_start', 'shift_end', 'workday', 'expected_start',
-    'check_in_at', 'in_lat', 'in_lng', 'in_accuracy', 'in_distance', 'in_place', 'in_note',
-    'check_out_at', 'out_lat', 'out_lng', 'out_accuracy', 'out_distance', 'out_place', 'out_note',
+    'check_in_at', 'in_lat', 'in_lng', 'in_accuracy', 'in_distance', 'in_place', 'in_note', 'in_address',
+    'check_out_at', 'out_lat', 'out_lng', 'out_accuracy', 'out_distance', 'out_place', 'out_note', 'out_address',
     'place', 'late_minutes', 'early_minutes', 'worked_minutes',
     'status', 'source', 'created_by', 'reviewed_by', 'reviewed_at', 'review_note', 'history', 'ip', 'user_agent',
 ])]

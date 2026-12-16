@@ -2,13 +2,20 @@
 
 namespace App\Modules\Attendance\Services;
 
+use App\Models\User;
 use App\Modules\Attendance\Models\AttendanceRecord;
+use App\Modules\Attendance\Models\CorrectionRequest;
 use App\Modules\Attendance\Models\StaffSetting;
+use App\Modules\Attendance\Support\ClosedDays;
 use App\Modules\Core\Support\StaffDirectory;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
-/** Số liệu chấm công: theo ngày (ai đã vào, ai chưa), danh sách cần xem, bảng công tháng. */
+/**
+ * Số liệu chấm công: theo ngày (ai đã vào, ai chưa), danh sách cần xem, bảng công tháng.
+ * Vắng = ngày cửa hàng mở (không phải thứ đóng cửa, không phải ngày lễ) mà không có lượt hợp lệ, tính tới hôm qua,
+ * từ ngày cửa hàng bắt đầu chấm công (lượt đầu tiên) hoặc ngày tạo tài khoản nhân viên.
+ */
 class AttendanceReport
 {
     public function __construct(private readonly AttendanceService $attendance) {}
@@ -114,34 +121,79 @@ class AttendanceReport
     public function month(string $ym, ?array $onlyUserIds = null): array
     {
         $start = Carbon::createFromFormat('Y-m-d', $ym.'-01')->startOfDay();
-        $end = $start->copy()->endOfMonth();
+        $end = $start->copy()->endOfMonth()->startOfDay();
         $days = (int) $start->daysInMonth;
 
         $records = AttendanceRecord::query()
             ->whereDate('work_date', '>=', $start->toDateString())->whereDate('work_date', '<=', $end->toDateString())
             ->when($onlyUserIds !== null, fn ($q) => $q->whereIn('user_id', $onlyUserIds))
             ->orderBy('check_in_at')->get();
+        $pending = CorrectionRequest::where('status', CorrectionRequest::PENDING)
+            ->whereDate('work_date', '>=', $start->toDateString())->whereDate('work_date', '<=', $end->toDateString())
+            ->when($onlyUserIds !== null, fn ($q) => $q->whereIn('user_id', $onlyUserIds))
+            ->orderBy('id')->get()->groupBy('user_id');
 
         $staff = $onlyUserIds !== null
-            ? array_map(fn ($p) => $p + ['mode' => $this->attendance->profile($p['id'])['mode'], 'tracked' => true], StaffDirectory::profiles($onlyUserIds))
+            ? array_map(function ($p) {
+                $profile = $this->attendance->profile($p['id']);
+
+                return $p + ['mode' => $profile['mode'], 'tracked' => $profile['tracked']];
+            }, StaffDirectory::profiles($onlyUserIds))
             : $this->staff($records->pluck('user_id')->filter()->map(fn ($id) => (int) $id)->all());
         $byUser = $records->groupBy('user_id');
 
-        $rows = [];
-        foreach ($staff as $s) {
-            $rows[] = $this->summarize($s, $byUser->get($s['id'], collect()), $start, $days);
-        }
-        foreach ($records->whereNull('user_id')->groupBy('user_name') as $name => $list) {
-            $rows[] = $this->summarize(['id' => null, 'name' => (string) $name, 'avatar_url' => null, 'mode' => $list->first()->mode, 'tracked' => false], $list, $start, $days);
-        }
-
+        $closed = ClosedDays::between($start, $end);
         $dayList = [];
         for ($d = 1; $d <= $days; $d++) {
             $date = $start->copy()->day($d);
-            $dayList[] = ['day' => $d, 'date' => $date->toDateString(), 'weekday' => $date->dayOfWeekIso, 'future' => $date->gt(now())];
+            $off = $closed[$date->toDateString()] ?? null;
+            $dayList[] = [
+                'day' => $d,
+                'date' => $date->toDateString(),
+                'weekday' => $date->dayOfWeekIso,
+                'future' => $date->gt(now()),
+                'closed' => $off !== null,
+                'holiday' => $off['holiday'] ?? null,
+            ];
+        }
+
+        // Vắng chỉ tính từ khi cửa hàng bắt đầu chấm công và từ ngày nhân viên có tài khoản, tới hôm qua
+        $firstDay = AttendanceRecord::min('work_date');
+        $joined = User::whereIn('id', array_column($staff, 'id'))->pluck('created_at', 'id');
+        $yesterday = now()->subDay()->toDateString();
+
+        $rows = [];
+        foreach ($staff as $s) {
+            $from = max($start->toDateString(), $firstDay ? substr((string) $firstDay, 0, 10) : '9999-12-31', $joined->get($s['id'])?->toDateString() ?? '');
+            $absentFrom = $s['tracked'] ? $from : '9999-12-31';
+            $rows[] = $this->summarize($s, $byUser->get($s['id'], collect()), $pending->get($s['id'], collect()), $dayList, $absentFrom, $yesterday);
+        }
+        foreach ($records->whereNull('user_id')->groupBy('user_name') as $name => $list) {
+            $rows[] = $this->summarize(['id' => null, 'name' => (string) $name, 'avatar_url' => null, 'mode' => $list->first()->mode, 'tracked' => false], $list, collect(), $dayList, '9999-12-31', $yesterday);
         }
 
         return ['month' => $ym, 'days' => $dayList, 'rows' => $rows];
+    }
+
+    /**
+     * Yêu cầu sửa giờ: đang chờ (cho quản lý), hoặc của một nhân viên (mới nhất trước).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function requests(?int $userId = null, ?string $ym = null, bool $pendingOnly = false, int $limit = 100): array
+    {
+        return CorrectionRequest::with(['record', 'shift'])
+            ->when($userId !== null, fn ($q) => $q->where('user_id', $userId))
+            ->when($pendingOnly, fn ($q) => $q->where('status', CorrectionRequest::PENDING))
+            ->when($ym !== null, fn ($q) => $q->whereDate('work_date', '>=', $ym.'-01')->whereDate('work_date', '<=', Carbon::parse($ym.'-01')->endOfMonth()->toDateString()))
+            ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [CorrectionRequest::PENDING])
+            ->orderByDesc('work_date')->orderByDesc('id')->limit($limit)->get()
+            ->map(fn (CorrectionRequest $q) => $this->attendance->presentRequest($q))->values()->all();
+    }
+
+    public function pendingCount(): int
+    {
+        return CorrectionRequest::where('status', CorrectionRequest::PENDING)->count();
     }
 
     /** Các lượt của một nhân viên trong tháng (khung chi tiết). */
@@ -167,7 +219,7 @@ class AttendanceReport
         foreach ($data['days'] as $d) {
             $head[] = (string) $d['day'];
         }
-        $head = [...$head, 'Ngày đi làm', 'Công', 'Giờ làm', 'Tại cửa hàng (lượt)', 'Công tác (ngày)', 'Chưa rõ vị trí (lượt)', 'Đi trễ (lần)', 'Đi trễ (phút)', 'Về sớm (lần)', 'Quên chấm ra', 'Bị từ chối'];
+        $head = [...$head, 'Ngày đi làm', 'Công', 'Giờ làm', 'Vắng (ngày)', 'Nửa công (ngày)', 'Tại cửa hàng (lượt)', 'Công tác (ngày)', 'Chưa rõ vị trí (lượt)', 'Đi trễ (lần)', 'Đi trễ (phút)', 'Về sớm (lần)', 'Quên chấm ra', 'Bị từ chối'];
 
         $rows = [$head];
         foreach ($data['rows'] as $r) {
@@ -176,11 +228,11 @@ class AttendanceReport
                 $line[] = $cell ? $cell['value'] : null;
             }
             $s = $r['summary'];
-            $rows[] = [...$line, $s['days'], $s['workdays'], round($s['minutes'] / 60, 1), $s['office'], $s['away_days'], $s['unknown'],
+            $rows[] = [...$line, $s['days'], $s['workdays'], round($s['minutes'] / 60, 1), $s['absent'], $s['half_days'], $s['office'], $s['away_days'], $s['unknown'],
                 $s['late_count'], $s['late_minutes'], $s['early_count'], $s['missing_out'], $s['rejected']];
         }
 
-        $widths = [24, 16, ...array_fill(0, count($data['days']), 5), 11, 8, 9, 13, 13, 15, 11, 11, 11, 12, 10];
+        $widths = [24, 16, ...array_fill(0, count($data['days']), 5), 11, 8, 9, 10, 13, 13, 13, 15, 11, 11, 11, 12, 10];
 
         return ['rows' => $rows, 'widths' => $widths, 'numbers' => []];
     }
@@ -188,34 +240,52 @@ class AttendanceReport
     /**
      * @param  array{id: ?int, name: string, avatar_url: ?string, mode: string, tracked: bool}  $s
      * @param  Collection<int, AttendanceRecord>  $records
+     * @param  Collection<int, CorrectionRequest>  $pending
+     * @param  list<array{day: int, date: string, closed: bool}>  $days
      */
-    private function summarize(array $s, Collection $records, Carbon $start, int $days): array
+    private function summarize(array $s, Collection $records, Collection $pending, array $days, string $absentFrom, string $absentTo): array
     {
         $valid = $records->reject(fn (AttendanceRecord $r) => $r->isRejected());
         $byDay = $records->groupBy(fn (AttendanceRecord $r) => $r->work_date->toDateString());
+        $pendingByDay = $pending->groupBy(fn (CorrectionRequest $q) => $q->work_date->toDateString());
 
         $cells = [];
-        for ($d = 1; $d <= $days; $d++) {
-            $date = $start->copy()->day($d)->toDateString();
+        $absent = [];
+        foreach ($days as $day) {
+            $date = $day['date'];
             /** @var Collection<int, AttendanceRecord> $list */
             $list = $byDay->get($date, collect());
-            if ($list->isEmpty()) {
+            $ok = $list->reject(fn (AttendanceRecord $r) => $r->isRejected());
+            $ask = $pendingByDay->get($date)?->last();
+            if ($ok->isEmpty() && ! $day['closed'] && $date >= $absentFrom && $date <= $absentTo) {
+                $absent[] = $day['day'];
+            }
+            if ($list->isEmpty() && ! $ask) {
                 $cells[] = null;
 
                 continue;
             }
-            $ok = $list->reject(fn (AttendanceRecord $r) => $r->isRejected());
             $hasWorkday = $ok->contains(fn (AttendanceRecord $r) => $r->workday !== null);
             $minutes = (int) $ok->sum('worked_minutes');
+            $shown = $ok->isNotEmpty() ? $ok : $list;
+            $lastOut = $shown->filter(fn (AttendanceRecord $r) => $r->check_out_at !== null)->sortBy('check_out_at')->last();
             $cells[] = [
-                'value' => $ok->isEmpty() ? 0 : ($hasWorkday ? round((float) $ok->sum('workday'), 2) : round($minutes / 60, 1)),
+                'value' => $list->isEmpty() ? null : ($ok->isEmpty() ? 0 : ($hasWorkday ? round((float) $ok->sum('workday'), 2) : round($minutes / 60, 1))),
                 'unit' => $hasWorkday || $ok->isEmpty() ? 'cong' : 'h',
+                'in' => $shown->first()?->check_in_at->format('H:i'),
+                'out' => $lastOut?->check_out_at->format('H:i'),
+                'count' => $ok->count(),
+                'half' => $ok->contains(fn (AttendanceRecord $r) => $r->mode === AttendanceRecord::DAILY && $r->workday !== null && $r->workday < 1),
                 'away' => $ok->contains(fn (AttendanceRecord $r) => $r->place === AttendanceRecord::AWAY),
                 'unknown' => $ok->contains(fn (AttendanceRecord $r) => $r->place === AttendanceRecord::UNKNOWN),
                 'late' => $ok->contains(fn (AttendanceRecord $r) => $r->late_minutes > 0),
                 'missing_out' => $ok->contains(fn (AttendanceRecord $r) => $r->missingOut()),
                 'open' => $ok->contains(fn (AttendanceRecord $r) => $r->state() === 'open'),
-                'rejected' => $ok->isEmpty(),
+                'rejected' => $list->isNotEmpty() && $ok->isEmpty(),
+                'edits' => $this->edits($list),
+                // Các lượt trong ngày (để mở khung Sửa ngay trên bảng)
+                'recs' => $list->map(fn (AttendanceRecord $r) => $this->recLine($r))->values()->all(),
+                'pending' => $ask ? ['id' => $ask->id, 'check_in' => $ask->inLabel(), 'check_out' => $ask->outLabel(), 'reason' => $ask->reason] : null,
             ];
         }
 
@@ -223,10 +293,13 @@ class AttendanceReport
 
         return $s + [
             'cells' => $cells,
+            'absent' => $absent,
             'summary' => [
                 'days' => $dates($valid),
                 'workdays' => round((float) $valid->sum(fn (AttendanceRecord $r) => (float) ($r->workday ?? 0)), 2),
                 'minutes' => (int) $valid->sum('worked_minutes'),
+                'absent' => count($absent),
+                'half_days' => $dates($valid->filter(fn (AttendanceRecord $r) => $r->mode === AttendanceRecord::DAILY && $r->workday !== null && $r->workday < 1)),
                 'office' => $valid->where('place', AttendanceRecord::OFFICE)->count(),
                 'away_days' => $dates($valid->where('place', AttendanceRecord::AWAY)),
                 'unknown' => $valid->where('place', AttendanceRecord::UNKNOWN)->count(),
@@ -235,7 +308,53 @@ class AttendanceReport
                 'early_count' => $valid->filter(fn (AttendanceRecord $r) => $r->early_minutes > 0)->count(),
                 'missing_out' => $valid->filter(fn (AttendanceRecord $r) => $r->missingOut())->count(),
                 'rejected' => $records->filter(fn (AttendanceRecord $r) => $r->isRejected())->count(),
+                'pending' => $pending->count(),
             ],
         ];
+    }
+
+    /**
+     * Một lượt trong ô bảng công (để mở khung Sửa ngay trên bảng).
+     *
+     * @return array{id: int, mode: string, shift_id: ?int, shift_name: ?string, in: string, out: ?string, rejected: bool}
+     */
+    private function recLine(AttendanceRecord $r): array
+    {
+        return [
+            'id' => $r->id,
+            'mode' => $r->mode,
+            'shift_id' => $r->shift_id,
+            'shift_name' => $r->shift_name,
+            'in' => $r->check_in_at->format('H:i'),
+            'out' => $r->check_out_at?->format('H:i'),
+            'rejected' => $r->isRejected(),
+        ];
+    }
+
+    /**
+     * Lần sửa giờ / thêm công / duyệt yêu cầu trong ngày (chấm vàng trên bảng công), mới nhất trước, tối đa 3.
+     *
+     * @param  Collection<int, AttendanceRecord>  $list
+     * @return list<array{at: string, by: string, action: string, note: ?string, requested_by: ?string}>
+     */
+    private function edits(Collection $list): array
+    {
+        $out = [];
+        foreach ($list as $r) {
+            foreach ($r->history ?? [] as $h) {
+                if (in_array($h['action'] ?? null, ['edit', 'manual', 'request'], true)) {
+                    $out[] = [
+                        'at' => (string) ($h['at'] ?? ''),
+                        'by' => (string) ($h['by'] ?? ''),
+                        'action' => $h['action'],
+                        'note' => $h['note'] ?? null,
+                        'requested_by' => $h['requested_by'] ?? null,
+                    ];
+                }
+            }
+        }
+        usort($out, fn ($a, $b) => strcmp($b['at'], $a['at']));
+
+        return array_slice($out, 0, 3);
     }
 }

@@ -48,13 +48,13 @@ function ccPunch(User $u, string $action, array $loc = [], array $extra = [])
     return test()->actingAs($u)->post(route('attendance.punch'), ['action' => $action] + $loc + $extra);
 }
 
-it('chặn người không có quyền; menu và nút tắt hiện cho nhân viên chấm công', function () {
+it('chặn người không có quyền; menu và nút tắt hiện cho nhân viên chấm công (có Bảng công của mình)', function () {
     $this->get(route('attendance.index'))->assertRedirect(route('login'));
     $this->actingAs(ccUser(null))->get(route('attendance.index'))->assertForbidden();
     $this->actingAs($this->cashier)->get(route('attendance.index'))->assertOk();
 
     $labels = collect(app(ModuleRegistry::class)->navigation($this->cashier))->pluck('items')->flatten(1)->pluck('label');
-    expect($labels)->toContain('Chấm công')->not->toContain('Bảng công')->not->toContain('Cài đặt chấm công');
+    expect($labels)->toContain('Chấm công')->toContain('Bảng công')->not->toContain('Theo ngày')->not->toContain('Cài đặt chấm công');
     expect(collect(app(ModuleRegistry::class)->shortcuts($this->cashier))->pluck('label'))->toContain('Chấm công');
 });
 
@@ -252,7 +252,13 @@ it('thông báo khi chấm công: gửi quản lý, không gửi chính mình; b
 
 it('xem của mọi người: mặc định chỉ quản lý; bật cài đặt thì nhân viên xem được (không sửa được)', function () {
     $this->actingAs($this->cashier)->get(route('attendance.board'))->assertForbidden();
-    $this->actingAs($this->cashier)->get(route('attendance.timesheet'))->assertForbidden();
+    $this->actingAs($this->cashier)->get(route('attendance.timesheet.export'))->assertForbidden();
+    // Bảng công: nhân viên chỉ thấy dòng của mình, không xem chi tiết người khác
+    $this->actingAs($this->cashier)->get(route('attendance.timesheet'))->assertOk()
+        ->assertInertia(fn ($page) => $page->component('Attendance/Timesheet', false)->where('canBoard', false)
+            ->has('data.rows', 1)->where('data.rows.0.id', $this->cashier->id));
+    $this->actingAs($this->cashier)->getJson(route('attendance.timesheet.user', ['user' => $this->other->id]))->assertForbidden();
+    $this->actingAs($this->cashier)->getJson(route('attendance.timesheet.user', ['user' => $this->cashier->id]))->assertOk();
     $this->actingAs($this->manager)->get(route('attendance.board'))->assertOk();
 
     AttendanceSettings::save(['allow_view_others' => true]);

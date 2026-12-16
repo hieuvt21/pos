@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { useToast } from 'primevue/usetoast';
 import Button from 'primevue/button';
@@ -9,22 +9,28 @@ import AppDialog from '@/Components/AppDialog.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useInstallApp } from '@/composables/useInstallApp';
 import { formatYmd, longDate, parseYmd } from '@/utils/date';
+import DayEditDialog from './Partials/DayEditDialog.vue';
 import RecordLine from './Partials/RecordLine.vue';
-import { PLACE_ICON, WEEKDAY_SHORT, addMonth, classify, duration, meters, monthLabel, num, useGeolocation } from './attendance';
+import RequestItem from './Partials/RequestItem.vue';
+import { PLACE_ICON, WEEKDAY_SHORT, addMonth, classify, duration, meters, monthLabel, num, toRec, useGeolocation } from './attendance';
 import './attendance.css';
 
 /**
  * Chấm công của nhân viên (dùng chủ yếu trên điện thoại): lấy vị trí GPS, hiện khoảng cách tới cửa hàng,
  * bấm một nút lớn. Ngoài bán kính thì hỏi lại "ghi nhận công tác?"; không lấy được vị trí vẫn cho chấm (chưa rõ vị trí).
+ * Hiện địa chỉ đang đứng (tại cửa hàng: địa chỉ cửa hàng; ngoài cửa hàng: tra Google Maps nếu đã cài mã).
+ * Chấm sai / quên chấm: bấm "Xin sửa" ở ngày đó để gửi yêu cầu cho quản lý duyệt.
  */
 const props = defineProps({
-    me: { type: Object, required: true }, // { mode, mode_label, start_time }
-    shop: { type: Object, required: true }, // { lat, lng, radius }
+    me: { type: Object, required: true }, // { id, mode, mode_label, start_time, half_after }
+    shop: { type: Object, required: true }, // { lat, lng, radius, address, geocode }
     today: { type: Object, required: true },
     month: { type: Object, required: true }, // { value, current, summary, records }
+    requests: { type: Array, default: () => [] }, // yêu cầu sửa giờ gần đây của tôi
     serverTime: { type: String, required: true },
     canBoard: { type: Boolean, default: false },
     canSettings: { type: Boolean, default: false },
+    canManage: { type: Boolean, default: false },
 });
 
 const toast = useToast();
@@ -50,6 +56,38 @@ const whereText = computed(() => {
     if (w.place === 'office') return `Bạn đang ở cửa hàng (cách ${meters(w.distance)})`;
     if (w.place === 'away') return `Bạn đang cách cửa hàng ${meters(w.distance)}`;
     return `Chưa chắc chắn: cách ${meters(w.distance)}, sai số ${meters(geo.coords.accuracy)}`;
+});
+
+// Địa chỉ đang đứng: tại cửa hàng lấy địa chỉ cửa hàng; ngoài cửa hàng tra Google Maps (cùng chỗ ~10 m chỉ tra một lần)
+const liveAddress = ref('');
+let lastKey = '';
+let geoTimer = null;
+watch(
+    () => [geo.coords, where.value.place],
+    () => {
+        clearTimeout(geoTimer);
+        const c = geo.coords;
+        if (!c || !props.shop.geocode || where.value.place === 'office') return;
+        const key = `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`;
+        if (key === lastKey) return;
+        geoTimer = setTimeout(async () => {
+            lastKey = key;
+            try {
+                const res = await fetch(route('attendance.geocode', { lat: c.lat, lng: c.lng }), {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    credentials: 'same-origin',
+                });
+                liveAddress.value = res.ok ? ((await res.json()).address ?? '') : '';
+            } catch {
+                liveAddress.value = '';
+            }
+        }, 1200);
+    },
+);
+onBeforeUnmount(() => clearTimeout(geoTimer));
+const addressText = computed(() => {
+    if (!geo.coords) return '';
+    return where.value.place === 'office' ? props.shop.address ?? '' : liveAddress.value;
 });
 
 /* ---------- Nút chính ---------- */
@@ -125,6 +163,12 @@ function goMonth(n) {
 }
 const s = computed(() => props.month.summary ?? {});
 
+/* ---------- Xin sửa giờ một ngày ---------- */
+const edit = ref({ open: false, date: '', records: [] });
+function openEdit(date, records) {
+    edit.value = { open: true, date, records: records.map(toRec) };
+}
+
 // Gợi ý cài app Chấm công lên màn hình chính (ẩn khi đang mở trong app, hoặc đã bấm ẩn)
 const { app: pwaApp, standalone, install } = useInstallApp();
 const TIP_KEY = 'cc-install-tip';
@@ -159,6 +203,7 @@ function hideTip() {
                         <i class="pi pi-clock" aria-hidden="true" /> {{ me.mode_label }}
                         <template v-if="me.mode !== 'shift'"> · giờ vào {{ me.start_time }}</template>
                     </p>
+                    <p v-if="me.half_after" class="cc-half-note">Chấm công sau {{ me.half_after }} chỉ tính nửa công.</p>
                 </div>
 
                 <div class="cc-where" :class="`is-${geo.coords ? where.place : geo.status}`" role="status">
@@ -167,7 +212,10 @@ function hideTip() {
                     </template>
                     <template v-else-if="geo.coords">
                         <i :class="PLACE_ICON[where.place]" aria-hidden="true" />
-                        <span>{{ whereText }}<small v-if="geo.status === 'locating'"> · đang chính xác hơn…</small></span>
+                        <span>
+                            {{ whereText }}<small v-if="geo.status === 'locating'"> · đang chính xác hơn…</small>
+                            <small v-if="addressText" class="cc-where-addr"><i class="pi pi-map-marker" aria-hidden="true" /> {{ addressText }}</small>
+                        </span>
                     </template>
                     <template v-else-if="geo.status === 'error'">
                         <i class="pi pi-exclamation-triangle" aria-hidden="true" /> <span>{{ geo.error }}</span>
@@ -223,7 +271,10 @@ function hideTip() {
                 <p v-else-if="me.mode === 'shift'" class="cc-warn"><i class="pi pi-info-circle" aria-hidden="true" /> Cửa hàng chưa khai báo ca làm việc.</p>
 
                 <div v-if="today.records.length" class="cc-today">
-                    <h2 class="cc-h">Hôm nay</h2>
+                    <h2 class="cc-h cc-h-row">
+                        Hôm nay
+                        <Button :label="canManage ? 'Sửa' : 'Xin sửa'" icon="pi pi-pencil" size="small" text class="cc-day-edit" @click="openEdit(today.date, today.records)" />
+                    </h2>
                     <RecordLine v-for="r in today.records" :key="r.id" :record="r" />
                 </div>
             </section>
@@ -238,12 +289,17 @@ function hideTip() {
                 <Button icon="pi pi-times" text rounded severity="secondary" size="small" aria-label="Ẩn gợi ý cài app" @click="hideTip" />
             </aside>
 
+            <section v-if="requests.length" class="app-panel cc-sec cc-reqs" aria-labelledby="cc-req-title">
+                <h2 id="cc-req-title" class="cc-h"><i class="pi pi-inbox" aria-hidden="true" /> Yêu cầu sửa giờ của tôi</h2>
+                <RequestItem v-for="q in requests" :key="q.id" :request="q" own />
+            </section>
+
             <section class="cc-month app-panel" aria-labelledby="cc-month-title">
                 <header class="cc-month-head">
                     <Button icon="pi pi-chevron-left" text rounded aria-label="Tháng trước" @click="goMonth(-1)" />
                     <h2 id="cc-month-title" class="cc-h">{{ monthLabel(month.value) }}</h2>
                     <Button icon="pi pi-chevron-right" text rounded aria-label="Tháng sau" :disabled="month.value >= month.current" @click="goMonth(1)" />
-                    <Link v-if="canBoard" :href="route('attendance.timesheet', { month: month.value })" class="cc-link"><i class="pi pi-table" aria-hidden="true" /> Bảng công</Link>
+                    <Link :href="route('attendance.timesheet', { month: month.value })" class="cc-link"><i class="pi pi-table" aria-hidden="true" /> Bảng công</Link>
                 </header>
 
                 <dl class="cc-stats">
@@ -251,17 +307,24 @@ function hideTip() {
                     <div v-if="s.workdays"><dt>Công</dt><dd>{{ num(s.workdays) }}</dd></div>
                     <div v-if="s.minutes"><dt>Giờ làm</dt><dd>{{ duration(s.minutes) }}</dd></div>
                     <div><dt>Đi trễ</dt><dd>{{ s.late_count ?? 0 }} lần</dd></div>
+                    <div><dt>Vắng</dt><dd :class="{ 'is-bad': s.absent }">{{ s.absent ?? 0 }} ngày</dd></div>
+                    <div v-if="s.half_days"><dt>Nửa công</dt><dd>{{ s.half_days }} ngày</dd></div>
                     <div v-if="s.away_days"><dt>Công tác</dt><dd>{{ s.away_days }} ngày</dd></div>
                     <div v-if="s.missing_out"><dt>Quên chấm ra</dt><dd class="is-bad">{{ s.missing_out }}</dd></div>
                     <div v-if="s.rejected"><dt>Bị từ chối</dt><dd class="is-bad">{{ s.rejected }}</dd></div>
                 </dl>
 
+                <p class="cc-muted cc-month-tip">
+                    <i class="pi pi-info-circle" aria-hidden="true" /> Chấm sai giờ: bấm “Xin sửa” ở ngày đó. Quên chấm cả ngày: mở
+                    <Link :href="route('attendance.timesheet', { month: month.value })">Bảng công</Link>, bấm vào ngày đó.
+                </p>
                 <p v-if="!days.length" class="cc-empty">{{ month.records.length ? 'Chưa có lượt chấm công nào khác trong tháng.' : 'Chưa có lượt chấm công nào trong tháng.' }}</p>
                 <ol v-else class="cc-days">
                     <li v-for="d in days" :key="d.date">
                         <p class="cc-day">
                             <strong>{{ weekday(d.date) }}</strong> {{ formatYmd(d.date).slice(0, 5) }}
                             <Tag v-if="d.date === today.date" value="Hôm nay" severity="info" />
+                            <Button :label="canManage ? 'Sửa' : 'Xin sửa'" icon="pi pi-pencil" size="small" text class="cc-day-edit" @click="openEdit(d.date, d.records)" />
                         </p>
                         <RecordLine v-for="r in d.records" :key="r.id" :record="r" />
                     </li>
@@ -276,7 +339,7 @@ function hideTip() {
             @update:visible="(v) => !v && (dialog = null)"
         >
             <p v-if="dialog?.type === 'away'" class="cc-dialog-text">
-                Bạn đang cách cửa hàng <strong>{{ meters(dialog.where.distance) }}</strong>.
+                Bạn đang cách cửa hàng <strong>{{ meters(dialog.where.distance) }}</strong><template v-if="liveAddress">, tại <strong>{{ liveAddress }}</strong></template>.
                 {{ dialog.where.place === 'away' ? 'Lần chấm này sẽ ghi là đi công tác.' : 'Vị trí chưa đủ chính xác, lần chấm sẽ ghi là chưa rõ vị trí để quản lý xem lại.' }}
             </p>
             <p v-else class="cc-dialog-text">
@@ -294,5 +357,16 @@ function hideTip() {
                 </div>
             </template>
         </AppDialog>
+
+        <DayEditDialog
+            v-model:visible="edit.open"
+            :date="edit.date"
+            :userId="me.id"
+            :userName="me.name"
+            :mode="me.mode"
+            :records="edit.records"
+            :shifts="today.shifts"
+            :asManager="canManage"
+        />
     </AppLayout>
 </template>

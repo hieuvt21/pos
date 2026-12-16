@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { useConfirm } from 'primevue/useconfirm';
+import { useToast } from 'primevue/usetoast';
 import Button from 'primevue/button';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
@@ -9,24 +10,35 @@ import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import ToggleSwitch from 'primevue/toggleswitch';
 import AppDialog from '@/Components/AppDialog.vue';
+import DateInput from '@/Components/DateInput.vue';
 import FieldLabel from '@/Components/FieldLabel.vue';
 import InstallAppSettings from '@/Components/InstallAppSettings.vue';
 import TimeSelect from '@/Components/TimeSelect.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { formatYmd } from '@/utils/date';
+import { postJson } from '@/utils/postJson';
 import { mapUrl, meters, num, useGeolocation } from './attendance';
 import './attendance.css';
 
-/** Cài đặt chấm công: vị trí cửa hàng + bán kính, kiểu chấm mặc định, ca làm việc, xem và thông báo, cài đặt riêng từng nhân viên. */
+/**
+ * Cài đặt chấm công: vị trí cửa hàng + bán kính, kiểu chấm mặc định, giờ trừ nửa công, ca làm việc,
+ * ngày nghỉ (đóng cửa hằng tuần + ngày lễ), mã Google Maps để ghi địa chỉ, xem và thông báo, cài đặt riêng từng nhân viên.
+ */
 const props = defineProps({
     settings: { type: Object, required: true },
     shifts: { type: Array, default: () => [] },
     staff: { type: Array, default: () => [] },
     modes: { type: Array, default: () => [] },
     app: { type: Object, default: null },
+    holidays: { type: Array, default: () => [] }, // [{ id, name, start, end, days }]
+    thisYear: { type: Number, required: true },
+    geocode: { type: Object, default: () => ({ has_key: false }) },
+    storeAddress: { type: String, default: '' },
 });
 
 const confirm = useConfirm();
+const toast = useToast();
 
 const MODE_HELP = {
     daily: 'Bấm “Chấm công” một lần mỗi ngày là có 1 công. Đi trễ tính theo giờ vào.',
@@ -42,6 +54,7 @@ const form = useForm({
     mode: props.settings.mode,
     start_time: props.settings.start_time,
     grace_minutes: props.settings.grace_minutes,
+    half_after: props.settings.half_after ?? '',
     allow_view_others: props.settings.allow_view_others,
     notify: props.settings.notify,
 });
@@ -84,6 +97,7 @@ function save() {
         mode: d.mode,
         start_time: d.start_time,
         grace_minutes: d.grace_minutes,
+        half_after: d.half_after || null,
         allow_view_others: d.allow_view_others,
         notify: d.notify,
     })).put(route('attendance.settings.update'), { preserveScroll: true });
@@ -126,11 +140,103 @@ watch(
 function saveStaff(row) {
     router.put(
         route('attendance.settings.staff.update', row.id),
-        { mode: row.mode, start_time: row.start_time || null, tracked: row.tracked },
-        { preserveScroll: true, preserveState: true },
+        { mode: row.mode, start_time: row.start_time || null, half_after: row.half_after || null, tracked: row.tracked },
+        { preserveScroll: true, preserveState: true, onError: (e) => toast.add({ severity: 'error', summary: Object.values(e)[0], life: 6000 }) },
     );
 }
 const modeLabel = (v) => props.modes.find((m) => m.value === v)?.label ?? '';
+// Giờ trừ nửa công chỉ dùng cho kiểu 1 lần/ngày
+const usesDaily = computed(() => form.mode === 'daily' || rows.some((r) => r.mode === 'daily'));
+const staffDaily = (row) => (row.mode ?? props.settings.mode) === 'daily';
+
+/* ---------- Ngày nghỉ ---------- */
+const WEEKDAYS = [
+    { value: 1, label: 'T2' },
+    { value: 2, label: 'T3' },
+    { value: 3, label: 'T4' },
+    { value: 4, label: 'T5' },
+    { value: 5, label: 'T6' },
+    { value: 6, label: 'T7' },
+    { value: 7, label: 'CN' },
+];
+const closed = ref([...(props.settings.closed_weekdays ?? [])]);
+watch(
+    () => props.settings.closed_weekdays,
+    (v) => (closed.value = [...(v ?? [])]),
+);
+function toggleWeekday(d) {
+    const next = closed.value.includes(d) ? closed.value.filter((x) => x !== d) : [...closed.value, d].sort();
+    closed.value = next;
+    router.put(route('attendance.settings.closed'), { closed_weekdays: next }, { preserveScroll: true, preserveState: true });
+}
+
+const year = ref(props.thisYear);
+const yearHolidays = computed(() => props.holidays.filter((h) => h.start.slice(0, 4) === String(year.value) || h.end.slice(0, 4) === String(year.value)));
+const rangeText = (h) => (h.days > 1 ? `${formatYmd(h.start).slice(0, 5)} – ${formatYmd(h.end).slice(0, 5)} (${h.days} ngày)` : formatYmd(h.start).slice(0, 5));
+const filling = ref(false);
+function fillYear() {
+    filling.value = true;
+    router.post(route('attendance.settings.holidays.fill'), { year: year.value }, { preserveScroll: true, preserveState: true, onFinish: () => (filling.value = false) });
+}
+const holOpen = ref(false);
+const holEditing = ref(null);
+const holForm = useForm({ name: '', start_date: '', end_date: '' });
+function openHoliday(h = null) {
+    holEditing.value = h;
+    holForm.clearErrors();
+    Object.assign(holForm, h ? { name: h.name, start_date: h.start, end_date: h.end } : { name: '', start_date: '', end_date: '' });
+    holOpen.value = true;
+}
+function saveHoliday() {
+    const opts = { preserveScroll: true, preserveState: true, onSuccess: () => (holOpen.value = false) };
+    holForm.transform((d) => ({ ...d, end_date: d.end_date || null }));
+    if (holEditing.value) holForm.put(route('attendance.settings.holidays.update', holEditing.value.id), opts);
+    else holForm.post(route('attendance.settings.holidays.store'), opts);
+}
+function removeHoliday(h) {
+    confirm.require({
+        header: 'Xóa ngày nghỉ',
+        message: `Xóa “${h.name}” (${rangeText(h)})? Những ngày này sẽ tính vắng nếu nhân viên không chấm công.`,
+        acceptLabel: 'Xóa',
+        rejectLabel: 'Hủy',
+        acceptProps: { severity: 'danger' },
+        rejectProps: { severity: 'secondary', text: true },
+        accept: () => router.delete(route('attendance.settings.holidays.destroy', h.id), { preserveScroll: true, preserveState: true }),
+    });
+}
+
+/* ---------- Google Maps ---------- */
+const geoKey = ref('');
+const geoTest = ref({ busy: false, ok: null, message: '' });
+function saveKey() {
+    router.put(route('attendance.settings.geocode'), { key: geoKey.value }, {
+        preserveScroll: true,
+        preserveState: true,
+        onSuccess: () => (geoKey.value = ''),
+        onError: (e) => (geoTest.value = { busy: false, ok: false, message: e.key ?? Object.values(e)[0] }),
+    });
+}
+async function testKey() {
+    const at = parsed.value || (props.settings.lat != null ? { lat: props.settings.lat, lng: props.settings.lng } : null);
+    if (!at) {
+        geoTest.value = { busy: false, ok: false, message: 'Cần tọa độ cửa hàng để thử. Nhập vị trí cửa hàng ở trên trước.' };
+        return;
+    }
+    geoTest.value = { busy: true, ok: null, message: '' };
+    const res = await postJson(route('attendance.settings.geocode.test'), { lat: at.lat, lng: at.lng, key: geoKey.value || null });
+    geoTest.value = { busy: false, ok: !!res.ok, message: res.message ?? Object.values(res.errors ?? {})[0] ?? '' };
+}
+function removeKey() {
+    confirm.require({
+        header: 'Xóa mã Google Maps',
+        message: 'Chấm công ngoài cửa hàng sẽ chỉ ghi khoảng cách, không ghi địa chỉ. Các địa chỉ đã ghi vẫn giữ.',
+        acceptLabel: 'Xóa mã',
+        rejectLabel: 'Hủy',
+        acceptProps: { severity: 'danger' },
+        rejectProps: { severity: 'secondary', text: true },
+        accept: () => router.delete(route('attendance.settings.geocode.destroy'), { preserveScroll: true, preserveState: true }),
+    });
+}
 </script>
 
 <template>
@@ -190,6 +296,17 @@ const modeLabel = (v) => props.modes.find((m) => m.value === v)?.label ?? '';
                         <InputNumber inputId="st-grace" v-model="form.grace_minutes" :min="0" :max="180" showButtons fluid :invalid="!!form.errors.grace_minutes" />
                         <small v-if="form.errors.grace_minutes" class="field-error">{{ form.errors.grace_minutes }}</small>
                     </div>
+                    <div v-if="usesDaily" class="field">
+                        <FieldLabel for="st-half">
+                            Giờ trừ nửa công
+                            <template #help>
+                                Chỉ cho kiểu Chấm 1 lần/ngày: chấm công sau giờ này chỉ được tính 0,5 công. Ví dụ để 12:00 thì ai chấm lúc 12:05 được nửa công.
+                                Để trống nếu không trừ. Từng nhân viên có thể đặt giờ riêng ở bảng dưới cùng.
+                            </template>
+                        </FieldLabel>
+                        <TimeSelect v-model="form.half_after" inputId="st-half" :start="6" :end="23" :step="15" placeholder="Không trừ" :invalid="!!form.errors.half_after" />
+                        <small v-if="form.errors.half_after" class="field-error">{{ form.errors.half_after }}</small>
+                    </div>
                 </div>
 
                 <h2 class="cc-h"><i class="pi pi-bell" aria-hidden="true" /> Xem và thông báo</h2>
@@ -232,6 +349,93 @@ const modeLabel = (v) => props.modes.find((m) => m.value === v)?.label ?? '';
                 </ul>
             </section>
 
+            <section class="app-panel cc-sec" aria-labelledby="st-off">
+                <h2 id="st-off" class="cc-h"><i class="pi pi-calendar-times" aria-hidden="true" /> Ngày nghỉ của cửa hàng</h2>
+                <p class="cc-muted">Những ngày này không chấm công thì không tính là vắng. Ai vẫn đi làm thì vẫn được tính công như thường.</p>
+                <div class="field">
+                    <span id="st-week-l" class="cc-label">Đóng cửa hằng tuần (bấm để chọn, lưu ngay)</span>
+                    <div class="app-chips cc-weekdays" role="group" aria-labelledby="st-week-l">
+                        <button
+                            v-for="d in WEEKDAYS"
+                            :key="d.value"
+                            type="button"
+                            class="app-chip"
+                            :class="{ 'is-on': closed.includes(d.value) }"
+                            :aria-pressed="closed.includes(d.value)"
+                            @click="toggleWeekday(d.value)"
+                        >
+                            {{ d.label }}
+                        </button>
+                    </div>
+                </div>
+
+                <div class="cc-sec-head cc-hol-head">
+                    <h3 class="cc-h3">Ngày lễ</h3>
+                    <div class="cc-yearnav">
+                        <Button icon="pi pi-chevron-left" text rounded size="small" aria-label="Năm trước" :disabled="year <= thisYear - 1" @click="year--" />
+                        <strong>{{ year }}</strong>
+                        <Button icon="pi pi-chevron-right" text rounded size="small" aria-label="Năm sau" :disabled="year >= thisYear + 2" @click="year++" />
+                    </div>
+                </div>
+                <p v-if="!yearHolidays.length" class="cc-empty">Chưa có ngày lễ nào năm {{ year }}.</p>
+                <ul v-else class="cc-shiftlist">
+                    <li v-for="h in yearHolidays" :key="h.id">
+                        <div>
+                            <strong>{{ h.name }}</strong>
+                            <small>{{ rangeText(h) }}</small>
+                        </div>
+                        <Button icon="pi pi-pencil" text rounded severity="secondary" :aria-label="`Sửa ${h.name}`" @click="openHoliday(h)" />
+                        <Button icon="pi pi-trash" text rounded severity="danger" :aria-label="`Xóa ${h.name}`" @click="removeHoliday(h)" />
+                    </li>
+                </ul>
+                <div class="cc-btnrow">
+                    <Button :label="`Điền ngày lễ Việt Nam ${year}`" icon="pi pi-calendar-plus" outlined :loading="filling" @click="fillYear" />
+                    <Button label="Thêm ngày nghỉ" icon="pi pi-plus" @click="openHoliday()" />
+                </div>
+                <p class="cc-muted cc-note">Điền sẵn theo luật (Tết Nguyên đán 5 ngày tính từ 30 Tết, Quốc khánh 2 ngày). Nhà nước có thể hoán đổi ngày nghỉ: bấm biểu tượng bút để sửa cho đúng.</p>
+            </section>
+
+            <section class="app-panel cc-sec" aria-labelledby="st-geo">
+                <h2 id="st-geo" class="cc-h"><i class="pi pi-map" aria-hidden="true" /> Địa chỉ nơi chấm công</h2>
+                <p class="cc-muted">
+                    Chấm tại cửa hàng: hiện địa chỉ cửa hàng<template v-if="storeAddress"> “{{ storeAddress }}”</template><template v-else> (chưa nhập ở Cài đặt cửa hàng)</template>.
+                    Chấm ở ngoài: tra địa chỉ bằng Google Maps, cần mã API (Google miễn phí 10.000 lượt mỗi tháng).
+                </p>
+                <p class="cc-geo-state">
+                    <Tag v-if="geocode.has_key" severity="success" value="Đã cài mã Google Maps" icon="pi pi-check" />
+                    <Tag v-else severity="secondary" value="Chưa có mã: chấm ở ngoài chỉ ghi khoảng cách" />
+                </p>
+                <div class="field">
+                    <FieldLabel for="st-gkey">
+                        Mã API Google Maps
+                        <template #help>
+                            1. Vào console.cloud.google.com, đăng nhập Gmail, tạo dự án mới.
+                            2. Mục “APIs &amp; Services” → “Library”, tìm và bật “Geocoding API”.
+                            3. Gắn thẻ thanh toán cho dự án (Google miễn phí 10.000 lượt/tháng; cửa hàng nhỏ thường không mất tiền).
+                            4. Mục “Credentials” → “Create credentials” → “API key”, chép mã (bắt đầu bằng AIza) dán vào đây.
+                            Nên giới hạn mã chỉ dùng cho Geocoding API. Mã được lưu mã hóa, không hiện lại.
+                        </template>
+                    </FieldLabel>
+                    <div class="cc-coords">
+                        <InputText
+                            id="st-gkey"
+                            v-model="geoKey"
+                            type="password"
+                            autocomplete="off"
+                            data-nocap
+                            :placeholder="geocode.has_key ? 'Đã lưu. Dán mã mới để thay' : 'AIza…'"
+                            fluid
+                        />
+                        <Button type="button" label="Lưu mã" icon="pi pi-check" :disabled="!geoKey" @click="saveKey" />
+                    </div>
+                </div>
+                <div class="cc-btnrow">
+                    <Button label="Thử tra địa chỉ" icon="pi pi-search" outlined :loading="geoTest.busy" :disabled="!geoKey && !geocode.has_key" @click="testKey" />
+                    <Button v-if="geocode.has_key" label="Xóa mã" icon="pi pi-trash" text severity="danger" @click="removeKey" />
+                </div>
+                <p v-if="geoTest.message" :class="geoTest.ok ? 'cc-ok' : 'field-error'" role="status">{{ geoTest.message }}</p>
+            </section>
+
             <section v-if="app" class="app-panel cc-sec" aria-labelledby="st-app">
                 <h2 id="st-app" class="cc-h"><i class="pi pi-mobile" aria-hidden="true" /> App Chấm công</h2>
                 <p class="cc-muted">Nhân viên cài app này lên màn hình chính điện thoại: bấm vào là mở thẳng trang Chấm công, tự ghi nhớ đăng nhập. App chính vẫn dùng như cũ.</p>
@@ -241,13 +445,14 @@ const modeLabel = (v) => props.modes.find((m) => m.value === v)?.label ?? '';
             <section class="app-panel cc-sec" aria-labelledby="st-staff">
                 <h2 id="st-staff" class="cc-h"><i class="pi pi-users" aria-hidden="true" /> Cài đặt riêng từng nhân viên</h2>
                 <p class="cc-muted">Để “Chung” nếu không cần khác. Tắt “Theo dõi” với tài khoản không cần chấm công (ví dụ chủ cửa hàng). Thay đổi được lưu ngay.</p>
-                <div class="cc-tablewrap">
+                <div class="cc-tablewrap cc-staffwrap">
                     <table class="cc-table cc-stafftable">
                         <thead>
                             <tr>
                                 <th scope="col">Nhân viên</th>
                                 <th scope="col">Kiểu chấm</th>
                                 <th scope="col">Giờ vào riêng</th>
+                                <th scope="col">Giờ trừ nửa công riêng</th>
                                 <th scope="col">Theo dõi</th>
                             </tr>
                         </thead>
@@ -284,6 +489,21 @@ const modeLabel = (v) => props.modes.find((m) => m.value === v)?.label ?? '';
                                     </div>
                                 </td>
                                 <td>
+                                    <span class="cc-m-label" aria-hidden="true">Giờ trừ nửa công riêng</span>
+                                    <div v-if="staffDaily(row)" class="cc-staff-time">
+                                        <TimeSelect
+                                            v-model="row.half_after"
+                                            :start="6"
+                                            :end="23"
+                                            :step="15"
+                                            :placeholder="settings.half_after ? `Chung: ${settings.half_after}` : 'Chung: không trừ'"
+                                            @update:modelValue="saveStaff(row)"
+                                        />
+                                        <Button v-if="row.half_after" icon="pi pi-times" text rounded size="small" severity="secondary" :aria-label="`Bỏ giờ trừ công riêng của ${row.name}`" @click="(row.half_after = null), saveStaff(row)" />
+                                    </div>
+                                    <span v-else class="cc-muted">Chỉ cho kiểu 1 lần/ngày</span>
+                                </td>
+                                <td>
                                     <label class="cc-track">
                                         <ToggleSwitch v-model="row.tracked" :aria-label="`Theo dõi chấm công của ${row.name}`" @update:modelValue="saveStaff(row)" />
                                         <span class="cc-track-l" aria-hidden="true">Theo dõi</span>
@@ -295,6 +515,37 @@ const modeLabel = (v) => props.modes.find((m) => m.value === v)?.label ?? '';
                 </div>
             </section>
         </div>
+
+        <AppDialog v-model:visible="holOpen" :header="holEditing ? 'Sửa ngày nghỉ' : 'Thêm ngày nghỉ'" :style="{ width: '26rem' }">
+            <form class="cc-form" @submit.prevent="saveHoliday">
+                <div class="field">
+                    <label for="hl-name">Tên<span class="app-req" aria-hidden="true">*</span></label>
+                    <InputText id="hl-name" v-model="holForm.name" maxlength="100" placeholder="Ví dụ: Nghỉ bù Quốc khánh" fluid :invalid="!!holForm.errors.name" />
+                    <small v-if="holForm.errors.name" class="field-error">{{ holForm.errors.name }}</small>
+                </div>
+                <div class="cc-form-row">
+                    <div class="field">
+                        <label for="hl-start">Từ ngày<span class="app-req" aria-hidden="true">*</span></label>
+                        <DateInput v-model="holForm.start_date" inputId="hl-start" :invalid="!!holForm.errors.start_date" />
+                        <small v-if="holForm.errors.start_date" class="field-error">{{ holForm.errors.start_date }}</small>
+                    </div>
+                    <div class="field">
+                        <FieldLabel for="hl-end">
+                            Đến ngày
+                            <template #help>Để trống nếu chỉ nghỉ một ngày.</template>
+                        </FieldLabel>
+                        <DateInput v-model="holForm.end_date" inputId="hl-end" :min="holForm.start_date || null" showClear :invalid="!!holForm.errors.end_date" />
+                        <small v-if="holForm.errors.end_date" class="field-error">{{ holForm.errors.end_date }}</small>
+                    </div>
+                </div>
+            </form>
+            <template #footer>
+                <div class="dialog-actions">
+                    <Button label="Hủy" severity="secondary" text @click="holOpen = false" />
+                    <Button label="Lưu" icon="pi pi-check" :loading="holForm.processing" @click="saveHoliday" />
+                </div>
+            </template>
+        </AppDialog>
 
         <AppDialog v-model:visible="shiftOpen" :header="editing ? 'Sửa ca' : 'Thêm ca'" :style="{ width: '26rem' }">
             <form class="cc-form" @submit.prevent="saveShift">

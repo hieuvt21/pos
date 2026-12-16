@@ -5,7 +5,7 @@ import { formatYmd } from '@/utils/date';
 import { PLACE_ICON, PLACE_SEVERITY, duration, mapUrl, meters, num } from '../attendance';
 
 /**
- * Một lượt chấm công: giờ vào → ra, nơi bấm (có link bản đồ), trễ / về sớm / giờ làm, trạng thái.
+ * Một lượt chấm công: giờ vào → ra, nơi bấm (địa chỉ + link bản đồ), trễ / về sớm / giờ làm, nửa công, trạng thái.
  * Dùng ở trang Chấm công, Theo ngày, Bảng công.
  */
 const props = defineProps({
@@ -25,10 +25,16 @@ const ACTION_LABEL = {
     place: 'Đổi nơi làm việc',
     edit: 'Sửa giờ',
     manual: 'Quản lý thêm công',
+    request: 'Duyệt yêu cầu sửa',
 };
-const CHANGE_LABEL = { in: 'Giờ vào', out: 'Giờ ra', shift: 'Ca', place: 'Nơi làm việc' };
-const PLACE_TEXT = { office: 'Tại cửa hàng', away: 'Công tác', unknown: 'Chưa rõ vị trí' };
-const changeText = (k, [a, b]) => `${CHANGE_LABEL[k] ?? k}: ${(k === 'place' ? PLACE_TEXT[a] : a) ?? 'trống'} → ${(k === 'place' ? PLACE_TEXT[b] : b) ?? 'trống'}`;
+const CHANGE_LABEL = { in: 'Giờ vào', out: 'Giờ ra', shift: 'Ca', place: 'Nơi làm việc', workday: 'Công', status: 'Trạng thái' };
+const VALUE_TEXT = {
+    place: { office: 'Tại cửa hàng', away: 'Công tác', unknown: 'Chưa rõ vị trí' },
+    status: { valid: 'Hợp lệ', rejected: 'Bị từ chối' },
+};
+const valueText = (k, v) => (VALUE_TEXT[k] ? VALUE_TEXT[k][v] : k === 'workday' && v != null ? num(v) : v) ?? 'trống';
+const changeText = (k, [a, b]) => `${CHANGE_LABEL[k] ?? k}: ${valueText(k, a)} → ${valueText(k, b)}`;
+const SOURCE_TAG = { manual: 'Quản lý thêm', request: 'Theo yêu cầu sửa' };
 </script>
 
 <template>
@@ -60,20 +66,22 @@ const changeText = (k, [a, b]) => `${CHANGE_LABEL[k] ?? k}: ${(k === 'place' ? P
                 <Tag v-else-if="r.state === 'missing_out'" severity="danger" value="Quên chấm ra" />
                 <Tag v-else-if="r.state === 'open'" severity="info" value="Đang trong ca" />
                 <Tag v-if="r.late_minutes > 0" severity="warn" :value="`Trễ ${duration(r.late_minutes)}`" />
+                <Tag v-if="r.half && !rejected" severity="warn" value="Nửa công" />
                 <Tag v-if="r.early_minutes > 0" severity="warn" :value="`Về sớm ${duration(r.early_minutes)}`" />
-                <Tag v-if="r.source === 'manual'" severity="secondary" value="Quản lý thêm" />
+                <Tag v-if="SOURCE_TAG[r.source]" severity="secondary" :value="SOURCE_TAG[r.source]" />
             </p>
 
             <ul class="cc-rec-points">
                 <li v-for="p in [r.in, r.out].filter(Boolean)" :key="p === r.in ? 'in' : 'out'">
                     <span class="cc-rec-pt">{{ p === r.in ? 'Lúc vào' : 'Lúc ra' }}:</span>
                     <span v-if="p.distance != null">cách cửa hàng {{ meters(p.distance) }}</span>
-                    <span v-else-if="r.source === 'manual'">quản lý ghi</span>
+                    <span v-else-if="r.source !== 'self'">quản lý ghi</span>
                     <span v-else>không có vị trí</span>
                     <span v-if="p.accuracy != null" class="cc-muted"> (sai số {{ meters(p.accuracy) }})</span>
                     <a v-if="p.lat != null" :href="mapUrl(p.lat, p.lng)" target="_blank" rel="noopener" class="cc-map">
                         <i class="pi pi-map" aria-hidden="true" /> Bản đồ
                     </a>
+                    <span v-if="p.address && (p.lat != null || p.place === 'office')" class="cc-rec-addr"><i class="pi pi-map-marker" aria-hidden="true" /> {{ p.address }}</span>
                     <span v-if="p.note" class="cc-rec-note">“{{ p.note }}”</span>
                 </li>
             </ul>
@@ -87,6 +95,7 @@ const changeText = (k, [a, b]) => `${CHANGE_LABEL[k] ?? k}: ${(k === 'place' ? P
                 <ul>
                     <li v-for="(h, i) in r.history" :key="i">
                         <strong>{{ h.at.slice(8, 10) }}/{{ h.at.slice(5, 7) }} {{ h.at.slice(11) }}</strong> · {{ h.by }} · {{ ACTION_LABEL[h.action] ?? h.action }}
+                        <template v-if="h.requested_by"> của {{ h.requested_by }}</template>
                         <span v-if="h.note">: {{ h.note }}</span>
                         <span v-for="(v, k) in h.changes ?? {}" :key="k" class="cc-muted"> · {{ changeText(k, v) }}</span>
                     </li>

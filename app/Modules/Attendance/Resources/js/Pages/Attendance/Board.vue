@@ -10,30 +10,33 @@ import { addDays, longDate, relativeDay } from '@/utils/date';
 import ManualDialog from './Partials/ManualDialog.vue';
 import RecordActions from './Partials/RecordActions.vue';
 import RecordLine from './Partials/RecordLine.vue';
+import RequestItem from './Partials/RequestItem.vue';
 import './attendance.css';
 
 /**
  * Chấm công theo ngày: ai đã vào, ai đang trong ca, ai chưa chấm, ai công tác.
- * Quản lý thấy thêm danh sách "Cần xem" (công tác, chưa rõ vị trí, quên chấm ra) và các thao tác.
+ * Quản lý thấy thêm "Yêu cầu sửa giờ" chờ duyệt, danh sách "Cần xem" (công tác, chưa rõ vị trí, quên chấm ra) và các thao tác.
  */
 const props = defineProps({
     date: { type: String, required: true },
     today: { type: String, required: true },
     day: { type: Object, required: true }, // { rows, counts }
+    closed: { type: String, default: null }, // cửa hàng nghỉ ngày này (Chủ nhật, Tết...)
     review: { type: Array, default: () => [] },
+    requests: { type: Array, default: () => [] }, // yêu cầu sửa giờ đang chờ duyệt
     canManage: { type: Boolean, default: false },
     shifts: { type: Array, default: () => [] },
     staffOptions: { type: Array, default: () => [] },
     modeLabels: { type: Object, default: () => ({}) },
 });
 
-const STATE = {
-    absent: { label: 'Chưa chấm', severity: 'secondary' },
+const STATE = computed(() => ({
+    absent: { label: props.closed ? 'Nghỉ' : 'Chưa chấm', severity: 'secondary' },
     working: { label: 'Đang trong ca', severity: 'info' },
     done: { label: 'Đã chấm', severity: 'success' },
     missing_out: { label: 'Quên chấm ra', severity: 'danger' },
     rejected: { label: 'Bị từ chối', severity: 'danger' },
-};
+}));
 
 const filter = ref('all');
 const FILTERS = computed(() => [
@@ -87,6 +90,7 @@ function addFor(userId = null) {
                         <Button v-if="canManage" label="Thêm công" icon="pi pi-plus" @click="addFor()" />
                     </div>
                 </div>
+                <p v-if="closed" class="cc-closed-note"><i class="pi pi-calendar-times" aria-hidden="true" /> Cửa hàng nghỉ: {{ closed }}. Không chấm công ngày này không tính là vắng.</p>
                 <div class="cc-filters app-chips" role="group" aria-label="Lọc nhân viên">
                     <button
                         v-for="f in FILTERS"
@@ -100,6 +104,12 @@ function addFor(userId = null) {
                         {{ f.label }} <span class="cc-chip-n">{{ f.n }}</span>
                     </button>
                 </div>
+            </section>
+
+            <section v-if="canManage && requests.length" id="yeu-cau" class="app-panel cc-review cc-reqs" aria-labelledby="cc-req-title">
+                <h2 id="cc-req-title" class="cc-h"><i class="pi pi-inbox" aria-hidden="true" /> Yêu cầu sửa giờ ({{ requests.length }})</h2>
+                <p class="cc-muted cc-review-note">Nhân viên xin sửa giờ hoặc xin thêm công khi quên chấm. Duyệt thì áp dụng ngay và đánh dấu chấm vàng trên Bảng công.</p>
+                <RequestItem v-for="q in requests" :key="q.id" :request="q" showName canManage />
             </section>
 
             <section v-if="canManage && review.length" class="app-panel cc-review" aria-labelledby="cc-review-title">

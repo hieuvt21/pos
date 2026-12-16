@@ -5,19 +5,24 @@ namespace App\Modules\Attendance\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Attendance\Models\AttendanceRecord;
+use App\Modules\Attendance\Models\Holiday;
 use App\Modules\Attendance\Models\Shift;
 use App\Modules\Attendance\Models\StaffSetting;
 use App\Modules\Attendance\Services\AttendanceService;
 use App\Modules\Attendance\Support\AttendanceSettings;
+use App\Modules\Attendance\Support\Geocoder;
+use App\Modules\Core\Models\Setting;
 use App\Modules\Core\Support\InstallableApps;
 use App\Modules\Core\Support\StaffDirectory;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Cài đặt chấm công: vị trí cửa hàng, kiểu chấm, ca làm, cài đặt riêng từng nhân viên. */
+/** Cài đặt chấm công: vị trí cửa hàng, kiểu chấm, giờ trừ công, ca làm, ngày nghỉ, mã Google Maps, cài đặt riêng từng nhân viên. */
 class AttendanceSettingsController extends Controller
 {
     private const TIME = 'regex:/^([01]\d|2[0-3]):[0-5]\d$/';
@@ -38,9 +43,16 @@ class AttendanceSettingsController extends Controller
                 return $p + [
                     'mode' => $o?->mode,
                     'start_time' => $o?->start_time ? substr((string) $o->start_time, 0, 5) : null,
+                    'half_after' => $o?->half_after ? substr((string) $o->half_after, 0, 5) : null,
                     'tracked' => $o?->tracked ?? true,
                 ];
             }, StaffDirectory::profiles($ids)),
+            // Ngày lễ từ năm ngoái trở đi (quản lý xem theo năm)
+            'holidays' => Holiday::whereDate('end_date', '>=', now()->subYear()->startOfYear()->toDateString())
+                ->orderBy('start_date')->get()->map(fn (Holiday $h) => $h->toOption())->values(),
+            'thisYear' => (int) now()->year,
+            'geocode' => ['has_key' => Geocoder::hasKey()],
+            'storeAddress' => trim((string) (Setting::storeInfo()['address'] ?? '')),
             'modes' => collect(AttendanceRecord::MODE_LABELS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             'app' => app(InstallableApps::class)->settings('attendance'), // app Chấm công cài riêng lên màn hình chính
         ]);
@@ -55,6 +67,7 @@ class AttendanceSettingsController extends Controller
             'mode' => ['required', Rule::in(AttendanceRecord::MODES)],
             'start_time' => ['required', self::TIME],
             'grace_minutes' => ['required', 'integer', 'min:0', 'max:180'],
+            'half_after' => ['nullable', self::TIME],
             'allow_view_others' => ['boolean'],
             'notify' => ['boolean'],
         ], [
@@ -64,7 +77,9 @@ class AttendanceSettingsController extends Controller
             'mode.*' => 'Vui lòng chọn kiểu chấm công.',
             'start_time.*' => 'Giờ vào không hợp lệ.',
             'grace_minutes.*' => 'Số phút cho phép trễ từ 0 đến 180.',
+            'half_after.*' => 'Giờ trừ công không hợp lệ.',
         ]);
+        $this->guardHalf($data['half_after'] ?? null, $data['start_time']);
 
         AttendanceSettings::save([
             'lat' => isset($data['lat']) ? round((float) $data['lat'], 7) : null,
@@ -73,6 +88,7 @@ class AttendanceSettingsController extends Controller
             'mode' => $data['mode'],
             'start_time' => $data['start_time'],
             'grace_minutes' => (int) $data['grace_minutes'],
+            'half_after' => $data['half_after'] ?? null,
             'allow_view_others' => (bool) ($data['allow_view_others'] ?? false),
             'notify' => (bool) ($data['notify'] ?? false),
         ]);
@@ -107,19 +123,65 @@ class AttendanceSettingsController extends Controller
         $data = $request->validate([
             'mode' => ['nullable', Rule::in(AttendanceRecord::MODES)],
             'start_time' => ['nullable', self::TIME],
+            'half_after' => ['nullable', self::TIME],
             'tracked' => ['boolean'],
         ], [
             'mode.*' => 'Kiểu chấm công không hợp lệ.',
             'start_time.*' => 'Giờ vào không hợp lệ.',
+            'half_after.*' => 'Giờ trừ công không hợp lệ.',
         ]);
+        $this->guardHalf($data['half_after'] ?? null, $data['start_time'] ?? AttendanceSettings::get()['start_time']);
 
         StaffSetting::updateOrCreate(['user_id' => $user->id], [
             'mode' => $data['mode'] ?? null,
             'start_time' => $data['start_time'] ?? null,
+            'half_after' => $data['half_after'] ?? null,
             'tracked' => (bool) ($data['tracked'] ?? true),
         ]);
 
         return back()->with('success', 'Đã lưu cài đặt cho '.$user->name.'.');
+    }
+
+    /** Lưu mã Google Maps (mã hóa, không gửi lại trình duyệt). */
+    public function saveGeocode(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['key' => ['required', 'string', 'max:200']], ['key.*' => 'Vui lòng dán mã API của Google Maps.']);
+        Geocoder::saveKey($data['key']);
+
+        return back()->with('success', 'Đã lưu mã Google Maps.');
+    }
+
+    public function destroyGeocode(): RedirectResponse
+    {
+        Geocoder::saveKey(null);
+
+        return back()->with('success', 'Đã xóa mã Google Maps. Chấm công ngoài cửa hàng sẽ chỉ ghi khoảng cách.');
+    }
+
+    /** Thử tra địa chỉ một tọa độ (mã vừa dán, hoặc mã đã lưu). */
+    public function testGeocode(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'lat' => ['required', 'numeric', 'between:-90,90'],
+            'lng' => ['required', 'numeric', 'between:-180,180'],
+            'key' => ['nullable', 'string', 'max:200'],
+        ], [
+            'lat.*' => 'Cần tọa độ cửa hàng để thử. Hãy lưu vị trí cửa hàng trước.',
+            'lng.*' => 'Cần tọa độ cửa hàng để thử. Hãy lưu vị trí cửa hàng trước.',
+        ]);
+        $result = Geocoder::test((float) $data['lat'], (float) $data['lng'], ($data['key'] ?? '') !== '' ? trim($data['key']) : null);
+
+        return response()->json($result['address'] !== null
+            ? ['ok' => true, 'message' => 'Tra được: '.$result['address']]
+            : ['ok' => false, 'message' => $result['error']]);
+    }
+
+    /** Giờ trừ công phải sau giờ vào, nếu không mọi lượt chấm đều thành nửa công. */
+    private function guardHalf(?string $half, string $start): void
+    {
+        if ($half !== null && $half <= $start) {
+            throw ValidationException::withMessages(['half_after' => 'Giờ trừ công phải sau giờ vào ('.$start.').']);
+        }
     }
 
     /** @return array{name: string, start_time: string, end_time: string, workday: float, is_active: bool} */
