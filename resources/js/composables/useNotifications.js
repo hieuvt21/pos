@@ -1,4 +1,5 @@
 import { reactive } from 'vue';
+import { openedAppKey } from '@/composables/useInstallApp';
 import { xsrfFetch } from '@/utils/xsrfFetch';
 
 /**
@@ -24,6 +25,12 @@ let maxId = 0;
 let inflight = null;
 let listening = false;
 
+// Mở trong app riêng (vd. app Chấm công): server chỉ trả các loại thông báo của app đó
+function appKey() {
+    const key = openedAppKey();
+    return key && key !== 'main' ? key : null;
+}
+
 async function api(url, method = 'GET', body = null) {
     const res = await xsrfFetch(url, {
         method,
@@ -42,7 +49,8 @@ async function refresh(force = false) {
     if (!force && Date.now() - lastFetch < 10000) return Promise.resolve();
     inflight = (async () => {
         try {
-            const data = await api(route('notifications.feed'));
+            const app = appKey();
+            const data = await api(route('notifications.feed', app ? { app } : {}));
             const newest = data.items.reduce((m, n) => Math.max(m, n.id), 0);
             if (state.loaded) state.fresh = data.items.filter((n) => n.id > maxId && !n.read);
             maxId = Math.max(maxId, newest);
@@ -83,7 +91,8 @@ async function markRead(ids = null) {
     list.forEach((n) => (n.read = true));
     state.unread = ids ? Math.max(0, state.unread - list.length) : 0;
     try {
-        await api(route('notifications.read'), 'POST', ids ? { ids } : {});
+        const app = appKey();
+        await api(route('notifications.read'), 'POST', { ...(ids ? { ids } : {}), ...(app ? { app } : {}) });
     } catch {
         refresh(true);
     }

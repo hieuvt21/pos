@@ -1,4 +1,5 @@
 import { computed, reactive } from 'vue';
+import { usePage } from '@inertiajs/vue3';
 
 /*
  * Cài app lên màn hình chính (PWA).
@@ -6,7 +7,7 @@ import { computed, reactive } from 'vue';
  * Đổi trang thì đổi manifest + biểu tượng iPhone theo, nên "Cài app" ở trang Chấm công là cài app Chấm công.
  * Chrome/Edge có lời mời cài (beforeinstallprompt) thì bấm là cài; máy khác (iPhone...) hiện hướng dẫn.
  */
-const state = reactive({ app: null, standalone: false, tick: 0, helpOpen: false });
+const state = reactive({ app: null, standalone: false, tick: 0, helpOpen: false, opened: null });
 // manifest -> lời mời cài của trình duyệt (để ngoài reactive: prompt() cần đúng đối tượng gốc)
 const prompts = new Map();
 let started = false;
@@ -44,22 +45,63 @@ export function startInstallApp() {
 
     // Mở từ biểu tượng app riêng (đường dẫn có ?pwa=): nhớ trong cửa sổ app để đăng nhập lại vẫn về đúng app
     const key = new URLSearchParams(window.location.search).get('pwa');
-    if (key && state.standalone) {
-        try {
-            sessionStorage.setItem('pwa-app', key);
-        } catch {
-            /* trình duyệt chặn lưu trữ */
-        }
+    if (key && state.standalone) saveOpened(key);
+    state.opened = openedAppKey();
+}
+
+function saveOpened(key) {
+    state.opened = key;
+    try {
+        sessionStorage.setItem('pwa-app', key);
+    } catch {
+        /* trình duyệt chặn lưu trữ */
     }
 }
 
-/** App riêng đang mở trong cửa sổ này (nếu mở từ biểu tượng app riêng). */
+/** App đang mở trong cửa sổ này: 'main', khóa app riêng (vd. 'attendance'), hoặc null (trình duyệt / chưa biết). */
 export function openedAppKey() {
     try {
         return sessionStorage.getItem('pwa-app');
     } catch {
-        return null;
+        return state.opened;
     }
+}
+
+/**
+ * Gọi mỗi lần đổi trang. Chỉ khi đang chạy dạng app (standalone): đường dẫn có ?pwa= thì nhớ app đó.
+ * Lúc vừa mở app từ màn hình chính (trang đầu, không có trang trước) mà đã đăng nhập và chưa nhớ gì
+ * thì nhớ app của trang mở đầu: app riêng cài trên iPhone từ trang không có ?pwa= vẫn nhận ra;
+ * app chính mở ở "/" thì nhớ 'main', sau đó tải lại ở trang Chấm công cũng không bị đổi.
+ */
+export function rememberApp(page, initial = false) {
+    if (!state.standalone || !page) return;
+    const key = new URLSearchParams((page.url ?? '').split('?')[1] ?? '').get('pwa');
+    if (key) saveOpened(key);
+    else if (initial && !document.referrer && !openedAppKey() && page.props?.auth?.user && page.props?.pwa?.key) {
+        saveOpened(page.props.pwa.key);
+    }
+}
+
+/** Tên route khớp mẫu kiểu Laravel `Str::is` (vd. 'attendance.*'). */
+export function routeMatches(name, pattern) {
+    if (!name || !pattern) return false;
+    const esc = (part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp('^' + pattern.split('*').map(esc).join('.*') + '$').test(name);
+}
+
+/**
+ * Đang mở trong app riêng (vd. app Chấm công): `scope` = { key, name, home, match } của app đó, ngược lại null.
+ * Khi đó giao diện chỉ còn các trang của app (menu, nút tắt, chuông), trang khác tự quay về `home`.
+ */
+export function useAppMode() {
+    const page = usePage();
+    const scope = computed(() => {
+        const key = state.opened;
+        if (!key || key === 'main') return null;
+        return (page.props.pwaApps ?? []).find((a) => a.key === key) ?? null;
+    });
+    const inScope = (routeName) => !!scope.value && routeMatches(routeName, scope.value.match);
+    return { scope, inScope };
 }
 
 /** Gắn manifest, biểu tượng, tên app của trang hiện tại vào <head>. */

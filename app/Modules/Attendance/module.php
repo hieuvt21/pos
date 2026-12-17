@@ -53,6 +53,8 @@ return [
         'attendance' => [
             'name' => 'Chấm công',
             'description' => 'Mở là vào thẳng trang chấm công, cho nhân viên chấm nhanh.',
+            // Mở từ biểu tượng app này: menu chỉ còn các trang khớp 'match', chuông chỉ hiện các loại thông báo này
+            'notify' => ['attendance', 'attendance.*'],
             'icon' => 'pi-map-marker',
             'route' => 'attendance.index',
             'match' => 'attendance.*',

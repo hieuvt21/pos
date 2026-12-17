@@ -5,7 +5,9 @@ namespace App\Modules\Core\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Core\Models\AppNotification;
 use App\Modules\Core\Models\PushSubscription;
+use App\Modules\Core\Support\InstallableApps;
 use App\Modules\Core\Support\WebPush;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -13,15 +15,18 @@ use Throwable;
 
 /**
  * Chuông thông báo trên thanh trên (trình duyệt hỏi lại khoảng 30 giây một lần) và đăng ký thông báo đẩy theo máy.
- * Mỗi người chỉ thấy thông báo của mình.
+ * Mỗi người chỉ thấy thông báo của mình. Mở trong app riêng (`?app=attendance`) thì chỉ các loại của app đó.
  */
 class NotificationController extends Controller
 {
+    public function __construct(private readonly InstallableApps $apps) {}
+
     public function feed(Request $request): JsonResponse
     {
-        $userId = $request->user()->id;
+        $types = $this->apps->notifyTypes($request->string('app')->toString() ?: null);
+        $mine = fn () => $this->ofTypes(AppNotification::where('user_id', $request->user()->id), $types);
 
-        $items = AppNotification::where('user_id', $userId)->orderByDesc('id')->limit(20)->get()
+        $items = $mine()->orderByDesc('id')->limit(20)->get()
             ->map(fn (AppNotification $n) => [
                 'id' => $n->id,
                 'type' => $n->type,
@@ -34,7 +39,7 @@ class NotificationController extends Controller
             ]);
 
         return response()->json([
-            'unread' => AppNotification::where('user_id', $userId)->whereNull('read_at')->count(),
+            'unread' => $mine()->whereNull('read_at')->count(),
             'items' => $items,
             'push_key' => $request->boolean('key') ? $this->pushKey() : null,
         ]);
@@ -43,9 +48,10 @@ class NotificationController extends Controller
     /** Đánh dấu đã đọc: một số thông báo (`ids`) hoặc tất cả. */
     public function read(Request $request): JsonResponse
     {
-        $data = $request->validate(['ids' => ['nullable', 'array', 'max:100'], 'ids.*' => ['integer']]);
+        $data = $request->validate(['ids' => ['nullable', 'array', 'max:100'], 'ids.*' => ['integer'], 'app' => ['nullable', 'string', 'max:40']]);
+        $types = $this->apps->notifyTypes($data['app'] ?? null);
 
-        AppNotification::where('user_id', $request->user()->id)->whereNull('read_at')
+        $this->ofTypes(AppNotification::where('user_id', $request->user()->id), $types)->whereNull('read_at')
             ->when(! empty($data['ids']), fn ($q) => $q->whereIn('id', $data['ids']))
             ->update(['read_at' => now()]);
 
@@ -84,6 +90,30 @@ class NotificationController extends Controller
         PushSubscription::where('user_id', $request->user()->id)->where('endpoint_hash', hash('sha256', $endpoint))->delete();
 
         return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Chỉ các loại thông báo khớp mẫu (`attendance`, `attendance.*`); null = không lọc.
+     *
+     * @param  Builder<AppNotification>  $query
+     * @param  list<string>|null  $types
+     * @return Builder<AppNotification>
+     */
+    private function ofTypes(Builder $query, ?array $types): Builder
+    {
+        if ($types === null) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $q) use ($types) {
+            foreach ($types as $type) {
+                if (str_contains($type, '*')) {
+                    $q->orWhere('type', 'like', str_replace('*', '%', $type)); // tên loại chỉ có chữ, số, dấu chấm, gạch dưới
+                } else {
+                    $q->orWhere('type', $type);
+                }
+            }
+        });
     }
 
     private function pushKey(): ?string

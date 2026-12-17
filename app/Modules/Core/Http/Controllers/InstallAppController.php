@@ -50,8 +50,9 @@ class InstallAppController extends Controller
                 'note' => $def['description'] ?? null,
                 'icon' => $this->apps->iconUrl($app, 'any', 192),
                 'glyph' => $def['icon'] ?? 'pi-mobile',
-                // Trình duyệt chỉ mời cài app của trang đang mở, nên sang trang của app rồi mới cài (?cai-app hiện ô mời)
-                'url' => route($def['route'], ['cai-app' => 1], false),
+                // Trình duyệt chỉ mời cài app của trang đang mở, nên sang trang của app rồi mới cài (?cai-app hiện ô mời).
+                // Kèm ?pwa= để iPhone ("Thêm vào MH chính" lưu địa chỉ đang mở) mở lên cũng biết là app riêng.
+                'url' => route($def['route'], ['pwa' => $key, 'cai-app' => 1], false),
                 'settings' => ! empty($def['manage']) && $user->can($def['manage']) ? $this->apps->settings($key) : null,
             ];
         }

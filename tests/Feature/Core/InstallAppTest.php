@@ -130,7 +130,7 @@ it('Hệ thống → Cài đặt app: ai cũng mở được, app riêng theo qu
     $this->actingAs($this->cashier)->get(route('apps.index'))->assertOk()
         ->assertInertia(fn (Assert $p) => $p->has('apps', 2)
             ->where('apps.1.key', 'attendance')->where('apps.1.name', 'Chấm công')
-            ->where('apps.1.url', '/attendance?cai-app=1')->where('apps.1.settings', null));
+            ->where('apps.1.url', '/attendance?pwa=attendance&cai-app=1')->where('apps.1.settings', null));
 
     $this->actingAs($this->manager)->get(route('apps.index'))->assertOk()
         ->assertInertia(fn (Assert $p) => $p->where('apps.1.settings.key', 'attendance')
@@ -140,6 +140,16 @@ it('Hệ thống → Cài đặt app: ai cũng mở được, app riêng theo qu
     // Trang Cài đặt chấm công không còn ô app
     $this->actingAs($this->manager)->get(route('attendance.settings'))->assertOk()
         ->assertInertia(fn (Assert $p) => $p->missing('app'));
+});
+
+it('mọi trang có danh sách app riêng người dùng được dùng (pwaApps) để app Chấm công chỉ hiện trang chấm công', function () {
+    $this->actingAs($this->cashier)->get(route('profile.edit'))->assertOk()
+        ->assertInertia(fn (Assert $p) => $p->has('pwaApps', 1)
+            ->where('pwaApps.0.key', 'attendance')->where('pwaApps.0.name', 'Chấm công')
+            ->where('pwaApps.0.home', '/attendance')->where('pwaApps.0.match', 'attendance.*')
+            ->has('pwaApps.0.icon')); // logo thanh bên khi mở trong app Chấm công
+    $this->actingAs(iaUser(null))->get(route('profile.edit'))->assertOk()
+        ->assertInertia(fn (Assert $p) => $p->where('pwaApps', []));
 });
 
 it('menu Hệ thống: Thông báo, Giao diện, Thiết lập cửa hàng, Người dùng, Vai trò, Hạng thành viên, Cài đặt app', function () {

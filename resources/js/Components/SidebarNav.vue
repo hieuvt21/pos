@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import BrandMark from '@/Components/BrandMark.vue';
 import { useBranding } from '@/composables/useBranding';
+import { useAppMode } from '@/composables/useInstallApp';
 import { useNavigation } from '@/composables/useNavigation';
 import { useUiSettings } from '@/composables/useUiSettings';
 
@@ -11,6 +12,7 @@ defineEmits(['navigate']);
 
 const { groups, isActive } = useNavigation();
 const { branding } = useBranding();
+const { scope } = useAppMode(); // mở trong app riêng (vd. Chấm công): logo về trang của app, tên app
 const { settings, toggleSidebarMode } = useUiSettings();
 
 const pinned = computed(() => settings.sidebarMode === 'pinned');
@@ -22,9 +24,9 @@ const pinTitle = computed(() =>
 <template>
     <nav class="app-nav" aria-label="Menu chính">
         <div class="app-brandrow">
-            <Link :href="route('home')" class="app-brand" @click="$emit('navigate')">
-                <BrandMark :logo="branding.logo" :name="branding.name" />
-                <span class="app-label app-brand-name">{{ branding.name }}</span>
+            <Link :href="scope ? scope.home : route('home')" class="app-brand" @click="$emit('navigate')">
+                <BrandMark :logo="scope ? { type: 'image', image_url: scope.icon } : branding.logo" :name="scope ? scope.name : branding.name" />
+                <span class="app-label app-brand-name">{{ scope ? scope.name : branding.name }}</span>
             </Link>
             <button
                 v-if="pinnable"

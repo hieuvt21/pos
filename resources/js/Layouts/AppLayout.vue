@@ -13,6 +13,7 @@ import NotificationBell from '@/Components/NotificationBell.vue';
 import SidebarNav from '@/Components/SidebarNav.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import { useBranding } from '@/composables/useBranding';
+import { routeMatches, useAppMode } from '@/composables/useInstallApp';
 import { usePermission } from '@/composables/usePermission';
 import { useUiSettings } from '@/composables/useUiSettings';
 import { roleLabel } from '@/utils/labels';
@@ -29,8 +30,27 @@ const drawerOpen = ref(false);
 const userMenu = ref();
 
 const roleText = computed(() => roles.value.map(roleLabel).join(', '));
+// Mở từ biểu tượng app riêng (vd. app Chấm công): chỉ còn trang của app đó
+const { scope, inScope } = useAppMode();
+// Trang ngoài app riêng vẫn mở được trong app riêng: hồ sơ, đổi mật khẩu
+const APP_ALWAYS = ['profile.*', 'password.*'];
+
 // Nút tắt trên thanh trên (POS, Gói của khách, Lịch hẹn...): server lọc theo quyền, khai báo ở module.php
-const shortcuts = computed(() => page.props.shortcuts ?? []);
+const shortcuts = computed(() => (page.props.shortcuts ?? []).filter((s) => !scope.value || inScope(s.route)));
+
+// Lỡ mở trang khác trong app riêng (vd. bấm thông báo đơn hàng) thì quay về trang của app;
+// trong lúc chờ thì ẩn nội dung trang đó để không bị hiện thoáng qua
+const leaving = ref(false);
+watch(
+    () => [page.url, scope.value?.key],
+    () => {
+        const s = scope.value;
+        const name = route().current();
+        leaving.value = !!s && !!name && !inScope(name) && !APP_ALWAYS.some((p) => routeMatches(name, p));
+        if (leaving.value) router.visit(s.home, { replace: true });
+    },
+    { immediate: true, flush: 'post' },
+);
 const isCurrent = (s) => route().current(s.match ?? s.route);
 const badgeText = (n) => (n > 99 ? '99+' : String(n));
 
@@ -105,7 +125,7 @@ watch(
             <main class="app-content">
                 <!-- Đến từ Hệ thống → Cài đặt app (?cai-app=1): mời cài app của trang này -->
                 <InstallAppBanner />
-                <slot />
+                <slot v-if="!leaving" />
             </main>
         </div>
 

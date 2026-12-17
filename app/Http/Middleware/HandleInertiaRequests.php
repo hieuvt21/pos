@@ -50,6 +50,8 @@ class HandleInertiaRequests extends Middleware
             'branding' => fn () => Setting::branding(),
             // App cài lên màn hình chính gắn với trang này (app chính, hoặc app riêng như Chấm công)
             'pwa' => fn () => app(InstallableApps::class)->forRequest($request),
+            // App riêng người dùng được dùng (để khi mở từ biểu tượng app riêng chỉ hiện trang của app đó)
+            'pwaApps' => fn () => $user ? app(InstallableApps::class)->scopes($user) : [],
             'finance' => fn () => Setting::finance(),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

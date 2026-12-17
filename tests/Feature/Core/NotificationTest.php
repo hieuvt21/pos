@@ -56,6 +56,21 @@ it('chuông thông báo: mỗi người chỉ thấy của mình, đếm chưa �
         ->and(AppNotification::where('user_id', $this->other->id)->whereNull('read_at')->count())->toBe(1);
 });
 
+it('mở trong app Chấm công: chuông chỉ có thông báo chấm công, đánh dấu đã đọc cũng chỉ các thông báo đó', function () {
+    Notifier::send([$this->user->id], 'attendance', 'Lan đã chấm công');
+    Notifier::send([$this->user->id], 'attendance.request', 'Lan xin sửa giờ');
+    Notifier::send([$this->user->id], 'test', 'Tin khác');
+
+    $this->actingAs($this->user)->getJson(route('notifications.feed', ['app' => 'attendance']))
+        ->assertOk()->assertJsonPath('unread', 2)->assertJsonCount(2, 'items')
+        ->assertJsonPath('items.0.title', 'Lan xin sửa giờ')->assertJsonPath('items.1.title', 'Lan đã chấm công');
+    // app không có hoặc không khai loại thông báo: như bình thường
+    $this->actingAs($this->user)->getJson(route('notifications.feed', ['app' => 'khong-co']))->assertJsonPath('unread', 3);
+
+    $this->actingAs($this->user)->postJson(route('notifications.read'), ['app' => 'attendance'])->assertOk();
+    expect(AppNotification::where('user_id', $this->user->id)->whereNull('read_at')->pluck('type')->all())->toBe(['test']);
+});
+
 it('đăng ký / hủy nhận thông báo đẩy theo máy; cùng máy đổi tài khoản thì chuyển sang người mới', function () {
     $sub = ['endpoint' => 'https://fcm.googleapis.com/fcm/send/abc', 'keys' => ['p256dh' => 'BPk', 'auth' => 'xyz']];
 

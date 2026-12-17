@@ -23,7 +23,7 @@ final class InstallableApps
 
     public function __construct(private readonly ModuleRegistry $modules) {}
 
-    /** @return array<string, array{name: string, description?: string, icon?: string, route: string, match?: string, can?: string, manage?: string}> */
+    /** @return array<string, array{name: string, description?: string, icon?: string, route: string, match?: string, can?: string, manage?: string, notify?: list<string>}> */
     public function definitions(): array
     {
         if ($this->definitions !== null) {
@@ -129,6 +129,44 @@ final class InstallableApps
             'manifest' => $key === 'main' ? '/manifest.webmanifest' : route('apps.manifest', $key, false),
             'icon' => $this->iconUrl($app, 'apple', 180),
         ];
+    }
+
+    /**
+     * App riêng người dùng được dùng, chia sẻ cho mọi trang (`pwaApps`): mở từ biểu tượng app riêng thì
+     * giao diện chỉ còn các trang khớp `match` (menu, nút tắt; trang khác tự quay về `home`).
+     *
+     * @return list<array{key: string, name: string, home: string, match: string, icon: ?string}>
+     */
+    public function scopes(?Authenticatable $user): array
+    {
+        $list = [];
+        foreach ($this->definitions() as $key => $def) {
+            if (! empty($def['can']) && ! ($user && $user->can($def['can']))) {
+                continue;
+            }
+            $app = $this->get($key);
+            $list[] = [
+                'key' => $key,
+                'name' => $app['name'],
+                'home' => route($def['route'], [], false),
+                'match' => $def['match'] ?? $def['route'],
+                'icon' => $this->iconUrl($app, 'any', 192), // logo ở thanh bên khi mở trong app riêng
+            ];
+        }
+
+        return $list;
+    }
+
+    /**
+     * Loại thông báo hiện ở chuông khi mở trong app riêng (mẫu kiểu `Str::is`, vd `attendance.*`); null = mọi loại.
+     *
+     * @return list<string>|null
+     */
+    public function notifyTypes(?string $key): ?array
+    {
+        $types = $key ? ($this->definitions()[$key]['notify'] ?? null) : null;
+
+        return is_array($types) && $types !== [] ? $types : null;
     }
 
     /** Nội dung manifest.webmanifest. */
