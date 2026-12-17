@@ -61,6 +61,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/holidays/fill', [HolidayController::class, 'fill'])->name('.holidays.fill');
         Route::put('/holidays/{holiday}', [HolidayController::class, 'update'])->whereNumber('holiday')->name('.holidays.update');
         Route::delete('/holidays/{holiday}', [HolidayController::class, 'destroy'])->whereNumber('holiday')->name('.holidays.destroy');
+        Route::put('/geocode/source', [AttendanceSettingsController::class, 'saveGeoSource'])->name('.geocode.source');
         Route::put('/geocode', [AttendanceSettingsController::class, 'saveGeocode'])->name('.geocode');
         Route::delete('/geocode', [AttendanceSettingsController::class, 'destroyGeocode'])->name('.geocode.destroy');
         Route::post('/geocode/test', [AttendanceSettingsController::class, 'testGeocode'])->middleware('throttle:10,1')->name('.geocode.test');

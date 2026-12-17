@@ -9,6 +9,7 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import { addDays, longDate, relativeDay } from '@/utils/date';
 import ManualDialog from './Partials/ManualDialog.vue';
 import RecordActions from './Partials/RecordActions.vue';
+import GeoCredit from './Partials/GeoCredit.vue';
 import RecordLine from './Partials/RecordLine.vue';
 import RequestItem from './Partials/RequestItem.vue';
 import './attendance.css';
@@ -28,6 +29,7 @@ const props = defineProps({
     shifts: { type: Array, default: () => [] },
     staffOptions: { type: Array, default: () => [] },
     modeLabels: { type: Object, default: () => ({}) },
+    geoCredit: { type: String, default: null }, // "OpenStreetMap": ghi nguồn địa chỉ
 });
 
 const STATE = computed(() => ({
@@ -140,6 +142,7 @@ function addFor(userId = null) {
                     </p>
                 </article>
             </div>
+            <GeoCredit :source="geoCredit" />
         </div>
 
         <ManualDialog v-if="canManage" v-model:visible="manualOpen" :staff="staffOptions" :shifts="shifts" :date="date" :today="today" :userId="manualUser" />

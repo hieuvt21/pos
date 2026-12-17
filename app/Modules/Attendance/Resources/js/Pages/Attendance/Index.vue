@@ -10,6 +10,7 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import { useInstallApp } from '@/composables/useInstallApp';
 import { formatYmd, longDate, parseYmd } from '@/utils/date';
 import DayEditDialog from './Partials/DayEditDialog.vue';
+import GeoCredit from './Partials/GeoCredit.vue';
 import RecordLine from './Partials/RecordLine.vue';
 import RequestItem from './Partials/RequestItem.vue';
 import { PLACE_ICON, WEEKDAY_SHORT, addMonth, classify, duration, meters, monthLabel, num, toRec, useGeolocation } from './attendance';
@@ -18,12 +19,12 @@ import './attendance.css';
 /**
  * Chấm công của nhân viên (dùng chủ yếu trên điện thoại): lấy vị trí GPS, hiện khoảng cách tới cửa hàng,
  * bấm một nút lớn. Ngoài bán kính thì hỏi lại "ghi nhận công tác?"; không lấy được vị trí vẫn cho chấm (chưa rõ vị trí).
- * Hiện địa chỉ đang đứng (tại cửa hàng: địa chỉ cửa hàng; ngoài cửa hàng: tra Google Maps nếu đã cài mã).
+ * Hiện địa chỉ đang đứng (tại cửa hàng: địa chỉ cửa hàng; ngoài cửa hàng: tra OpenStreetMap / Google Maps theo Cài đặt).
  * Chấm sai / quên chấm: bấm "Xin sửa" ở ngày đó để gửi yêu cầu cho quản lý duyệt.
  */
 const props = defineProps({
     me: { type: Object, required: true }, // { id, mode, mode_label, start_time, half_after }
-    shop: { type: Object, required: true }, // { lat, lng, radius, address, geocode }
+    shop: { type: Object, required: true }, // { lat, lng, radius, address, geocode, geo_credit }
     today: { type: Object, required: true },
     month: { type: Object, required: true }, // { value, current, summary, records }
     requests: { type: Array, default: () => [] }, // yêu cầu sửa giờ gần đây của tôi
@@ -214,7 +215,9 @@ function hideTip() {
                         <i :class="PLACE_ICON[where.place]" aria-hidden="true" />
                         <span>
                             {{ whereText }}<small v-if="geo.status === 'locating'"> · đang chính xác hơn…</small>
-                            <small v-if="addressText" class="cc-where-addr"><i class="pi pi-map-marker" aria-hidden="true" /> {{ addressText }}</small>
+                            <small v-if="addressText" class="cc-where-addr"
+                                ><i class="pi pi-map-marker" aria-hidden="true" /> {{ addressText }}<template v-if="shop.geo_credit && where.place !== 'office'"> · © {{ shop.geo_credit }}</template></small
+                            >
                         </span>
                     </template>
                     <template v-else-if="geo.status === 'error'">
@@ -329,6 +332,7 @@ function hideTip() {
                         <RecordLine v-for="r in d.records" :key="r.id" :record="r" />
                     </li>
                 </ol>
+                <GeoCredit v-if="days.length" :source="shop.geo_credit" />
             </section>
         </div>
 

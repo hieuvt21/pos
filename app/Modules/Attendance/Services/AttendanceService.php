@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
+use function Illuminate\Support\defer;
+
 /**
  * Chấm công bằng GPS: ghi giờ (theo server) và vị trí lúc bấm, tự phân loại Tại cửa hàng / Công tác / Chưa rõ.
  * Không chặn ai: quản lý từ chối, sửa hoặc xác nhận sau. Ba kiểu chấm: 1 lần/ngày, theo ca, theo giờ.
@@ -99,7 +101,7 @@ class AttendanceService
     {
         $settings = AttendanceSettings::get();
         $where = Geo::classify($loc['lat'] ?? null, $loc['lng'] ?? null, $loc['accuracy'] ?? null, $settings);
-        $address = $this->addressFor($where['place'], $loc); // tra trước khi khóa: gọi Google mất tới vài giây
+        [$address, $later] = $this->addressFor($where['place'], $loc); // chỗ đã tra thì có ngay, chưa thì tra sau khi trả lời
 
         $record = $this->locked($user->id, function () use ($user, $loc, $shiftId, $note, $meta, $settings, $where, $address) {
             $now = now();
@@ -179,7 +181,7 @@ class AttendanceService
             return AttendanceRecord::create($base);
         });
 
-        $this->notify($record, 'in');
+        $this->afterPunch($record, 'in', $later ? $loc : null);
 
         return $record;
     }
@@ -193,7 +195,7 @@ class AttendanceService
     {
         $settings = AttendanceSettings::get();
         $where = Geo::classify($loc['lat'] ?? null, $loc['lng'] ?? null, $loc['accuracy'] ?? null, $settings);
-        $address = $this->addressFor($where['place'], $loc);
+        [$address, $later] = $this->addressFor($where['place'], $loc);
 
         $record = $this->locked($user->id, function () use ($user, $loc, $recordId, $note, $settings, $where, $address) {
             $now = now();
@@ -227,7 +229,7 @@ class AttendanceService
             return $open;
         });
 
-        $this->notify($record, 'out');
+        $this->afterPunch($record, 'out', $later ? $loc : null);
 
         return $record;
     }
@@ -668,12 +670,44 @@ class AttendanceService
 
     /**
      * Địa chỉ nơi bấm: chỉ tra khi ở ngoài cửa hàng (tại cửa hàng thì dùng địa chỉ cửa hàng, không tốn lượt tra).
+     * Chỗ đã tra rồi (vd trang Chấm công vừa hiện địa chỉ đang đứng) thì có ngay; chưa thì báo cần tra sau.
      *
      * @param  array{lat?: ?float, lng?: ?float}  $loc
+     * @return array{0: ?string, 1: bool} [địa chỉ có sẵn, cần tra sau khi trả lời]
      */
-    private function addressFor(string $place, array $loc): ?string
+    private function addressFor(string $place, array $loc): array
     {
-        return $place === AttendanceRecord::OFFICE ? null : Geocoder::lookup($loc['lat'] ?? null, $loc['lng'] ?? null);
+        $lat = $loc['lat'] ?? null;
+        $lng = $loc['lng'] ?? null;
+        if ($place === AttendanceRecord::OFFICE || $lat === null || $lng === null || ! Geocoder::enabled()) {
+            return [null, false];
+        }
+        $hit = Geocoder::cached((float) $lat, (float) $lng);
+
+        return [$hit, $hit === null];
+    }
+
+    /**
+     * Gửi thông báo. Nếu còn phải tra địa chỉ thì để sau khi đã trả lời nhân viên (OpenStreetMap có khi mất vài giây):
+     * tra xong ghi vào lượt rồi mới báo, để thông báo có địa chỉ.
+     *
+     * @param  array{lat?: ?float, lng?: ?float}|null  $loc
+     */
+    private function afterPunch(AttendanceRecord $record, string $kind, ?array $loc): void
+    {
+        if ($loc === null) {
+            $this->notify($record, $kind);
+
+            return;
+        }
+        defer(function () use ($record, $kind, $loc) {
+            $column = $kind.'_address';
+            if ($address = Geocoder::lookup($loc['lat'] ?? null, $loc['lng'] ?? null)) {
+                AttendanceRecord::whereKey($record->id)->whereNull($column)->update([$column => $address]);
+                $record->{$column} = $address;
+            }
+            $this->notify($record, $kind);
+        });
     }
 
     private function storeAddress(): ?string

@@ -69,7 +69,8 @@ class AttendanceController extends Controller
                 'lng' => $settings['lng'],
                 'radius' => $settings['radius'],
                 'address' => trim((string) (Setting::storeInfo()['address'] ?? '')) ?: null,
-                'geocode' => Geocoder::hasKey(), // có mã Google Maps: ngoài cửa hàng thì hiện địa chỉ đang đứng
+                'geocode' => Geocoder::enabled(), // đang bật tra địa chỉ: ngoài cửa hàng thì hiện địa chỉ đang đứng
+                'geo_credit' => Geocoder::credit(), // "OpenStreetMap": ghi nguồn cạnh địa chỉ
             ],
             'today' => [
                 'date' => $today,

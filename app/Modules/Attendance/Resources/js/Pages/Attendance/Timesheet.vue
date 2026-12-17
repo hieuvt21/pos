@@ -9,6 +9,7 @@ import UserAvatar from '@/Components/UserAvatar.vue';
 import { formatYmd } from '@/utils/date';
 import DayEditDialog from './Partials/DayEditDialog.vue';
 import RecordActions from './Partials/RecordActions.vue';
+import GeoCredit from './Partials/GeoCredit.vue';
 import RecordLine from './Partials/RecordLine.vue';
 import RequestItem from './Partials/RequestItem.vue';
 import { WEEKDAY_SHORT, addMonth, duration, editText, monthLabel, num, toRec } from './attendance';
@@ -29,6 +30,7 @@ const props = defineProps({
     requestFrom: { type: String, required: true }, // nhân viên xin sửa được từ ngày này
     shifts: { type: Array, default: () => [] },
     modeLabels: { type: Object, default: () => ({}) },
+    geoCredit: { type: String, default: null }, // "OpenStreetMap": ghi nguồn địa chỉ
 });
 
 const tab = ref('grid');
@@ -411,6 +413,7 @@ const dayInfo = (ymd) => props.data.days.find((d) => d.date === ymd);
                         <template v-if="canManage" #actions><RecordActions :record="rec" :shifts="shifts" quick /></template>
                     </RecordLine>
                 </div>
+                <GeoCredit v-if="detail.records.length" :source="geoCredit" />
             </template>
         </Drawer>
 

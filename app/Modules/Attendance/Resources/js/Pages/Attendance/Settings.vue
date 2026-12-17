@@ -23,7 +23,7 @@ import './attendance.css';
 
 /**
  * Cài đặt chấm công: vị trí cửa hàng + bán kính, kiểu chấm mặc định, giờ trừ nửa công, ca làm việc,
- * ngày nghỉ (đóng cửa hằng tuần + ngày lễ), mã Google Maps để ghi địa chỉ, xem và thông báo, cài đặt riêng từng nhân viên.
+ * ngày nghỉ (đóng cửa hằng tuần + ngày lễ), nguồn tra địa chỉ (OpenStreetMap / Google Maps), xem và thông báo, cài đặt riêng từng nhân viên.
  */
 const props = defineProps({
     settings: { type: Object, required: true },
@@ -33,7 +33,7 @@ const props = defineProps({
     app: { type: Object, default: null },
     holidays: { type: Array, default: () => [] }, // [{ id, name, start, end, days }]
     thisYear: { type: Number, required: true },
-    geocode: { type: Object, default: () => ({ has_key: false }) },
+    geocode: { type: Object, default: () => ({ source: 'osm', has_key: false, sources: [] }) }, // nguồn tra địa chỉ
     storeAddress: { type: String, default: '' },
 });
 
@@ -205,9 +205,23 @@ function removeHoliday(h) {
     });
 }
 
-/* ---------- Google Maps ---------- */
+/* ---------- Địa chỉ: OpenStreetMap / Google Maps ---------- */
+const geoSource = ref(props.geocode.source);
+watch(
+    () => props.geocode.source,
+    (v) => (geoSource.value = v),
+);
+function saveSource(source) {
+    geoTest.value = { busy: false, ok: null, message: '' };
+    router.put(route('attendance.settings.geocode.source'), { source }, {
+        preserveScroll: true,
+        preserveState: true,
+        onError: () => (geoSource.value = props.geocode.source),
+    });
+}
 const geoKey = ref('');
 const geoTest = ref({ busy: false, ok: null, message: '' });
+const canTest = computed(() => geoSource.value === 'osm' || (geoSource.value === 'google' && (!!geoKey.value || props.geocode.has_key)));
 function saveKey() {
     router.put(route('attendance.settings.geocode'), { key: geoKey.value }, {
         preserveScroll: true,
@@ -223,13 +237,18 @@ async function testKey() {
         return;
     }
     geoTest.value = { busy: true, ok: null, message: '' };
-    const res = await postJson(route('attendance.settings.geocode.test'), { lat: at.lat, lng: at.lng, key: geoKey.value || null });
+    const res = await postJson(route('attendance.settings.geocode.test'), {
+        lat: at.lat,
+        lng: at.lng,
+        source: geoSource.value,
+        key: geoSource.value === 'google' ? geoKey.value || null : null,
+    });
     geoTest.value = { busy: false, ok: !!res.ok, message: res.message ?? Object.values(res.errors ?? {})[0] ?? '' };
 }
 function removeKey() {
     confirm.require({
         header: 'Xóa mã Google Maps',
-        message: 'Chấm công ngoài cửa hàng sẽ chỉ ghi khoảng cách, không ghi địa chỉ. Các địa chỉ đã ghi vẫn giữ.',
+        message: 'Chọn Google Maps mà không có mã thì chấm ngoài cửa hàng chỉ ghi khoảng cách. Các địa chỉ đã ghi vẫn giữ.',
         acceptLabel: 'Xóa mã',
         rejectLabel: 'Hủy',
         acceptProps: { severity: 'danger' },
@@ -399,39 +418,64 @@ function removeKey() {
                 <h2 id="st-geo" class="cc-h"><i class="pi pi-map" aria-hidden="true" /> Địa chỉ nơi chấm công</h2>
                 <p class="cc-muted">
                     Chấm tại cửa hàng: hiện địa chỉ cửa hàng<template v-if="storeAddress"> “{{ storeAddress }}”</template><template v-else> (chưa nhập ở Cài đặt cửa hàng)</template>.
-                    Chấm ở ngoài: tra địa chỉ bằng Google Maps, cần mã API (Google miễn phí 10.000 lượt mỗi tháng).
-                </p>
-                <p class="cc-geo-state">
-                    <Tag v-if="geocode.has_key" severity="success" value="Đã cài mã Google Maps" icon="pi pi-check" />
-                    <Tag v-else severity="secondary" value="Chưa có mã: chấm ở ngoài chỉ ghi khoảng cách" />
+                    Chấm ở ngoài: tra địa chỉ theo nguồn dưới đây.
                 </p>
                 <div class="field">
-                    <FieldLabel for="st-gkey">
-                        Mã API Google Maps
+                    <FieldLabel for="st-geo-src">
+                        Nguồn tra địa chỉ
                         <template #help>
-                            1. Vào console.cloud.google.com, đăng nhập Gmail, tạo dự án mới.
-                            2. Mục “APIs &amp; Services” → “Library”, tìm và bật “Geocoding API”.
-                            3. Gắn thẻ thanh toán cho dự án (Google miễn phí 10.000 lượt/tháng; cửa hàng nhỏ thường không mất tiền).
-                            4. Mục “Credentials” → “Create credentials” → “API key”, chép mã (bắt đầu bằng AIza) dán vào đây.
-                            Nên giới hạn mã chỉ dùng cho Geocoding API. Mã được lưu mã hóa, không hiện lại.
+                            OpenStreetMap: miễn phí, không cần mã. Mỗi lần tra mất 1–8 giây, chạy sau khi chấm xong nên nhân viên không phải chờ.
+                            Google Maps: địa chỉ có số nhà chính xác hơn, nhưng cần mã API và gắn thẻ thanh toán.
+                            Tắt: chấm ở ngoài chỉ ghi khoảng cách và vị trí trên bản đồ.
                         </template>
                     </FieldLabel>
-                    <div class="cc-coords">
-                        <InputText
-                            id="st-gkey"
-                            v-model="geoKey"
-                            type="password"
-                            autocomplete="off"
-                            data-nocap
-                            :placeholder="geocode.has_key ? 'Đã lưu. Dán mã mới để thay' : 'AIza…'"
-                            fluid
-                        />
-                        <Button type="button" label="Lưu mã" icon="pi pi-check" :disabled="!geoKey" @click="saveKey" />
-                    </div>
+                    <Select
+                        v-model="geoSource"
+                        inputId="st-geo-src"
+                        ariaLabel="Nguồn tra địa chỉ"
+                        :options="geocode.sources"
+                        optionLabel="label"
+                        optionValue="value"
+                        class="cc-geo-src"
+                        @change="saveSource($event.value)"
+                    />
                 </div>
-                <div class="cc-btnrow">
-                    <Button label="Thử tra địa chỉ" icon="pi pi-search" outlined :loading="geoTest.busy" :disabled="!geoKey && !geocode.has_key" @click="testKey" />
-                    <Button v-if="geocode.has_key" label="Xóa mã" icon="pi pi-trash" text severity="danger" @click="removeKey" />
+                <p v-if="geoSource === 'osm'" class="cc-muted cc-note">
+                    Sau khi đưa app lên hosting, bấm “Thử tra địa chỉ” một lần để chắc mạng của hosting gọi được OpenStreetMap.
+                </p>
+                <template v-if="geoSource === 'google'">
+                    <p class="cc-geo-state">
+                        <Tag v-if="geocode.has_key" severity="success" value="Đã cài mã Google Maps" icon="pi pi-check" />
+                        <Tag v-else severity="secondary" value="Chưa có mã: chấm ở ngoài chỉ ghi khoảng cách" />
+                    </p>
+                    <div class="field">
+                        <FieldLabel for="st-gkey">
+                            Mã API Google Maps
+                            <template #help>
+                                1. Vào console.cloud.google.com, đăng nhập Gmail, tạo dự án mới.
+                                2. Mục “APIs &amp; Services” → “Library”, tìm và bật “Geocoding API”.
+                                3. Gắn thẻ thanh toán cho dự án (Google miễn phí 10.000 lượt/tháng; cửa hàng nhỏ thường không mất tiền).
+                                4. Mục “Credentials” → “Create credentials” → “API key”, chép mã (bắt đầu bằng AIza) dán vào đây.
+                                Nên giới hạn mã chỉ dùng cho Geocoding API. Mã được lưu mã hóa, không hiện lại.
+                            </template>
+                        </FieldLabel>
+                        <div class="cc-coords">
+                            <InputText
+                                id="st-gkey"
+                                v-model="geoKey"
+                                type="password"
+                                autocomplete="off"
+                                data-nocap
+                                :placeholder="geocode.has_key ? 'Đã lưu. Dán mã mới để thay' : 'AIza…'"
+                                fluid
+                            />
+                            <Button type="button" label="Lưu mã" icon="pi pi-check" :disabled="!geoKey" @click="saveKey" />
+                        </div>
+                    </div>
+                </template>
+                <div v-if="geoSource !== 'off'" class="cc-btnrow">
+                    <Button label="Thử tra địa chỉ" icon="pi pi-search" outlined :loading="geoTest.busy" :disabled="!canTest" @click="testKey" />
+                    <Button v-if="geoSource === 'google' && geocode.has_key" label="Xóa mã" icon="pi pi-trash" text severity="danger" @click="removeKey" />
                 </div>
                 <p v-if="geoTest.message" :class="geoTest.ok ? 'cc-ok' : 'field-error'" role="status">{{ geoTest.message }}</p>
             </section>

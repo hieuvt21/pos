@@ -14,9 +14,10 @@ use App\Modules\Core\Models\AppNotification;
 use App\Modules\Core\Models\Setting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 
 /*
- * Nâng cấp chấm công (12/2026): giờ trừ nửa công, ngày vắng / ngày nghỉ, yêu cầu sửa giờ, địa chỉ Google Maps.
+ * Nâng cấp chấm công (12/2026): giờ trừ nửa công, ngày vắng / ngày nghỉ, yêu cầu sửa giờ, địa chỉ (OpenStreetMap / Google Maps).
  * Cửa hàng ở (10.7769, 106.7009); 0.009 độ vĩ ~ 1 km. Hôm nay: thứ Ba 15/12/2026.
  */
 uses(RefreshDatabase::class);
@@ -27,6 +28,8 @@ beforeEach(function () {
     $this->cashier = cuUser('cashier', 'Thu ngân Lan');
     $this->other = cuUser('cashier', 'Thu ngân Mai');
     AttendanceSettings::save(['lat' => 10.7769, 'lng' => 106.7009, 'radius' => 100, 'start_time' => '08:00', 'grace_minutes' => 10]);
+    Http::preventStrayRequests(); // không bao giờ gọi mạng thật trong test
+    Sleep::fake();                // Nominatim: chờ 1 giây giữa hai lượt tra
     $this->travelTo(now()->setDate(2026, 12, 15)->setTime(8, 15));
 });
 
@@ -243,6 +246,7 @@ it('quản lý tự sửa hoặc thêm công cũng có chấm vàng kèm lý do'
 });
 
 it('địa chỉ: chấm ngoài cửa hàng tra Google Maps (mã lưu mã hóa); tại cửa hàng dùng địa chỉ cửa hàng', function () {
+    AttendanceSettings::save(['address_source' => Geocoder::GOOGLE]);
     Http::fake(['maps.googleapis.com/*' => Http::response(['status' => 'OK', 'results' => [
         ['types' => ['plus_code'], 'formatted_address' => 'QQ3M+2X Quận 1'],
         ['types' => ['street_address'], 'formatted_address' => '12 Lê Lợi, Bến Nghé, Quận 1, Hồ Chí Minh 700000, Việt Nam'],
@@ -258,7 +262,7 @@ it('địa chỉ: chấm ngoài cửa hàng tra Google Maps (mã lưu mã hóa);
     $this->actingAs($this->manager)->put(route('attendance.settings.geocode'), ['key' => 'AIzaTEST'])->assertSessionHas('success');
     expect(Setting::read('attendance_geocode'))->not->toContain('AIzaTEST')->and(Geocoder::apiKey())->toBe('AIzaTEST');
     $this->actingAs($this->manager)->get(route('attendance.settings'))
-        ->assertInertia(fn ($page) => $page->where('geocode', ['has_key' => true]));
+        ->assertInertia(fn ($page) => $page->where('geocode.source', 'google')->where('geocode.has_key', true));
 
     cuPunch($this->cashier, 0.009, 20);
     $r = AttendanceRecord::where('user_id', $this->cashier->id)->sole();
@@ -289,6 +293,7 @@ it('địa chỉ: chấm ngoài cửa hàng tra Google Maps (mã lưu mã hóa);
 
 it('địa chỉ: Google báo lỗi thì vẫn chấm công bình thường, nút thử báo lý do', function () {
     Http::fake(['maps.googleapis.com/*' => Http::response(['status' => 'REQUEST_DENIED', 'error_message' => 'API key invalid'])]);
+    AttendanceSettings::save(['address_source' => Geocoder::GOOGLE]);
     Geocoder::saveKey('AIzaBAD');
 
     cuPunch($this->cashier, 0.009, 20)->assertSessionHas('success');
@@ -296,4 +301,69 @@ it('địa chỉ: Google báo lỗi thì vẫn chấm công bình thường, nú
 
     $this->actingAs($this->manager)->postJson(route('attendance.settings.geocode.test'), ['lat' => 10.7769, 'lng' => 106.7009])
         ->assertOk()->assertJson(['ok' => false])->assertJsonPath('message', fn ($m) => str_contains($m, 'Google từ chối mã'));
+});
+
+it('địa chỉ: mặc định OpenStreetMap (không cần mã), tra sau khi chấm; Nominatim không được thì dùng Photon; ghi nguồn', function () {
+    Http::fake([
+        'nominatim.openstreetmap.org/*' => Http::sequence()
+            ->push(['display_name' => 'Chợ Bến Thành, 2, Công trường Quách Thị Trang, Khu phố 1, Phường Bến Thành, Thành phố Hồ Chí Minh, 71009, Việt Nam'])
+            ->push([], 503),
+        'photon.komoot.io/*' => Http::response(['type' => 'FeatureCollection', 'features' => [['properties' => [
+            'name' => 'Nhà sách', 'housenumber' => '17', 'street' => 'Trần Nguyên Hãn', 'district' => 'Hoàn Kiếm', 'city' => 'Hà Nội', 'country' => 'Việt Nam',
+        ]]]]),
+    ]);
+    expect(Geocoder::source())->toBe('osm')->and(Geocoder::enabled())->toBeTrue()->and(Geocoder::credit())->toBe('OpenStreetMap');
+
+    cuPunch($this->cashier, 0.009, 20)->assertSessionHas('success');
+    expect(AttendanceRecord::sole()->in_address)->toBe('Chợ Bến Thành, 2 Công trường Quách Thị Trang, Khu phố 1, Phường Bến Thành, Thành phố Hồ Chí Minh')
+        ->and(AppNotification::where('user_id', $this->manager->id)->latest('id')->first()->body)->toContain('Phường Bến Thành');
+    Http::assertSent(fn ($req) => str_contains($req->url(), 'nominatim.openstreetmap.org/reverse')
+        && str_contains($req->url(), 'accept-language=vi')
+        && str_starts_with($req->header('User-Agent')[0] ?? '', 'POS-ChamCong/'));
+
+    // Cùng chỗ: trang Chấm công lấy lại địa chỉ đã tra, không gọi thêm
+    $sent = count(Http::recorded());
+    $this->actingAs($this->other)->getJson(route('attendance.geocode', ['lat' => 10.7859, 'lng' => 106.7009]))
+        ->assertOk()->assertJsonPath('address', fn ($a) => str_contains($a, 'Phường Bến Thành'));
+    expect(count(Http::recorded()))->toBe($sent);
+
+    // Chỗ khác, Nominatim lỗi -> Photon
+    cuPunch($this->other, 0.02, 20);
+    expect(AttendanceRecord::where('user_id', $this->other->id)->sole()->in_address)->toBe('Nhà sách, 17 Trần Nguyên Hãn, Hoàn Kiếm, Hà Nội');
+
+    // Ghi nguồn ở các trang có địa chỉ
+    $this->actingAs($this->manager)->get(route('attendance.board'))->assertInertia(fn ($page) => $page->where('geoCredit', 'OpenStreetMap'));
+    $this->actingAs($this->manager)->get(route('attendance.timesheet'))->assertInertia(fn ($page) => $page->where('geoCredit', 'OpenStreetMap'));
+    $this->actingAs($this->cashier)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->where('shop.geocode', true)->where('shop.geo_credit', 'OpenStreetMap'));
+});
+
+it('địa chỉ: đổi nguồn ở Cài đặt, Tắt thì không tra; Thử tra báo nguồn nào trả lời', function () {
+    Http::fake([
+        'nominatim.openstreetmap.org/*' => Http::response(['error' => 'Unable to geocode']),
+        'photon.komoot.io/*' => Http::response(['features' => [['properties' => [
+            'name' => 'Chợ Bến Thành', 'street' => 'Lê Lợi', 'district' => 'Bến Thành', 'city' => 'Thành phố Hồ Chí Minh',
+        ]]]]),
+    ]);
+    $this->actingAs($this->cashier)->put(route('attendance.settings.geocode.source'), ['source' => 'off'])->assertForbidden();
+    $this->actingAs($this->manager)->put(route('attendance.settings.geocode.source'), ['source' => 'off'])->assertSessionHas('success');
+    expect(Geocoder::source())->toBe('off')->and(Geocoder::credit())->toBeNull();
+
+    cuPunch($this->cashier, 0.009, 20)->assertSessionHas('success');
+    expect(AttendanceRecord::sole()->in_address)->toBeNull();
+    $this->actingAs($this->cashier)->getJson(route('attendance.geocode', ['lat' => 10.7859, 'lng' => 106.7009]))->assertJson(['address' => null]);
+    Http::assertNothingSent();
+
+    $this->actingAs($this->manager)->put(route('attendance.settings.geocode.source'), ['source' => 'abc'])->assertSessionHasErrors('source');
+    $this->actingAs($this->manager)->put(route('attendance.settings.geocode.source'), ['source' => 'osm']);
+    $this->actingAs($this->manager)->get(route('attendance.settings'))
+        ->assertInertia(fn ($page) => $page->where('geocode.source', 'osm')->has('geocode.sources', 3));
+
+    $this->actingAs($this->manager)->postJson(route('attendance.settings.geocode.test'), ['lat' => 10.7725, 'lng' => 106.698])
+        ->assertOk()->assertJson(['ok' => true])
+        ->assertJsonPath('message', fn ($m) => str_contains($m, 'Nominatim: Không tìm thấy')
+            && str_contains($m, 'Photon tra được')
+            && str_contains($m, 'Chợ Bến Thành, Lê Lợi, Bến Thành, Thành phố Hồ Chí Minh'));
+    $this->actingAs($this->manager)->postJson(route('attendance.settings.geocode.test'), ['lat' => 10.7725, 'lng' => 106.698, 'source' => 'google'])
+        ->assertOk()->assertJson(['ok' => false, 'message' => 'Chưa nhập mã Google Maps.']);
 });

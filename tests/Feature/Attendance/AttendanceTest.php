@@ -11,6 +11,7 @@ use App\Modules\Attendance\Support\Geo;
 use App\Modules\Core\Models\AppNotification;
 use App\Modules\Core\Support\ModuleRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 
 uses(RefreshDatabase::class);
@@ -24,7 +25,9 @@ beforeEach(function () {
     $this->manager = ccUser('manager', 'Quản lý Hà');
     $this->cashier = ccUser('cashier', 'Thu ngân Lan');
     $this->other = ccUser('cashier', 'Thu ngân Mai');
-    AttendanceSettings::save(['lat' => CC_LAT, 'lng' => CC_LNG, 'radius' => 100, 'start_time' => '08:00', 'grace_minutes' => 10]);
+    // Không tra địa chỉ ở đây (xem AttendanceUpgradeTest), và không bao giờ gọi mạng thật trong test
+    AttendanceSettings::save(['lat' => CC_LAT, 'lng' => CC_LNG, 'radius' => 100, 'start_time' => '08:00', 'grace_minutes' => 10, 'address_source' => 'off']);
+    Http::preventStrayRequests();
     $this->travelTo(now()->setDate(2026, 12, 15)->setTime(8, 15));
 });
 

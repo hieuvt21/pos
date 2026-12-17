@@ -267,6 +267,10 @@ td.is-rejected .cc-cell-in { text-decoration: line-through; }
 .cc-note { margin: 0.6rem 0 0; }
 .cc-ok { margin: 0.5rem 0 0; color: #166534; font-size: 0.88rem; font-weight: 600; }
 .cc-geo-state { margin: 0 0 0.75rem; }
+.cc-geo-src { width: 100%; max-width: 26rem; }
+.cc-geo-src .p-select-label { white-space: normal; } /* điện thoại: xuống dòng thay vì cắt "…" */
+.cc-credit { margin: 0.75rem 0 0; color: var(--app-muted); font-size: 0.78rem; }
+.cc-credit a { color: inherit; }
 /* 7 nút T2..CN luôn đủ một hàng (2 class để thắng luật cuộn ngang của .app-chips trên điện thoại) */
 .app-chips.cc-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.3rem; max-width: 28rem; overflow: visible; flex-wrap: wrap; }
 .cc-weekdays .app-chip { min-width: 0; padding-inline: 0; justify-content: center; }

@@ -25,6 +25,12 @@ use Inertia\Response;
 /** Cài đặt chấm công: vị trí cửa hàng, kiểu chấm, giờ trừ công, ca làm, ngày nghỉ, mã Google Maps, cài đặt riêng từng nhân viên. */
 class AttendanceSettingsController extends Controller
 {
+    private const SOURCE_LABELS = [
+        Geocoder::OSM => 'OpenStreetMap (miễn phí, không cần mã)',
+        Geocoder::GOOGLE => 'Google Maps (cần mã + thẻ thanh toán)',
+        Geocoder::OFF => 'Tắt (chỉ ghi khoảng cách)',
+    ];
+
     private const TIME = 'regex:/^([01]\d|2[0-3]):[0-5]\d$/';
 
     public function __construct(private readonly AttendanceService $attendance) {}
@@ -51,7 +57,11 @@ class AttendanceSettingsController extends Controller
             'holidays' => Holiday::whereDate('end_date', '>=', now()->subYear()->startOfYear()->toDateString())
                 ->orderBy('start_date')->get()->map(fn (Holiday $h) => $h->toOption())->values(),
             'thisYear' => (int) now()->year,
-            'geocode' => ['has_key' => Geocoder::hasKey()],
+            'geocode' => [
+                'source' => Geocoder::source(),
+                'has_key' => Geocoder::hasKey(),
+                'sources' => collect(self::SOURCE_LABELS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
+            ],
             'storeAddress' => trim((string) (Setting::storeInfo()['address'] ?? '')),
             'modes' => collect(AttendanceRecord::MODE_LABELS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             'app' => app(InstallableApps::class)->settings('attendance'), // app Chấm công cài riêng lên màn hình chính
@@ -142,6 +152,19 @@ class AttendanceSettingsController extends Controller
         return back()->with('success', 'Đã lưu cài đặt cho '.$user->name.'.');
     }
 
+    /** Nguồn tra địa chỉ: OpenStreetMap (mặc định) / Google Maps / Tắt. */
+    public function saveGeoSource(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['source' => ['required', Rule::in(Geocoder::SOURCES)]], ['source.*' => 'Nguồn tra địa chỉ không hợp lệ.']);
+        AttendanceSettings::save(['address_source' => $data['source']]);
+
+        return back()->with('success', match ($data['source']) {
+            Geocoder::OSM => 'Đã chọn OpenStreetMap để tra địa chỉ.',
+            Geocoder::GOOGLE => Geocoder::hasKey() ? 'Đã chọn Google Maps để tra địa chỉ.' : 'Đã chọn Google Maps. Dán mã API để bắt đầu tra địa chỉ.',
+            default => 'Đã tắt tra địa chỉ. Chấm ở ngoài chỉ ghi khoảng cách.',
+        });
+    }
+
     /** Lưu mã Google Maps (mã hóa, không gửi lại trình duyệt). */
     public function saveGeocode(Request $request): RedirectResponse
     {
@@ -155,25 +178,28 @@ class AttendanceSettingsController extends Controller
     {
         Geocoder::saveKey(null);
 
-        return back()->with('success', 'Đã xóa mã Google Maps. Chấm công ngoài cửa hàng sẽ chỉ ghi khoảng cách.');
+        return back()->with('success', 'Đã xóa mã Google Maps.');
     }
 
-    /** Thử tra địa chỉ một tọa độ (mã vừa dán, hoặc mã đã lưu). */
+    /** Thử tra địa chỉ một tọa độ theo nguồn đang chọn (Google: mã vừa dán hoặc mã đã lưu). Chạy trên máy chủ nên kiểm tra được mạng của hosting. */
     public function testGeocode(Request $request): JsonResponse
     {
         $data = $request->validate([
             'lat' => ['required', 'numeric', 'between:-90,90'],
             'lng' => ['required', 'numeric', 'between:-180,180'],
+            'source' => ['nullable', Rule::in(Geocoder::SOURCES)],
             'key' => ['nullable', 'string', 'max:200'],
         ], [
             'lat.*' => 'Cần tọa độ cửa hàng để thử. Hãy lưu vị trí cửa hàng trước.',
             'lng.*' => 'Cần tọa độ cửa hàng để thử. Hãy lưu vị trí cửa hàng trước.',
         ]);
-        $result = Geocoder::test((float) $data['lat'], (float) $data['lng'], ($data['key'] ?? '') !== '' ? trim($data['key']) : null);
 
-        return response()->json($result['address'] !== null
-            ? ['ok' => true, 'message' => 'Tra được: '.$result['address']]
-            : ['ok' => false, 'message' => $result['error']]);
+        return response()->json(Geocoder::test(
+            (float) $data['lat'],
+            (float) $data['lng'],
+            $data['source'] ?? null,
+            ($data['key'] ?? '') !== '' ? trim($data['key']) : null,
+        ));
     }
 
     /** Giờ trừ công phải sau giờ vào, nếu không mọi lượt chấm đều thành nửa công. */
