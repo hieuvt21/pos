@@ -1,7 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { Link, router } from '@inertiajs/vue3';
-import Button from 'primevue/button';
+import { router } from '@inertiajs/vue3';
 import PetArt from '../pet/PetArt.vue';
 import TreeArt from '../pet/TreeArt.vue';
 import '../pet/pet.css';
@@ -9,6 +8,7 @@ import '../pet/pet.css';
 /**
  * Thẻ thú nuôi trên trang Chấm công: con thú tháng này, sức khỏe, lớn lên, câu thú nói, 7 ngày qua, cây Tết cả năm.
  * Vừa chấm công xong thì thú nhảy lên kèm số điểm (nhớ lần xem trước trong sessionStorage vì trang tải lại sau khi chấm).
+ * Khung tên (Đồng / Bạc / Vàng / Kim cương) hiện bằng viền màu quanh ô thú, không ghi chữ; chạm vào thú thì hiện tên khung.
  */
 const props = defineProps({
     pet: { type: Object, required: true },
@@ -18,6 +18,12 @@ const p = computed(() => props.pet);
 // Chú giải 7 ngày qua: người theo ca / theo giờ không có "vắng", ngày không đi làm là "–"
 const legend = computed(() => (p.value.flex ? 'Đ đúng giờ · M muộn · – không đi làm · N nghỉ' : 'Đ đúng giờ · M muộn · V vắng · N nghỉ'));
 const hpColor = computed(() => (p.value.hp >= 70 ? '#3E8E5F' : p.value.hp >= 40 ? '#C98A1B' : '#C2543E'));
+// "Mèo · Tháng 1 · Thú nhỡ" (+ tình trạng khi không khỏe, + số lần chết)
+const subline = computed(() => {
+    const x = p.value;
+    return [x.species_name, `Tháng ${x.month}`, x.stage_name, x.mood !== 'khoe' && x.mood_name, x.deaths && `đã chết ${x.deaths} lần`].filter(Boolean).join(' · ');
+});
+const frameText = computed(() => (p.value.frame ? `Khung ${p.value.frame.name}: ${p.value.frame.months} tháng liền có huy hiệu` : ''));
 
 /* ---------- Thú nhảy khi vừa chấm công / khi chạm vào ---------- */
 const jumping = ref(false);
@@ -32,6 +38,13 @@ function jump() {
         jumping.value = true;
         later(() => (jumping.value = false), 700);
     });
+}
+// Chạm vào thú: nhảy lên, có khung thì hiện tên khung (màn hình cảm ứng không có tooltip)
+function poke() {
+    jump();
+    if (!p.value.frame) return;
+    floats.value = [{ cls: 'is-frame', text: `Khung ${p.value.frame.name}` }];
+    later(() => (floats.value = []), 1700);
 }
 const WORKED = ['ontime', 'late', 'partial', 'bonus'];
 onMounted(() => {
@@ -72,6 +85,7 @@ function pickTree(key) {
         onFinish: () => (picking.value = ''),
     });
 }
+const treePct = computed(() => (tree.value?.goal ? Math.max(2, Math.min(100, Math.round((tree.value.loc * 100) / tree.value.goal))) : 0));
 const treeNote = computed(() => {
     const t = tree.value;
     if (!t || t.upcoming) return '';
@@ -81,38 +95,39 @@ const treeNote = computed(() => {
 </script>
 
 <template>
-    <section class="app-panel cc-sec pc-card" aria-labelledby="pc-title">
-        <header class="pc-head">
-            <h2 id="pc-title" class="cc-h"><i class="pi pi-heart" aria-hidden="true" /> Thú nuôi {{ p.waiting ? 'tháng này' : `tháng ${p.month}` }}</h2>
-            <Link :href="route('attendance.garden')" class="cc-link">Vườn thú <i class="pi pi-arrow-right" aria-hidden="true" /></Link>
-        </header>
-
+    <section class="cc-card pc-card" :aria-label="p.waiting ? 'Thú nuôi tháng này' : `Thú nuôi tháng ${p.month}`">
         <div v-if="p.waiting" class="pc-wait">
-            <PetArt :species="p.species" :stage="0" mood="ngu" :size="88" decorative />
+            <span class="pc-pet is-still"><PetArt :species="p.species" :stage="0" mood="ngu" :size="148" decorative /></span>
             <p>Trứng của bạn đang chờ. {{ p.start ? `Bạn bắt đầu tính từ ngày ${p.start}.` : 'Bạn chưa bắt đầu tính trong tháng này.' }}</p>
         </div>
 
         <template v-else>
             <div class="pc-body">
-                <button type="button" class="pc-pet" :aria-label="`Chạm để chào ${p.pet_name}`" @click="jump">
-                    <PetArt :species="p.species" :stage="p.stage" :mood="p.mood" :size="112" :jump="jumping" />
+                <button
+                    type="button"
+                    class="pc-pet"
+                    :class="p.frame ? ['has-frame', `is-frame-${p.frame.key}`] : null"
+                    :title="frameText || undefined"
+                    :aria-label="frameText ? `Chạm để chào ${p.pet_name}. ${frameText}` : `Chạm để chào ${p.pet_name}`"
+                    @click="poke"
+                >
+                    <PetArt :species="p.species" :stage="p.stage" :mood="p.mood" :size="148" :jump="jumping" decorative />
                     <span v-for="(f, i) in floats" :key="i" class="pc-float" :class="f.cls" aria-hidden="true">{{ f.text }}</span>
                 </button>
                 <div class="pc-info">
-                    <p class="pc-name">
-                        <strong>{{ p.pet_name }}</strong>
-                        <span v-if="p.frame" class="pc-frame" :class="`is-${p.frame.key}`">Khung {{ p.frame.name }}</span>
-                    </p>
-                    <p class="pc-sub">
-                        {{ p.species_name }} · {{ p.stage_name }} · {{ p.mood_name }}<template v-if="p.deaths"> · đã chết {{ p.deaths }} lần</template>
-                    </p>
-                    <div class="pc-bar"><span>Sức khỏe</span><strong>{{ p.hp }}/100</strong></div>
-                    <div class="pc-meter" role="meter" aria-label="Sức khỏe" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="p.hp">
-                        <i :style="{ width: `${p.hp}%`, background: hpColor }" />
+                    <strong class="pc-name">{{ p.pet_name }}</strong>
+                    <span class="pc-sub">{{ subline }}</span>
+                    <div class="pc-stat">
+                        <div class="pc-bar"><span>Sức khỏe</span><span>{{ p.hp }}/100</span></div>
+                        <div class="pc-meter" role="meter" aria-label="Sức khỏe" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="p.hp">
+                            <i :style="{ width: `${p.hp}%`, background: hpColor }" />
+                        </div>
                     </div>
-                    <div class="pc-bar"><span>Lớn lên</span><strong>{{ p.grow_text }}</strong></div>
-                    <div class="pc-meter" role="meter" aria-label="Lớn lên" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="p.grow">
-                        <i class="is-grow" :style="{ width: `${p.grow}%` }" />
+                    <div class="pc-stat">
+                        <div class="pc-bar"><span>Lớn lên</span><span>{{ p.grow_text }}</span></div>
+                        <div class="pc-meter" role="meter" aria-label="Lớn lên" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="p.grow">
+                            <i class="is-grow" :style="{ width: `${p.grow}%` }" />
+                        </div>
                     </div>
                 </div>
             </div>
@@ -136,12 +151,12 @@ const treeNote = computed(() => {
         <div v-if="tree?.upcoming" class="pc-tree">
             <TreeArt tree="dao" :stage="0" :size="56" decorative still />
             <div class="pc-tree-info">
-                <span><strong>Cây Tết {{ tree.upcoming }}</strong></span>
+                <div class="pc-tree-top"><span>Cây Tết {{ tree.upcoming }}</span><span>Sắp có</span></div>
                 <small>Bắt đầu trồng từ ngày 1/1/{{ tree.upcoming }}: lộc từ thú mỗi tháng giúp cây lớn, nở rộ dịp Tết.</small>
             </div>
         </div>
         <div v-else-if="showPicker" class="pc-tree pc-tree-pick">
-            <p><strong>Chọn cây Tết {{ tree.year }} của bạn</strong></p>
+            <p class="pc-tree-top"><span>Chọn cây Tết {{ tree.year }} của bạn</span></p>
             <div class="pc-tree-grid" role="group" aria-label="Chọn cây Tết">
                 <button
                     v-for="t in p.trees"
@@ -149,6 +164,7 @@ const treeNote = computed(() => {
                     type="button"
                     class="pc-tree-btn"
                     :class="{ 'is-on': tree.tree === t.value }"
+                    :aria-pressed="tree.tree === t.value"
                     :disabled="!!picking"
                     @click="pickTree(t.value)"
                 >
@@ -160,18 +176,20 @@ const treeNote = computed(() => {
             <small>Chọn một lần cho cả năm; đổi được khi cây còn là hạt giống.</small>
         </div>
         <div v-else-if="tree" class="pc-tree">
-            <TreeArt :tree="tree.tree" :stage="tree.stage" :size="64" decorative />
+            <TreeArt :tree="tree.tree" :stage="tree.stage" :size="56" decorative />
             <div class="pc-tree-info">
                 <div class="pc-tree-top">
                     <span>Cây Tết {{ tree.year }}{{ tree.shared ? ' của cả tiệm' : ' của bạn' }}: {{ tree.name }}</span>
-                    <strong>{{ tree.loc }}/{{ tree.goal }}</strong>
+                    <span>{{ tree.loc }}/{{ tree.goal }}</span>
                 </div>
-                <div class="pc-meter" role="meter" aria-label="Lộc của cây Tết" aria-valuemin="0" :aria-valuemax="tree.goal" :aria-valuenow="tree.loc">
-                    <i class="is-loc" :style="{ width: `${Math.min(100, Math.round((tree.loc * 100) / tree.goal))}%` }" />
+                <div class="pc-meter is-tree" role="meter" aria-label="Lộc của cây Tết" aria-valuemin="0" :aria-valuemax="tree.goal" :aria-valuenow="tree.loc">
+                    <i class="is-loc" :style="{ width: `${treePct}%` }" />
                 </div>
-                <small>{{ treeNote }}</small>
+                <div class="pc-tree-foot">
+                    <small>{{ treeNote }}</small>
+                    <button v-if="tree.can_pick" type="button" class="pc-tree-change" @click="choosing = true">Đổi cây</button>
+                </div>
             </div>
-            <Button v-if="tree.can_pick" label="Đổi cây" text size="small" @click="choosing = true" />
         </div>
     </section>
 </template>
