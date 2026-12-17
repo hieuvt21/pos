@@ -35,12 +35,13 @@ return [
         [
             'group' => 'Hệ thống',
             'items' => [
+                ['label' => 'Thông báo', 'icon' => 'pi pi-bell', 'route' => 'notify-settings.edit', 'match' => 'notify-settings.*', 'can' => 'settings.manage', 'order' => 5],
                 ['label' => 'Giao diện', 'icon' => 'pi pi-palette', 'route' => 'appearance.edit', 'match' => 'appearance.*', 'order' => 10],
                 ['label' => 'Thiết lập cửa hàng', 'icon' => 'pi pi-building', 'route' => 'store.edit', 'match' => 'store.*', 'can' => 'settings.manage', 'order' => 20],
-                ['label' => 'Hạng thành viên', 'icon' => 'pi pi-star', 'route' => 'member-tiers.edit', 'match' => 'member-tiers.*', 'can' => 'settings.manage', 'order' => 25],
-                ['label' => 'Thông báo', 'icon' => 'pi pi-bell', 'route' => 'notify-settings.edit', 'match' => 'notify-settings.*', 'can' => 'settings.manage', 'order' => 27],
                 ['label' => 'Người dùng', 'icon' => 'pi pi-users', 'route' => 'users.index', 'match' => 'users.*', 'can' => 'users.view', 'order' => 30],
                 ['label' => 'Vai trò & quyền', 'icon' => 'pi pi-shield', 'route' => 'roles.index', 'match' => 'roles.*', 'can' => 'roles.manage', 'order' => 40],
+                ['label' => 'Hạng thành viên', 'icon' => 'pi pi-star', 'route' => 'member-tiers.edit', 'match' => 'member-tiers.*', 'can' => 'settings.manage', 'order' => 45],
+                ['label' => 'Cài đặt app', 'icon' => 'pi pi-mobile', 'route' => 'apps.index', 'match' => 'apps.index', 'order' => 50],
             ],
         ],
     ],

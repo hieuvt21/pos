@@ -48,10 +48,11 @@ return [
     ],
 
     // App riêng cài lên màn hình chính: mở là vào thẳng trang Chấm công (Core lo manifest, biểu tượng).
-    // Tên, ảnh đổi ở Cài đặt chấm công. Các trang khớp 'match' gợi ý cài app này thay cho app chính.
+    // Cài, đổi tên, ảnh ở Hệ thống → Cài đặt app. Các trang khớp 'match' gắn manifest của app này.
     'apps' => [
         'attendance' => [
             'name' => 'Chấm công',
+            'description' => 'Mở là vào thẳng trang chấm công, cho nhân viên chấm nhanh.',
             'icon' => 'pi-map-marker',
             'route' => 'attendance.index',
             'match' => 'attendance.*',

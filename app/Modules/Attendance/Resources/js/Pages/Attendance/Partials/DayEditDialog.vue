@@ -2,11 +2,11 @@
 import { computed, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import Button from 'primevue/button';
-import InputMask from 'primevue/inputmask';
 import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
 import Textarea from 'primevue/textarea';
 import AppDialog from '@/Components/AppDialog.vue';
+import TimeSelect from '@/Components/TimeSelect.vue';
 import { formatYmd } from '@/utils/date';
 
 /**
@@ -131,12 +131,12 @@ function submit() {
             <div class="cc-form-row">
                 <div class="field">
                     <label for="de-in">{{ mode === 'daily' ? 'Giờ chấm công' : 'Giờ vào' }}<span class="app-req" aria-hidden="true">*</span></label>
-                    <InputMask id="de-in" v-model="form.check_in" mask="99:99" placeholder="08:00" inputmode="numeric" fluid :invalid="!!form.errors.check_in" />
+                    <TimeSelect v-model="form.check_in" inputId="de-in" :start="5" :end="23" :step="5" placeholder="Chọn giờ" :invalid="!!form.errors.check_in" />
                     <small v-if="form.errors.check_in" class="field-error">{{ form.errors.check_in }}</small>
                 </div>
                 <div v-if="mode !== 'daily'" class="field">
                     <label for="de-out">Giờ ra</label>
-                    <InputMask id="de-out" v-model="form.check_out" mask="99:99" placeholder="17:00" inputmode="numeric" fluid :invalid="!!form.errors.check_out" />
+                    <TimeSelect v-model="form.check_out" inputId="de-out" :start="5" :end="23" :step="5" placeholder="Chọn giờ" :invalid="!!form.errors.check_out" />
                     <small v-if="form.errors.check_out" class="field-error">{{ form.errors.check_out }}</small>
                 </div>
             </div>

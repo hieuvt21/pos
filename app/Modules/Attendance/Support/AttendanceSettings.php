@@ -16,13 +16,15 @@ final class AttendanceSettings
         'start_time' => '08:00',     // giờ vào chuẩn (kiểu 1 lần/ngày và theo giờ)
         'grace_minutes' => 10,       // trễ quá số phút này mới tính là đi trễ
         'half_after' => null,        // kiểu 1 lần/ngày: chấm sau giờ này chỉ tính nửa công (null = không trừ)
+        'punch_from' => null,        // giờ cho phép chấm công (vào và ra): từ … đến …; null = không giới hạn
+        'punch_to' => null,
         'closed_weekdays' => [7],    // thứ cửa hàng đóng cửa (1 = thứ Hai … 7 = Chủ nhật), không tính vắng
         'allow_view_others' => false,
         'notify' => true,            // thông báo khi có người chấm công
         'address_source' => Geocoder::OSM, // tra địa chỉ khi chấm ngoài cửa hàng: osm (miễn phí) / google (cần mã) / off
     ];
 
-    /** @return array{lat: ?float, lng: ?float, radius: int, mode: string, start_time: string, grace_minutes: int, half_after: ?string, closed_weekdays: list<int>, allow_view_others: bool, notify: bool, address_source: string} */
+    /** @return array{lat: ?float, lng: ?float, radius: int, mode: string, start_time: string, grace_minutes: int, half_after: ?string, punch_from: ?string, punch_to: ?string, closed_weekdays: list<int>, allow_view_others: bool, notify: bool, address_source: string} */
     public static function get(): array
     {
         $s = Setting::json('attendance', self::DEFAULTS);
@@ -35,6 +37,8 @@ final class AttendanceSettings
             'start_time' => preg_match('/^\d{2}:\d{2}$/', (string) $s['start_time']) ? $s['start_time'] : '08:00',
             'grace_minutes' => max(0, (int) $s['grace_minutes']),
             'half_after' => preg_match('/^\d{2}:\d{2}$/', (string) $s['half_after']) ? $s['half_after'] : null,
+            'punch_from' => preg_match('/^\d{2}:\d{2}$/', (string) $s['punch_from']) ? $s['punch_from'] : null,
+            'punch_to' => preg_match('/^\d{2}:\d{2}$/', (string) $s['punch_to']) ? $s['punch_to'] : null,
             'closed_weekdays' => self::weekdays($s['closed_weekdays']),
             'allow_view_others' => (bool) $s['allow_view_others'],
             'notify' => (bool) $s['notify'],
@@ -54,6 +58,23 @@ final class AttendanceSettings
         sort($days);
 
         return $days;
+    }
+
+    /** Giờ 'H:i' có trong khung cho phép chấm công không. Đến < từ = khung qua đêm; để trống = không giới hạn. */
+    public static function inWindow(string $hm, ?string $from, ?string $to): bool
+    {
+        return match (true) {
+            $from !== null && $to !== null => $from <= $to ? ($hm >= $from && $hm <= $to) : ($hm >= $from || $hm <= $to),
+            $from !== null => $hm >= $from,
+            $to !== null => $hm <= $to,
+            default => true,
+        };
+    }
+
+    /** "từ 06:00 đến 22:00". */
+    public static function windowText(?string $from, ?string $to): string
+    {
+        return trim(($from !== null ? 'từ '.$from : '').($to !== null ? ' đến '.$to : ''));
     }
 
     public static function hasLocation(): bool

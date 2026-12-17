@@ -4,15 +4,12 @@ import { useForm } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
 import FieldLabel from '@/Components/FieldLabel.vue';
-import { useInstallApp } from '@/composables/useInstallApp';
 
 /*
  * Tên + ảnh biểu tượng của app riêng cài lên màn hình chính (vd. app Chấm công).
- * Đặt trong trang cài đặt của module; `app` lấy từ InstallableApps::settings('<key>').
+ * Dùng ở Hệ thống → Cài đặt app; `app` lấy từ InstallableApps::settings('<key>').
  */
 const props = defineProps({ app: { type: Object, required: true } });
-
-const { app: pageApp, standalone, install } = useInstallApp();
 
 const form = useForm({ name: props.app.custom_name ?? '', image: null, remove_image: false });
 const fileInput = ref();
@@ -90,15 +87,6 @@ function save() {
         </div>
 
         <div class="app-iapp-actions">
-            <Button
-                v-if="!standalone && pageApp?.key === app.key"
-                type="button"
-                label="Cài app trên máy này"
-                icon="pi pi-download"
-                severity="secondary"
-                outlined
-                @click="install"
-            />
             <Button type="submit" label="Lưu" icon="pi pi-check" :loading="form.processing" :disabled="!form.isDirty" />
         </div>
     </form>

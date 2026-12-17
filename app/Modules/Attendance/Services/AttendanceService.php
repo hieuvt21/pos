@@ -36,7 +36,7 @@ class AttendanceService
     /**
      * Cài đặt áp dụng cho một nhân viên (riêng nếu có, không thì theo cài đặt chung).
      *
-     * @return array{mode: string, start_time: string, half_after: ?string, tracked: bool, own_mode: ?string, own_start: ?string, own_half: ?string}
+     * @return array{mode: string, start_time: string, half_after: ?string, tracked: bool, allow_away: bool, start_date: ?string, own_mode: ?string, own_start: ?string, own_half: ?string}
      */
     public function profile(int $userId): array
     {
@@ -51,6 +51,8 @@ class AttendanceService
             'start_time' => $ownStart ?? $s['start_time'],
             'half_after' => $ownHalf ?? $s['half_after'],
             'tracked' => $own?->tracked ?? true,
+            'allow_away' => (bool) ($own?->allow_away ?? false), // được chấm ngoài cửa hàng (công tác)
+            'start_date' => $own?->start_date?->toDateString(),  // ngày bắt đầu làm (trước đó không tính vắng)
             'own_mode' => $ownMode,
             'own_start' => $ownStart,
             'own_half' => $ownHalf,
@@ -101,7 +103,8 @@ class AttendanceService
     {
         $settings = AttendanceSettings::get();
         $where = Geo::classify($loc['lat'] ?? null, $loc['lng'] ?? null, $loc['accuracy'] ?? null, $settings);
-        [$address, $later] = $this->addressFor($where['place'], $loc); // chỗ đã tra thì có ngay, chưa thì tra sau khi trả lời
+        $this->guardPunch($user, $where, $loc, $settings);
+        [$address, $later] = $this->addressFor($loc); // chỗ đã tra thì có ngay, chưa thì tra sau khi trả lời
 
         $record = $this->locked($user->id, function () use ($user, $loc, $shiftId, $note, $meta, $settings, $where, $address) {
             $now = now();
@@ -195,7 +198,8 @@ class AttendanceService
     {
         $settings = AttendanceSettings::get();
         $where = Geo::classify($loc['lat'] ?? null, $loc['lng'] ?? null, $loc['accuracy'] ?? null, $settings);
-        [$address, $later] = $this->addressFor($where['place'], $loc);
+        $this->guardPunch($user, $where, $loc, $settings);
+        [$address, $later] = $this->addressFor($loc);
 
         $record = $this->locked($user->id, function () use ($user, $loc, $recordId, $note, $settings, $where, $address) {
             $now = now();
@@ -669,17 +673,44 @@ class AttendanceService
     }
 
     /**
-     * Địa chỉ nơi bấm: chỉ tra khi ở ngoài cửa hàng (tại cửa hàng thì dùng địa chỉ cửa hàng, không tốn lượt tra).
+     * Điều kiện để tự chấm công: trong giờ cho phép, có GPS, đứng tại cửa hàng
+     * (ngoài cửa hàng chỉ khi được cấp quyền công tác). Quản lý vẫn thêm / sửa công bằng tay như thường.
+     *
+     * @param  array{place: string, distance: ?int}  $where
+     * @param  array{lat?: ?float, lng?: ?float, accuracy?: ?float}  $loc
+     * @param  array{lat: ?float, lng: ?float, punch_from: ?string, punch_to: ?string}  $settings
+     */
+    private function guardPunch(User $user, array $where, array $loc, array $settings): void
+    {
+        if (! AttendanceSettings::inWindow(now()->format('H:i'), $settings['punch_from'], $settings['punch_to'])) {
+            throw ValidationException::withMessages(['action' => 'Chỉ chấm công được '.AttendanceSettings::windowText($settings['punch_from'], $settings['punch_to']).'.']);
+        }
+        if (($loc['lat'] ?? null) === null || ($loc['lng'] ?? null) === null) {
+            throw ValidationException::withMessages(['action' => 'Chưa lấy được vị trí GPS. Bật định vị cho trình duyệt rồi thử lại.']);
+        }
+        if ($settings['lat'] === null || $settings['lng'] === null) {
+            return; // cửa hàng chưa cài vị trí: vẫn cho chấm, ghi "chưa rõ vị trí"
+        }
+        if ($where['place'] === AttendanceRecord::UNKNOWN) {
+            throw ValidationException::withMessages(['action' => 'Vị trí chưa đủ chính xác (sai số '.Geo::label((int) round((float) ($loc['accuracy'] ?? 0))).'). Ra chỗ thoáng hoặc bật Wi-Fi, chờ vài giây rồi thử lại.']);
+        }
+        if ($where['place'] === AttendanceRecord::AWAY && ! $this->profile($user->id)['allow_away']) {
+            throw ValidationException::withMessages(['action' => 'Bạn đang cách cửa hàng '.Geo::label($where['distance']).'. Bạn chưa được cấp quyền công tác nên chỉ chấm công được tại cửa hàng.']);
+        }
+    }
+
+    /**
+     * Địa chỉ nơi bấm (tra cả khi ở cửa hàng để hiện giống công tác).
      * Chỗ đã tra rồi (vd trang Chấm công vừa hiện địa chỉ đang đứng) thì có ngay; chưa thì báo cần tra sau.
      *
      * @param  array{lat?: ?float, lng?: ?float}  $loc
      * @return array{0: ?string, 1: bool} [địa chỉ có sẵn, cần tra sau khi trả lời]
      */
-    private function addressFor(string $place, array $loc): array
+    private function addressFor(array $loc): array
     {
         $lat = $loc['lat'] ?? null;
         $lng = $loc['lng'] ?? null;
-        if ($place === AttendanceRecord::OFFICE || $lat === null || $lng === null || ! Geocoder::enabled()) {
+        if ($lat === null || $lng === null || ! Geocoder::enabled()) {
             return [null, false];
         }
         $hit = Geocoder::cached((float) $lat, (float) $lng);

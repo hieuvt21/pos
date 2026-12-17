@@ -17,7 +17,6 @@
 .cc-hero { padding: 1.25rem; display: flex; flex-direction: column; align-items: stretch; gap: 0.75rem; }
 .cc-clock { text-align: center; }
 .cc-time { margin: 0; font-size: clamp(2.8rem, 12vw, 4rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
-.cc-time small { font-size: 0.45em; font-weight: 600; color: var(--app-muted); }
 .cc-date { margin: 0.35rem 0 0; font-weight: 600; }
 .cc-mode { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0.5rem 0 0; padding: 0.25rem 0.7rem; border-radius: 999px; background: var(--app-primary-soft); color: var(--app-primary); font-size: 0.84rem; font-weight: 600; }
 
@@ -254,6 +253,7 @@ td.is-rejected .cc-cell-in { text-decoration: line-through; }
 .cc-mode-opt.is-active { border-color: var(--app-primary); background: var(--app-primary-soft); box-shadow: inset 0 0 0 1px var(--app-primary); }
 .cc-mode-opt:focus-within { outline: 2px solid var(--app-primary); outline-offset: 2px; }
 .cc-switch { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.5rem 0; cursor: pointer; }
+.cc-switch .p-toggleswitch { flex: none; } /* điện thoại: chữ dài không bóp hẹp công tắc */
 .cc-switch > span { display: flex; flex-direction: column; gap: 0.15rem; }
 .cc-switch small { color: var(--app-muted); font-size: 0.84rem; }
 .cc-shiftlist { list-style: none; margin: 0; padding: 0; }
@@ -267,9 +267,11 @@ td.is-rejected .cc-cell-in { text-decoration: line-through; }
 .cc-note { margin: 0.6rem 0 0; }
 .cc-ok { margin: 0.5rem 0 0; color: #166534; font-size: 0.88rem; font-weight: 600; }
 .cc-geo-state { margin: 0 0 0.75rem; }
+.cc-block { display: flex; gap: 0.45rem; align-items: flex-start; margin: 0.6rem 0 0; padding: 0.55rem 0.75rem; border-radius: 0.75rem; background: rgba(217, 119, 6, 0.1); color: #92400e; font-size: 0.9rem; line-height: 1.4; }
+.cc-block .pi { margin-top: 0.15rem; }
 .cc-geo-src { width: 100%; max-width: 26rem; }
 .cc-geo-src .p-select-label { white-space: normal; } /* điện thoại: xuống dòng thay vì cắt "…" */
-.cc-credit { margin: 0.75rem 0 0; color: var(--app-muted); font-size: 0.78rem; }
+.cc-credit { margin: 0.5rem 0 0; color: var(--app-muted); font-size: 0.72rem; opacity: 0.6; }
 .cc-credit a { color: inherit; }
 /* 7 nút T2..CN luôn đủ một hàng (2 class để thắng luật cuộn ngang của .app-chips trên điện thoại) */
 .app-chips.cc-weekdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.3rem; max-width: 28rem; overflow: visible; flex-wrap: wrap; }
@@ -310,10 +312,12 @@ td.is-rejected .cc-cell-in { text-decoration: line-through; }
     .cc-stafftable tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; padding: 0.75rem 0; border-bottom: 1px solid var(--app-line); }
     .cc-stafftable th, .cc-stafftable td { padding: 0; border: 0; white-space: normal; }
     .cc-stafftable tbody th { width: auto; grid-column: 1; grid-row: 1; align-self: center; }
-    .cc-stafftable td:nth-child(5) { grid-column: 2; grid-row: 1; justify-self: end; align-self: center; }
+    .cc-stafftable td:nth-child(7) { grid-column: 2; grid-row: 1; justify-self: end; align-self: center; }
     .cc-stafftable td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
     .cc-stafftable td:nth-child(3) { grid-column: 1 / -1; grid-row: 3; }
     .cc-stafftable td:nth-child(4) { grid-column: 1 / -1; grid-row: 4; }
+    .cc-stafftable td:nth-child(5) { grid-column: 1 / -1; grid-row: 5; }
+    .cc-stafftable td:nth-child(6) { grid-column: 1 / -1; grid-row: 6; }
     .cc-m-label { display: block; }
     .cc-staff-select, .cc-staff-time { min-width: 0; }
     .cc-track-l { display: inline; }
@@ -321,16 +325,4 @@ td.is-rejected .cc-cell-in { text-decoration: line-through; }
 }
 @container (min-width: 36rem) and (max-width: 60rem) {
     .cc-stafftable tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.5rem; }
-}
-
-/* Gợi ý cài app Chấm công lên màn hình chính */
-.cc-install { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 0.6rem 0.7rem 0.8rem; }
-.cc-install img { flex: none; width: 2.75rem; height: 2.75rem; border-radius: 0.75rem; box-shadow: 0 3px 10px rgba(28, 58, 68, 0.16); }
-.cc-install-text { flex: 1; min-width: 0; margin: 0; display: grid; gap: 0.1rem; line-height: 1.35; }
-.cc-install-text span { color: var(--app-muted); font-size: 0.84rem; }
-.cc-install .p-button { flex: none; }
-@media (max-width: 479px) {
-    .cc-install { flex-wrap: wrap; row-gap: 0.5rem; }
-    .cc-install-text { flex-basis: calc(100% - 6.75rem); }
-    .cc-install > .p-button:not(.p-button-icon-only) { order: 4; margin-left: 3.5rem; }
 }

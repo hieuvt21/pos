@@ -22,6 +22,14 @@ export function classify(coords, shop) {
     return { place, distance: Math.round(d) };
 }
 
+/** Giờ 'HH:MM' có trong khung cho phép chấm công không (đến < từ = qua đêm; để trống = không giới hạn). Giống AttendanceSettings::inWindow. */
+export function inWindow(hm, from, to) {
+    if (from && to) return from <= to ? hm >= from && hm <= to : hm >= from || hm <= to;
+    if (from) return hm >= from;
+    if (to) return hm <= to;
+    return true;
+}
+
 /** "35 m" / "3,2 km". */
 export function meters(m) {
     if (m == null) return '';

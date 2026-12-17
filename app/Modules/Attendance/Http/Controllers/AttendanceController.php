@@ -63,14 +63,16 @@ class AttendanceController extends Controller
                 'mode_label' => AttendanceRecord::MODE_LABELS[$profile['mode']],
                 'start_time' => $profile['start_time'],
                 'half_after' => $profile['mode'] === AttendanceRecord::DAILY ? $profile['half_after'] : null,
+                'allow_away' => $profile['allow_away'], // được chấm ngoài cửa hàng (công tác)
             ],
             'shop' => [
                 'lat' => $settings['lat'],
                 'lng' => $settings['lng'],
                 'radius' => $settings['radius'],
                 'address' => trim((string) (Setting::storeInfo()['address'] ?? '')) ?: null,
-                'geocode' => Geocoder::enabled(), // đang bật tra địa chỉ: ngoài cửa hàng thì hiện địa chỉ đang đứng
-                'geo_credit' => Geocoder::credit(), // "OpenStreetMap": ghi nguồn cạnh địa chỉ
+                'geocode' => Geocoder::enabled(), // đang bật tra địa chỉ: hiện địa chỉ đang đứng
+                'punch_from' => $settings['punch_from'], // giờ cho phép chấm công
+                'punch_to' => $settings['punch_to'],
             ],
             'today' => [
                 'date' => $today,
@@ -135,7 +137,7 @@ class AttendanceController extends Controller
         return redirect()->route('attendance.index')->with('success', $msg);
     }
 
-    /** Địa chỉ nơi đang đứng (trang Chấm công hiện khi ở ngoài cửa hàng). */
+    /** Địa chỉ nơi đang đứng (trang Chấm công hiện dưới khoảng cách tới cửa hàng). */
     public function geocode(Request $request): JsonResponse
     {
         $data = $request->validate([

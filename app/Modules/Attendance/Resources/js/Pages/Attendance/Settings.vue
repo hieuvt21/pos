@@ -12,7 +12,6 @@ import ToggleSwitch from 'primevue/toggleswitch';
 import AppDialog from '@/Components/AppDialog.vue';
 import DateInput from '@/Components/DateInput.vue';
 import FieldLabel from '@/Components/FieldLabel.vue';
-import InstallAppSettings from '@/Components/InstallAppSettings.vue';
 import TimeSelect from '@/Components/TimeSelect.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -30,7 +29,6 @@ const props = defineProps({
     shifts: { type: Array, default: () => [] },
     staff: { type: Array, default: () => [] },
     modes: { type: Array, default: () => [] },
-    app: { type: Object, default: null },
     holidays: { type: Array, default: () => [] }, // [{ id, name, start, end, days }]
     thisYear: { type: Number, required: true },
     geocode: { type: Object, default: () => ({ source: 'osm', has_key: false, sources: [] }) }, // nguồn tra địa chỉ
@@ -55,6 +53,8 @@ const form = useForm({
     start_time: props.settings.start_time,
     grace_minutes: props.settings.grace_minutes,
     half_after: props.settings.half_after ?? '',
+    punch_from: props.settings.punch_from ?? '',
+    punch_to: props.settings.punch_to ?? '',
     allow_view_others: props.settings.allow_view_others,
     notify: props.settings.notify,
 });
@@ -98,6 +98,8 @@ function save() {
         start_time: d.start_time,
         grace_minutes: d.grace_minutes,
         half_after: d.half_after || null,
+        punch_from: d.punch_from || null,
+        punch_to: d.punch_to || null,
         allow_view_others: d.allow_view_others,
         notify: d.notify,
     })).put(route('attendance.settings.update'), { preserveScroll: true });
@@ -140,7 +142,14 @@ watch(
 function saveStaff(row) {
     router.put(
         route('attendance.settings.staff.update', row.id),
-        { mode: row.mode, start_time: row.start_time || null, half_after: row.half_after || null, tracked: row.tracked },
+        {
+            mode: row.mode,
+            start_time: row.start_time || null,
+            half_after: row.half_after || null,
+            allow_away: row.allow_away,
+            start_date: row.start_date || null,
+            tracked: row.tracked,
+        },
         { preserveScroll: true, preserveState: true, onError: (e) => toast.add({ severity: 'error', summary: Object.values(e)[0], life: 6000 }) },
     );
 }
@@ -248,7 +257,7 @@ async function testKey() {
 function removeKey() {
     confirm.require({
         header: 'Xóa mã Google Maps',
-        message: 'Chọn Google Maps mà không có mã thì chấm ngoài cửa hàng chỉ ghi khoảng cách. Các địa chỉ đã ghi vẫn giữ.',
+        message: 'Chọn Google Maps mà không có mã thì chấm công chỉ ghi khoảng cách. Các địa chỉ đã ghi vẫn giữ.',
         acceptLabel: 'Xóa mã',
         rejectLabel: 'Hủy',
         acceptProps: { severity: 'danger' },
@@ -325,6 +334,24 @@ function removeKey() {
                         </FieldLabel>
                         <TimeSelect v-model="form.half_after" inputId="st-half" :start="6" :end="23" :step="15" placeholder="Không trừ" :invalid="!!form.errors.half_after" />
                         <small v-if="form.errors.half_after" class="field-error">{{ form.errors.half_after }}</small>
+                    </div>
+                </div>
+                <div class="cc-form-row">
+                    <div class="field">
+                        <FieldLabel for="st-pfrom">
+                            Cho chấm công từ
+                            <template #help>
+                                Ngoài khoảng giờ này nhân viên không bấm chấm công được (cả vào và ra). Để trống cả hai ô nếu không giới hạn.
+                                Nhân viên vẫn gửi được yêu cầu sửa giờ.
+                            </template>
+                        </FieldLabel>
+                        <TimeSelect v-model="form.punch_from" inputId="st-pfrom" :start="0" :end="23" :step="15" placeholder="Không đặt" :invalid="!!form.errors.punch_from" />
+                        <small v-if="form.errors.punch_from" class="field-error">{{ form.errors.punch_from }}</small>
+                    </div>
+                    <div class="field">
+                        <label for="st-pto">Đến</label>
+                        <TimeSelect v-model="form.punch_to" inputId="st-pto" :start="0" :end="23" :step="15" placeholder="Không đặt" :invalid="!!form.errors.punch_to" />
+                        <small v-if="form.errors.punch_to" class="field-error">{{ form.errors.punch_to }}</small>
                     </div>
                 </div>
 
@@ -417,8 +444,8 @@ function removeKey() {
             <section class="app-panel cc-sec" aria-labelledby="st-geo">
                 <h2 id="st-geo" class="cc-h"><i class="pi pi-map" aria-hidden="true" /> Địa chỉ nơi chấm công</h2>
                 <p class="cc-muted">
-                    Chấm tại cửa hàng: hiện địa chỉ cửa hàng<template v-if="storeAddress"> “{{ storeAddress }}”</template><template v-else> (chưa nhập ở Cài đặt cửa hàng)</template>.
-                    Chấm ở ngoài: tra địa chỉ theo nguồn dưới đây.
+                    Mỗi lần chấm công (tại cửa hàng hay đi công tác) đều ghi địa chỉ nơi đứng, tra theo nguồn dưới đây.
+                    Không tra được thì chấm tại cửa hàng hiện địa chỉ cửa hàng<template v-if="storeAddress"> “{{ storeAddress }}”</template>.
                 </p>
                 <div class="field">
                     <FieldLabel for="st-geo-src">
@@ -426,7 +453,7 @@ function removeKey() {
                         <template #help>
                             OpenStreetMap: miễn phí, không cần mã. Mỗi lần tra mất 1–8 giây, chạy sau khi chấm xong nên nhân viên không phải chờ.
                             Google Maps: địa chỉ có số nhà chính xác hơn, nhưng cần mã API và gắn thẻ thanh toán.
-                            Tắt: chấm ở ngoài chỉ ghi khoảng cách và vị trí trên bản đồ.
+                            Tắt: chỉ ghi khoảng cách và vị trí trên bản đồ.
                         </template>
                     </FieldLabel>
                     <Select
@@ -443,6 +470,8 @@ function removeKey() {
                 <p v-if="geoSource === 'osm'" class="cc-muted cc-note">
                     Sau khi đưa app lên hosting, bấm “Thử tra địa chỉ” một lần để chắc mạng của hosting gọi được OpenStreetMap.
                 </p>
+                <!-- Ghi nguồn: điều kiện dùng miễn phí OpenStreetMap; chỉ để ở trang cài đặt này -->
+                <p v-if="geoSource === 'osm'" class="cc-credit">Dữ liệu địa chỉ © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
                 <template v-if="geoSource === 'google'">
                     <p class="cc-geo-state">
                         <Tag v-if="geocode.has_key" severity="success" value="Đã cài mã Google Maps" icon="pi pi-check" />
@@ -480,15 +509,13 @@ function removeKey() {
                 <p v-if="geoTest.message" :class="geoTest.ok ? 'cc-ok' : 'field-error'" role="status">{{ geoTest.message }}</p>
             </section>
 
-            <section v-if="app" class="app-panel cc-sec" aria-labelledby="st-app">
-                <h2 id="st-app" class="cc-h"><i class="pi pi-mobile" aria-hidden="true" /> App Chấm công</h2>
-                <p class="cc-muted">Nhân viên cài app này lên màn hình chính điện thoại: bấm vào là mở thẳng trang Chấm công, tự ghi nhớ đăng nhập. App chính vẫn dùng như cũ.</p>
-                <InstallAppSettings :app="app" />
-            </section>
-
             <section class="app-panel cc-sec" aria-labelledby="st-staff">
                 <h2 id="st-staff" class="cc-h"><i class="pi pi-users" aria-hidden="true" /> Cài đặt riêng từng nhân viên</h2>
-                <p class="cc-muted">Để “Chung” nếu không cần khác. Tắt “Theo dõi” với tài khoản không cần chấm công (ví dụ chủ cửa hàng). Thay đổi được lưu ngay.</p>
+                <p class="cc-muted">
+                    Để “Chung” nếu không cần khác. Thay đổi được lưu ngay.
+                    <strong>Được đi công tác</strong>: chấm công ngoài cửa hàng được ghi là công tác; không bật thì chỉ chấm được tại cửa hàng.
+                    <strong>Cần chấm công</strong>: tắt với người không phải chấm công (ví dụ giám đốc), họ không hiện ở Bảng công, không tính vắng, vẫn xem được.
+                </p>
                 <div class="cc-tablewrap cc-staffwrap">
                     <table class="cc-table cc-stafftable">
                         <thead>
@@ -497,7 +524,9 @@ function removeKey() {
                                 <th scope="col">Kiểu chấm</th>
                                 <th scope="col">Giờ vào riêng</th>
                                 <th scope="col">Giờ trừ nửa công riêng</th>
-                                <th scope="col">Theo dõi</th>
+                                <th scope="col">Ngày bắt đầu làm</th>
+                                <th scope="col">Được đi công tác</th>
+                                <th scope="col">Cần chấm công</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -548,9 +577,26 @@ function removeKey() {
                                     <span v-else class="cc-muted">Chỉ cho kiểu 1 lần/ngày</span>
                                 </td>
                                 <td>
+                                    <span class="cc-m-label" aria-hidden="true">Ngày bắt đầu làm (trước ngày này không tính vắng)</span>
+                                    <DateInput
+                                        v-model="row.start_date"
+                                        :inputId="`st-sd-${row.id}`"
+                                        :ariaLabel="`Ngày bắt đầu làm của ${row.name}`"
+                                        placeholder="Tính vắng từ ngày 1"
+                                        showClear
+                                        @update:modelValue="saveStaff(row)"
+                                    />
+                                </td>
+                                <td>
                                     <label class="cc-track">
-                                        <ToggleSwitch v-model="row.tracked" :aria-label="`Theo dõi chấm công của ${row.name}`" @update:modelValue="saveStaff(row)" />
-                                        <span class="cc-track-l" aria-hidden="true">Theo dõi</span>
+                                        <ToggleSwitch v-model="row.allow_away" :aria-label="`${row.name} được đi công tác`" @update:modelValue="saveStaff(row)" />
+                                        <span class="cc-track-l" aria-hidden="true">Được đi công tác</span>
+                                    </label>
+                                </td>
+                                <td>
+                                    <label class="cc-track">
+                                        <ToggleSwitch v-model="row.tracked" :aria-label="`${row.name} cần chấm công`" @update:modelValue="saveStaff(row)" />
+                                        <span class="cc-track-l" aria-hidden="true">Cần chấm công</span>
                                     </label>
                                 </td>
                             </tr>

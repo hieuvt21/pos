@@ -23,7 +23,7 @@ final class InstallableApps
 
     public function __construct(private readonly ModuleRegistry $modules) {}
 
-    /** @return array<string, array{name: string, icon?: string, route: string, match?: string, can?: string, manage?: string}> */
+    /** @return array<string, array{name: string, description?: string, icon?: string, route: string, match?: string, can?: string, manage?: string}> */
     public function definitions(): array
     {
         if ($this->definitions !== null) {
@@ -175,7 +175,7 @@ final class InstallableApps
         return AppIcon::file($this->get($key)['spec'], $variant, $size);
     }
 
-    /** Dữ liệu cho ô "App ..." ở trang cài đặt của module. */
+    /** Dữ liệu cho ô đổi tên, ảnh app riêng (trang Hệ thống → Cài đặt app). */
     public function settings(string $key): array
     {
         $app = $this->get($key);

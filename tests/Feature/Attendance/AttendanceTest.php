@@ -90,24 +90,56 @@ it('chấm 1 lần/ngày: ghi giờ, vị trí, đi trễ; không chấm lần h
     expect(AttendanceRecord::count())->toBe(1);
 });
 
-it('trong số phút cho phép thì không tính trễ; ngoài bán kính ghi là công tác kèm ghi chú', function () {
+it('trong số phút cho phép thì không tính trễ; ngoài bán kính: chưa có quyền công tác thì từ chối, có quyền thì ghi công tác', function () {
     $this->travelTo(now()->setTime(8, 9));
-    ccPunch($this->cashier, 'in', ccHere(0.009, 30), ['note' => 'Gặp nhà cung cấp']);
+    ccPunch($this->cashier, 'in', ccHere(0.009, 30))->assertSessionHasErrors('action');
+    expect(session('errors')->first('action'))->toContain('chưa được cấp quyền công tác')
+        ->and(AttendanceRecord::count())->toBe(0);
+
+    StaffSetting::create(['user_id' => $this->cashier->id, 'allow_away' => true]);
+    ccPunch($this->cashier, 'in', ccHere(0.009, 30))->assertSessionHas('success');
 
     $r = AttendanceRecord::sole();
     expect($r->late_minutes)->toBe(0)
         ->and($r->place)->toBe('away')
-        ->and($r->in_note)->toBe('Gặp nhà cung cấp')
         ->and($r->in_distance)->toBeGreaterThan(900);
 });
 
-it('không gửi vị trí vẫn chấm được, ghi là chưa rõ vị trí', function () {
-    ccPunch($this->cashier, 'in')->assertSessionHas('success');
+it('phải có GPS đủ chính xác mới chấm được; cửa hàng chưa cài vị trí thì chấm ở đâu cũng được', function () {
+    ccPunch($this->cashier, 'in')->assertSessionHasErrors(['action' => 'Chưa lấy được vị trí GPS. Bật định vị cho trình duyệt rồi thử lại.']);
+    ccPunch($this->cashier, 'in', ccHere(0.0015, 300))->assertSessionHasErrors('action'); // sai số 300 m: chưa rõ
+    expect(AttendanceRecord::count())->toBe(0);
+
+    AttendanceSettings::save(['lat' => null, 'lng' => null]);
+    ccPunch($this->cashier, 'in')->assertSessionHasErrors('action'); // vẫn cần GPS
+    ccPunch($this->cashier, 'in', ccHere(0.05, 40))->assertSessionHas('success');
     expect(AttendanceRecord::sole()->place)->toBe('unknown');
 });
 
-it('chấm theo giờ: nhiều lượt vào/ra, cộng giờ làm, chỉ lượt đầu xét trễ', function () {
+it('giờ cho chấm công: ngoài khoảng thì không chấm vào, không chấm ra; khoảng qua đêm', function () {
     StaffSetting::create(['user_id' => $this->cashier->id, 'mode' => 'hours']);
+    AttendanceSettings::save(['punch_from' => '07:00', 'punch_to' => '18:00']);
+    $this->actingAs($this->cashier)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->where('shop.punch_from', '07:00')->where('shop.punch_to', '18:00')->where('me.allow_away', false));
+
+    $this->travelTo(now()->setTime(6, 50));
+    ccPunch($this->cashier, 'in', ccHere())->assertSessionHasErrors(['action' => 'Chỉ chấm công được từ 07:00 đến 18:00.']);
+    $this->travelTo(now()->setTime(7, 0));
+    ccPunch($this->cashier, 'in', ccHere())->assertSessionHas('success');
+    $this->travelTo(now()->setTime(18, 1));
+    ccPunch($this->cashier, 'out', ccHere())->assertSessionHasErrors('action');
+    expect(AttendanceRecord::sole()->check_out_at)->toBeNull();
+
+    expect(AttendanceSettings::inWindow('23:30', '22:00', '06:00'))->toBeTrue()
+        ->and(AttendanceSettings::inWindow('05:59', '22:00', '06:00'))->toBeTrue()
+        ->and(AttendanceSettings::inWindow('12:00', '22:00', '06:00'))->toBeFalse()
+        ->and(AttendanceSettings::inWindow('06:30', '07:00', null))->toBeFalse()
+        ->and(AttendanceSettings::inWindow('23:59', null, null))->toBeTrue()
+        ->and(AttendanceSettings::windowText(null, '18:00'))->toBe('đến 18:00');
+});
+
+it('chấm theo giờ: nhiều lượt vào/ra, cộng giờ làm, chỉ lượt đầu xét trễ', function () {
+    StaffSetting::create(['user_id' => $this->cashier->id, 'mode' => 'hours', 'allow_away' => true]);
 
     ccPunch($this->cashier, 'in', ccHere());
     ccPunch($this->cashier, 'in', ccHere())->assertSessionHasErrors('action'); // đang trong ca
@@ -189,7 +221,9 @@ it('quên chấm ra: hôm sau hiện trong danh sách cần xem; quản lý sử
 });
 
 it('quản lý: xác nhận công tác, chuyển thành tại cửa hàng, từ chối rồi bỏ từ chối', function () {
+    StaffSetting::create(['user_id' => $this->cashier->id, 'allow_away' => true]);
     ccPunch($this->cashier, 'in', ccHere(0.009, 20));
+    StaffSetting::where('user_id', $this->cashier->id)->update(['allow_away' => false]); // bị bỏ quyền: lượt công tác hiện lại ở Cần xem
     $r = AttendanceRecord::sole();
     expect($r->needsReview())->toBeTrue();
 
@@ -209,6 +243,26 @@ it('quản lý: xác nhận công tác, chuyển thành tại cửa hàng, từ 
 
     $this->actingAs($this->manager)->post(route('attendance.records.review', $r), ['action' => 'restore']);
     expect($r->refresh()->status)->toBe('valid')->and(collect($r->history)->pluck('action')->all())->toBe(['place', 'reject', 'restore']);
+});
+
+it('lượt công tác của người được cấp quyền không vào Cần xem; bị bỏ quyền hoặc quên chấm ra thì vẫn vào', function () {
+    $report = app(AttendanceReport::class);
+    StaffSetting::create(['user_id' => $this->cashier->id, 'allow_away' => true]);
+    ccPunch($this->cashier, 'in', ccHere(0.009, 20))->assertSessionHas('success');
+    $r = AttendanceRecord::sole();
+    expect($r->place)->toBe('away')->and($r->needsReview())->toBeFalse()
+        ->and($report->needsReview())->toBe([])->and($report->needsReviewCount())->toBe(0);
+    $this->actingAs($this->manager)->get(route('attendance.board'))->assertInertia(fn ($page) => $page->where('review', []));
+
+    StaffSetting::where('user_id', $this->cashier->id)->update(['allow_away' => false]);
+    expect($r->refresh()->needsReview())->toBeTrue()->and($report->needsReviewCount())->toBe(1);
+
+    StaffSetting::create(['user_id' => $this->other->id, 'mode' => 'hours', 'allow_away' => true]);
+    ccPunch($this->other, 'in', ccHere(0.009, 20))->assertSessionHas('success');
+    $open = AttendanceRecord::where('user_id', $this->other->id)->sole();
+    expect($open->needsReview())->toBeFalse();
+    $this->travelTo(now()->addDay()->setTime(9, 0));
+    expect($open->refresh()->needsReview())->toBeTrue()->and($report->needsReviewCount())->toBe(2);
 });
 
 it('quản lý thêm công khi nhân viên quên chấm; không cho trùng ngày hoặc tương lai', function () {
@@ -231,6 +285,7 @@ it('quản lý thêm công khi nhân viên quên chấm; không cho trùng ngày
 });
 
 it('thông báo khi chấm công: gửi quản lý, không gửi chính mình; bật xem của nhau thì gửi mọi nhân viên', function () {
+    StaffSetting::create(['user_id' => $this->cashier->id, 'allow_away' => true]);
     ccPunch($this->cashier, 'in', ccHere(0.009, 20));
 
     $n = AppNotification::where('user_id', $this->manager->id)->sole();
@@ -285,6 +340,7 @@ it('trang Theo ngày: ai chưa chấm, ai đang trong ca; bỏ người tắt th
 });
 
 it('bảng công tháng: ô từng ngày, tổng hợp và xuất Excel', function () {
+    StaffSetting::create(['user_id' => $this->cashier->id, 'allow_away' => true]);
     ccPunch($this->cashier, 'in', ccHere());
     $this->travelTo(now()->addDay()->setTime(7, 55));
     ccPunch($this->cashier, 'in', ccHere(0.009, 10));
@@ -314,9 +370,16 @@ it('cài đặt: lưu vị trí, ca, cài đặt riêng nhân viên; thu ngân k
 
     $this->actingAs($this->manager)->put(route('attendance.settings.update'), [
         'lat' => 21.0285, 'lng' => 105.8542, 'radius' => 150, 'mode' => 'shift', 'start_time' => '07:30', 'grace_minutes' => 5,
-        'allow_view_others' => true, 'notify' => false,
+        'allow_view_others' => true, 'notify' => false, 'punch_from' => '06:00', 'punch_to' => '22:00',
     ])->assertSessionHas('success');
-    expect(AttendanceSettings::get())->lat->toBe(21.0285)->radius->toBe(150)->mode->toBe('shift')->notify->toBeFalse();
+    expect(AttendanceSettings::get())->lat->toBe(21.0285)->radius->toBe(150)->mode->toBe('shift')->notify->toBeFalse()
+        ->punch_from->toBe('06:00')->punch_to->toBe('22:00');
+    $this->actingAs($this->manager)->put(route('attendance.settings.update'), [
+        'radius' => 100, 'mode' => 'daily', 'start_time' => '08:00', 'grace_minutes' => 10, 'punch_from' => '7h', 'punch_to' => '7h',
+    ])->assertSessionHasErrors(['punch_from', 'punch_to']);
+    $this->actingAs($this->manager)->put(route('attendance.settings.update'), [
+        'radius' => 100, 'mode' => 'daily', 'start_time' => '08:00', 'grace_minutes' => 10, 'punch_from' => '07:00', 'punch_to' => '07:00',
+    ])->assertSessionHasErrors(['punch_to' => 'Giờ kết thúc phải khác giờ bắt đầu.']);
 
     $this->actingAs($this->manager)->put(route('attendance.settings.update'), ['lat' => 21, 'radius' => 5, 'mode' => 'x', 'start_time' => '25:00', 'grace_minutes' => 1])
         ->assertSessionHasErrors(['lng', 'radius', 'mode', 'start_time']);
@@ -326,8 +389,14 @@ it('cài đặt: lưu vị trí, ca, cài đặt riêng nhân viên; thu ngân k
     $this->actingAs($this->manager)->post(route('attendance.settings.shifts.store'), ['name' => 'Ca tối', 'start_time' => '18:00', 'end_time' => '18:00', 'workday' => 0])
         ->assertSessionHasErrors(['name', 'end_time', 'workday']);
 
-    $this->actingAs($this->manager)->put(route('attendance.settings.staff.update', $this->cashier), ['mode' => 'hours', 'start_time' => '09:00', 'tracked' => true]);
-    expect(app(AttendanceService::class)->profile($this->cashier->id))->mode->toBe('hours')->start_time->toBe('09:00');
+    $this->actingAs($this->manager)->put(route('attendance.settings.staff.update', $this->cashier), [
+        'mode' => 'hours', 'start_time' => '09:00', 'tracked' => true, 'allow_away' => true, 'start_date' => '2026-12-01',
+    ])->assertSessionHas('success');
+    expect(app(AttendanceService::class)->profile($this->cashier->id))->mode->toBe('hours')->start_time->toBe('09:00')
+        ->allow_away->toBeTrue()->start_date->toBe('2026-12-01');
+    $this->actingAs($this->manager)->get(route('attendance.settings'))
+        ->assertInertia(fn ($page) => $page->where('staff', fn ($rows) => collect($rows)->firstWhere('id', $this->cashier->id)['allow_away'] === true
+            && collect($rows)->firstWhere('id', $this->manager->id)['allow_away'] === false));
 });
 
 it('đổi kiểu chấm không làm đổi các lượt đã chấm', function () {

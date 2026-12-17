@@ -47,7 +47,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/notifications/push', [NotificationController::class, 'subscribe'])->middleware('throttle:20,1')->name('notifications.push.subscribe');
     Route::delete('/notifications/push', [NotificationController::class, 'unsubscribe'])->middleware('throttle:20,1')->name('notifications.push.unsubscribe');
 
-    // Đổi tên, ảnh của app riêng (quyền do module khai báo, ví dụ attendance.settings)
+    // Hệ thống → Cài đặt app (ai cũng mở được); đổi tên, ảnh app riêng cần quyền module khai báo (vd. attendance.settings)
+    Route::get('/apps', [InstallAppController::class, 'index'])->name('apps.index');
     Route::post('/apps/{app}', [InstallAppController::class, 'update'])
         ->where('app', '[a-z][a-z0-9-]*')->middleware('throttle:20,1')->name('apps.update');
 

@@ -8,7 +8,6 @@ use App\Modules\Attendance\Models\AttendanceRecord;
 use App\Modules\Attendance\Models\Shift;
 use App\Modules\Attendance\Services\AttendanceReport;
 use App\Modules\Attendance\Services\AttendanceService;
-use App\Modules\Attendance\Support\Geocoder;
 use App\Modules\Core\Support\Xlsx;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,7 +40,6 @@ class TimesheetController extends Controller
             'requestFrom' => now()->subDays(AttendanceService::REQUEST_DAYS)->toDateString(), // nhân viên chỉ xin sửa trong khoảng này
             'shifts' => $this->attendance->shifts(false)->map(fn (Shift $s) => $s->toOption())->values(),
             'modeLabels' => AttendanceRecord::MODE_LABELS,
-            'geoCredit' => Geocoder::credit(), // ghi nguồn địa chỉ (OpenStreetMap)
         ]);
     }
 

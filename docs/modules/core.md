@@ -15,7 +15,7 @@ app/Modules/Core/
   Models/Setting.php
   Support/{ModuleRegistry,DocumentNumber,Money,SqlDate,Period}.php
   Database/migrations/
-  Resources/js/Pages/{Auth,Users,Roles,Store,Appearance,Profile}/...   # trang chủ /dashboard nay ở module Reports
+  Resources/js/Pages/{Auth,Users,Roles,Store,Appearance,Profile,MemberTiers,NotifySettings,Apps}/...   # trang chủ /dashboard nay ở module Reports
   routes.php
 app/Models/User.php            # giữ ở app/Models (Laravel mặc định)
 app/Http/Middleware/HandleInertiaRequests.php
@@ -64,6 +64,13 @@ resources/css/{app.css,ui.css}
 ## Quyền (khai báo trong module.php)
 `users.view|create|update|delete`, `roles.manage`, `settings.manage` (gồm Giao diện chung, Thiết lập cửa hàng, Hạng thành viên, Thông báo). Vai trò mặc định: `admin` (toàn quyền), `manager`, `cashier`, `warehouse`.
 
+Menu nhóm Hệ thống (thứ tự `order` trong module.php, theo chị Ngọc 17/12/2026): Thông báo (5), Giao diện (10), Thiết lập cửa hàng (20), Người dùng (30), Vai trò & quyền (40), Hạng thành viên (45), Cài đặt app (50, ai cũng thấy).
+
+## Cài app (PWA)
+- **Hệ thống → Cài đặt app** (`apps.index`, GET /apps, mọi người đã đăng nhập; `InstallAppController@index`, trang `Apps/Index.vue`): thẻ app chính + từng app riêng người dùng được dùng (`can` của app). Mô tả ngắn lấy từ `description` trong `apps` của module.php. Người có quyền `manage` của app (vd `attendance.settings`) thấy nút "Đổi tên, ảnh" (form `InstallAppSettings`, POST `apps.update`). Tên, logo app chính đổi ở Giao diện.
+- Trình duyệt chỉ mời cài app của trang đang mở (manifest theo prop `pwa`), nên: app chính bấm Cài app là cài ngay (`useInstallApp().install()`, không có lời mời thì hiện hướng dẫn `InstallAppHelp`); app riêng thì tải hẳn trang của app đó kèm `?cai-app=1`, `InstallAppBanner` (trong `AppLayout`) hiện ô "Cài app …" với nút Cài app, đóng được. Đang mở trong app (standalone) thì không hiện ô và tắt nút.
+- Menu tài khoản không còn mục "Cài app" (đợt 9).
+
 ## Đăng nhập & đổi mật khẩu lần đầu
 - Đăng nhập bằng tên đăng nhập, số điện thoại hoặc email; chặn dò mật khẩu 5 lần/khóa.
 - **Luôn ghi nhớ đăng nhập**, chỉ thoát khi bấm Đăng xuất. `KeepLoginAlive` (đầu nhóm `web`, chạy sau controller) mỗi ngày gửi lại cookie ghi nhớ hạn 400 ngày, tạo mới từ dữ liệu người dùng (đổi mật khẩu xong máy đang dùng vẫn giữ đăng nhập; tạo `remember_token` nếu chưa có). Đăng xuất dùng `logoutCurrentDevice()` nên các máy khác cùng tài khoản vẫn đăng nhập. Lỗi 419: yêu cầu trang quay lại trang cũ (303) + flash `error`; `fetch` qua `utils/xsrfFetch.js` tự tải ngầm (HEAD) lấy mã XSRF mới rồi gửi lại một lần.
@@ -85,3 +92,4 @@ resources/css/{app.css,ui.css}
 - 16/12/2026 (đợt 4): **Cài đặt > Thông báo** (menu Hệ thống, quyền `settings.manage`, route `notify-settings.edit|telegram|email|types|telegram.chats|test|retry`, trang `NotifySettings/Edit.vue` 4 thẻ: Loại thông báo, Telegram, Email, Nhật ký gửi). Kênh Telegram (một nhóm / chat của cửa hàng, nút Tìm nhóm) và Email (SMTP, mặc định Gmail + Mật khẩu ứng dụng, tối đa 5 người nhận); nút Gửi thử dùng thông tin trên form chưa lưu; mã bot / mật khẩu mã hóa, không trả ra trình duyệt, để trống = giữ. Migration `2026_12_16_500001` (`notification_deliveries`). `NotifyChannels`, `TelegramBot`, `MailSender`, `NotifySettingsController`, `ModuleRegistry::notificationTypes()`. Test `tests/Feature/Core/NotifySettingsTest.php` (8 ca).
 - 16/12/2026 (đợt 5): **Thông báo giai đoạn 2.** Loại thông báo khai thêm `can`/`hint`/`schedule`/`defaults`; `Notifier::event`; người nhận theo quyền; kênh riêng mỗi người ở **Hồ sơ > Thông báo** (`ProfileNotifyController`, `Profile/Partials/NotifyPrefsForm.vue`: bảng loại × App / Telegram / Email, chỉ hiện loại mình có quyền, kết nối Telegram riêng bằng link `t.me/<bot>?start=<mã>` lưu Cache 30 phút + nút "Tôi đã bấm Start" (`TelegramBot::findStart`), Ngắt, Gửi thử). Trang Cài đặt > Thông báo: nhóm theo module, cột Nhân viên / Nhóm Telegram / Email chung, thẻ **Giờ gửi** (route `notify-settings.options`, `notify-settings.cron_key`). Tin theo giờ: `NotifyScheduler`, `RunNotifySchedule`, `pos:notify`, `notify.cron`. `resources/js/utils/postJson.js` dùng chung gọi JSON. Migration `2026_12_17_100001`.
 - 16/12/2026 (đợt 6): **giữ đăng nhập tới khi bấm Đăng xuất**: `KeepLoginAlive`, `LoginRequest` luôn ghi nhớ, bỏ ô tick ở `Login.vue`, `logoutCurrentDevice()`, 419 quay lại trang cũ (`bootstrap/app.php`), `utils/xsrfFetch.js`. `Pos.vue`, `Return.vue`, `Appointments/Index.vue` gửi JSON qua `xsrfFetch`; xoá CSS `.app-auth-remember`. Test `tests/Feature/Core/StayLoggedInTest.php` (5 ca).
+- 17/12/2026 (đợt 9, theo chị Ngọc): trang **Hệ thống → Cài đặt app** (`apps.index`, `Apps/Index.vue`) gom cài app chính + app Chấm công (đổi tên, ảnh app riêng chuyển về đây); `InstallAppBanner.vue` mời cài khi mở trang có `?cai-app=1`; bỏ mục "Cài app" ở menu tài khoản và nút cài trong `InstallAppSettings`. Sắp lại menu Hệ thống: Thông báo, Giao diện, Thiết lập cửa hàng, Người dùng, Vai trò & quyền, Hạng thành viên, Cài đặt app. App trong module.php thêm khóa `description`. Test trong `tests/Feature/Core/InstallAppTest.php`.

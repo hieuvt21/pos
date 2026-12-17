@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use App\Modules\Core\Models\Setting;
+use App\Modules\Core\Support\ModuleRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Testing\TestResponse;
@@ -120,11 +121,39 @@ it('kiểm tra ảnh và tên app', function () {
     ])->assertSessionHasErrors('image');
 });
 
-it('trang Cài đặt chấm công có ô App Chấm công', function () {
+it('Hệ thống → Cài đặt app: ai cũng mở được, app riêng theo quyền, ô đổi tên / ảnh chỉ cho người quản lý app', function () {
+    $nobody = iaUser(null);
+    $this->actingAs($nobody)->get(route('apps.index'))->assertOk()
+        ->assertInertia(fn (Assert $p) => $p->component('Apps/Index', false)
+            ->has('apps', 1)->where('apps.0.key', 'main')->where('apps.0.url', null)->where('canBrand', false));
+
+    $this->actingAs($this->cashier)->get(route('apps.index'))->assertOk()
+        ->assertInertia(fn (Assert $p) => $p->has('apps', 2)
+            ->where('apps.1.key', 'attendance')->where('apps.1.name', 'Chấm công')
+            ->where('apps.1.url', '/attendance?cai-app=1')->where('apps.1.settings', null));
+
+    $this->actingAs($this->manager)->get(route('apps.index'))->assertOk()
+        ->assertInertia(fn (Assert $p) => $p->where('apps.1.settings.key', 'attendance')
+            ->where('apps.1.settings.default_name', 'Chấm công')
+            ->where('apps.1.settings.has_image', false)->where('apps.1.settings.glyph', 'pi-map-marker'));
+
+    // Trang Cài đặt chấm công không còn ô app
     $this->actingAs($this->manager)->get(route('attendance.settings'))->assertOk()
-        ->assertInertia(fn (Assert $p) => $p->component('Attendance/Settings', false)
-            ->where('app.key', 'attendance')->where('app.default_name', 'Chấm công')
-            ->where('app.has_image', false)->where('app.glyph', 'pi-map-marker'));
+        ->assertInertia(fn (Assert $p) => $p->missing('app'));
+});
+
+it('menu Hệ thống: Thông báo, Giao diện, Thiết lập cửa hàng, Người dùng, Vai trò, Hạng thành viên, Cài đặt app', function () {
+    $admin = User::where('username', 'admin')->first();
+    $group = collect(app(ModuleRegistry::class)->navigation($admin))->firstWhere('label', 'Hệ thống');
+
+    expect(collect($group['items'])->pluck('label')->all())->toBe([
+        'Thông báo', 'Giao diện', 'Thiết lập cửa hàng', 'Người dùng', 'Vai trò & quyền', 'Hạng thành viên', 'Cài đặt app',
+    ]);
+
+    // Nhân viên không có quyền cài đặt vẫn thấy Cài đặt app
+    $cashierItems = collect(app(ModuleRegistry::class)->navigation($this->cashier))
+        ->firstWhere('label', 'Hệ thống')['items'];
+    expect(collect($cashierItems)->pluck('label')->all())->toContain('Cài đặt app');
 });
 
 it('mở app Chấm công khi chưa đăng nhập: bật sẵn ghi nhớ, đăng nhập xong về trang chấm công', function () {

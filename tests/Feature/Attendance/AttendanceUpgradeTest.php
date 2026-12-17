@@ -27,7 +27,10 @@ beforeEach(function () {
     $this->manager = cuUser('manager', 'Quản lý Hà');
     $this->cashier = cuUser('cashier', 'Thu ngân Lan');
     $this->other = cuUser('cashier', 'Thu ngân Mai');
-    AttendanceSettings::save(['lat' => 10.7769, 'lng' => 106.7009, 'radius' => 100, 'start_time' => '08:00', 'grace_minutes' => 10]);
+    // Tra địa chỉ chỉ bật trong các test "địa chỉ"; Lan, Mai được đi công tác để thử chấm ở xa
+    AttendanceSettings::save(['lat' => 10.7769, 'lng' => 106.7009, 'radius' => 100, 'start_time' => '08:00', 'grace_minutes' => 10, 'address_source' => 'off']);
+    StaffSetting::create(['user_id' => $this->cashier->id, 'allow_away' => true]);
+    StaffSetting::create(['user_id' => $this->other->id, 'allow_away' => true]);
     Http::preventStrayRequests(); // không bao giờ gọi mạng thật trong test
     Sleep::fake();                // Nominatim: chờ 1 giây giữa hai lượt tra
     $this->travelTo(now()->setDate(2026, 12, 15)->setTime(8, 15));
@@ -96,7 +99,7 @@ it('giờ trừ công: chấm 1 lần/ngày sau giờ này chỉ tính nửa cô
     ])->assertSessionHasErrors('half_after');
 });
 
-it('vắng: không tính ngày đóng cửa, ngày lễ, hôm nay, trước khi cửa hàng bắt đầu chấm công', function () {
+it('vắng: tính từ ngày 1 của tháng; không tính ngày đóng cửa, ngày lễ, hôm nay, trước ngày bắt đầu làm và trước tháng bắt đầu chấm công', function () {
     // Cửa hàng bắt đầu chấm công 01/12 (Mai chấm); Lan chỉ chấm hôm nay 15/12. Nghỉ lễ 10–11/12, đóng cửa Chủ nhật (6, 13/12)
     AttendanceRecord::create(['user_id' => $this->other->id, 'user_name' => 'Thu ngân Mai', 'work_date' => '2026-12-01', 'mode' => 'daily', 'workday' => 1,
         'check_in_at' => '2026-12-01 08:00:00', 'in_place' => 'office', 'place' => 'office', 'status' => 'valid', 'source' => 'self']);
@@ -121,9 +124,19 @@ it('vắng: không tính ngày đóng cửa, ngày lễ, hôm nay, trước khi 
     $this->actingAs($this->manager)->put(route('attendance.settings.closed'), ['closed_weekdays' => []])->assertSessionHas('success');
     expect(cuRow('Thu ngân Lan')['summary']['absent'])->toBe(12);
 
-    // Nhân viên mới vào làm (tạo tài khoản 12/12) chỉ tính vắng từ ngày đó
+    // Vắng tính từ ngày 1 của tháng, không theo ngày tạo tài khoản
     $this->other->forceFill(['created_at' => '2026-12-12 09:00:00'])->save();
+    expect(cuRow('Thu ngân Mai')['summary']['absent'])->toBe(11);  // 2..14 trừ 10, 11 (lễ)
+
+    // Có "Ngày bắt đầu làm" (Cài đặt chấm công) thì chỉ tính vắng từ ngày đó
+    $this->actingAs($this->manager)->put(route('attendance.settings.staff.update', $this->other), ['start_date' => '2026-12-12', 'tracked' => true])
+        ->assertSessionHas('success');
     expect(cuRow('Thu ngân Mai')['summary']['absent'])->toBe(3);   // 12, 13, 14
+    $this->actingAs($this->manager)->put(route('attendance.settings.staff.update', $this->other), ['start_date' => '12/12/2026', 'tracked' => true])
+        ->assertSessionHasErrors('start_date');
+
+    // Tháng trước khi cửa hàng bắt đầu dùng chấm công (11/2026) không tính vắng
+    expect(cuRow('Thu ngân Lan', '2026-11')['summary']['absent'])->toBe(0);
 
     // Trang Chấm công của nhân viên và file Excel có số ngày vắng
     $this->actingAs($this->cashier)->get(route('attendance.index'))
@@ -245,7 +258,7 @@ it('quản lý tự sửa hoặc thêm công cũng có chấm vàng kèm lý do'
         ->and(cuRow('Thu ngân Mai')['cells'][13]['edits'][0])->toMatchArray(['action' => 'manual', 'note' => 'Quên mang điện thoại']);
 });
 
-it('địa chỉ: chấm ngoài cửa hàng tra Google Maps (mã lưu mã hóa); tại cửa hàng dùng địa chỉ cửa hàng', function () {
+it('địa chỉ: tra Google Maps (mã lưu mã hóa), cả khi chấm tại cửa hàng', function () {
     AttendanceSettings::save(['address_source' => Geocoder::GOOGLE]);
     Http::fake(['maps.googleapis.com/*' => Http::response(['status' => 'OK', 'results' => [
         ['types' => ['plus_code'], 'formatted_address' => 'QQ3M+2X Quận 1'],
@@ -271,16 +284,17 @@ it('địa chỉ: chấm ngoài cửa hàng tra Google Maps (mã lưu mã hóa);
     expect(AppNotification::where('user_id', $this->manager->id)->latest('id')->first()->body)->toContain('· 12 Lê Lợi');
     Http::assertSent(fn ($req) => str_contains($req->url(), 'latlng=') && str_contains($req->url(), 'language=vi'));
 
-    // Tại cửa hàng: không tra, dùng địa chỉ cửa hàng
+    // Tại cửa hàng cũng tra địa chỉ (hiện giống công tác)
     $this->travelTo(now()->addDay()->setTime(8, 0));
     $sent = count(Http::recorded());
     cuPunch($this->cashier);
     $office = AttendanceRecord::where('user_id', $this->cashier->id)->latest('id')->first();
-    expect($office->in_address)->toBeNull()
-        ->and(app(AttendanceService::class)->present($office)['in']['address'])->toBe('45 Nguyễn Huệ, Quận 1')
-        ->and(count(Http::recorded()))->toBe($sent);
+    expect($office->place)->toBe('office')
+        ->and($office->in_address)->toBe('12 Lê Lợi, Bến Nghé, Quận 1, Hồ Chí Minh')
+        ->and(count(Http::recorded()))->toBe($sent + 1);
 
     // Trang Chấm công tra địa chỉ đang đứng (nhớ theo chỗ, không tra lại)
+    $sent = count(Http::recorded());
     $this->actingAs($this->other)->getJson(route('attendance.geocode', ['lat' => 10.7859, 'lng' => 106.7009]))
         ->assertOk()->assertJson(['address' => '12 Lê Lợi, Bến Nghé, Quận 1, Hồ Chí Minh']);
     expect(count(Http::recorded()))->toBe($sent);
@@ -299,6 +313,13 @@ it('địa chỉ: Google báo lỗi thì vẫn chấm công bình thường, nú
     cuPunch($this->cashier, 0.009, 20)->assertSessionHas('success');
     expect(AttendanceRecord::sole()->in_address)->toBeNull();
 
+    // Tại cửa hàng mà tra không được thì hiện địa chỉ cửa hàng
+    Setting::putJson('store_info', ['address' => '45 Nguyễn Huệ, Quận 1']);
+    cuPunch($this->other)->assertSessionHas('success');
+    $office = AttendanceRecord::where('user_id', $this->other->id)->sole();
+    expect($office->in_address)->toBeNull()
+        ->and(app(AttendanceService::class)->present($office)['in']['address'])->toBe('45 Nguyễn Huệ, Quận 1');
+
     $this->actingAs($this->manager)->postJson(route('attendance.settings.geocode.test'), ['lat' => 10.7769, 'lng' => 106.7009])
         ->assertOk()->assertJson(['ok' => false])->assertJsonPath('message', fn ($m) => str_contains($m, 'Google từ chối mã'));
 });
@@ -312,6 +333,8 @@ it('địa chỉ: mặc định OpenStreetMap (không cần mã), tra sau khi ch
             'name' => 'Nhà sách', 'housenumber' => '17', 'street' => 'Trần Nguyên Hãn', 'district' => 'Hoàn Kiếm', 'city' => 'Hà Nội', 'country' => 'Việt Nam',
         ]]]]),
     ]);
+    expect(AttendanceSettings::DEFAULTS['address_source'])->toBe('osm');
+    AttendanceSettings::save(['address_source' => 'osm']);
     expect(Geocoder::source())->toBe('osm')->and(Geocoder::enabled())->toBeTrue()->and(Geocoder::credit())->toBe('OpenStreetMap');
 
     cuPunch($this->cashier, 0.009, 20)->assertSessionHas('success');
@@ -331,11 +354,11 @@ it('địa chỉ: mặc định OpenStreetMap (không cần mã), tra sau khi ch
     cuPunch($this->other, 0.02, 20);
     expect(AttendanceRecord::where('user_id', $this->other->id)->sole()->in_address)->toBe('Nhà sách, 17 Trần Nguyên Hãn, Hoàn Kiếm, Hà Nội');
 
-    // Ghi nguồn ở các trang có địa chỉ
-    $this->actingAs($this->manager)->get(route('attendance.board'))->assertInertia(fn ($page) => $page->where('geoCredit', 'OpenStreetMap'));
-    $this->actingAs($this->manager)->get(route('attendance.timesheet'))->assertInertia(fn ($page) => $page->where('geoCredit', 'OpenStreetMap'));
+    // Tên nguồn chỉ ghi nhỏ ở Cài đặt chấm công, không hiện ở các trang khác
+    $this->actingAs($this->manager)->get(route('attendance.board'))->assertInertia(fn ($page) => $page->missing('geoCredit'));
+    $this->actingAs($this->manager)->get(route('attendance.timesheet'))->assertInertia(fn ($page) => $page->missing('geoCredit'));
     $this->actingAs($this->cashier)->get(route('attendance.index'))
-        ->assertInertia(fn ($page) => $page->where('shop.geocode', true)->where('shop.geo_credit', 'OpenStreetMap'));
+        ->assertInertia(fn ($page) => $page->where('shop.geocode', true)->missing('shop.geo_credit'));
 });
 
 it('địa chỉ: đổi nguồn ở Cài đặt, Tắt thì không tra; Thử tra báo nguồn nào trả lời', function () {

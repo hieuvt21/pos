@@ -2,11 +2,11 @@
 import { computed, reactive, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import Button from 'primevue/button';
-import InputMask from 'primevue/inputmask';
 import Menu from 'primevue/menu';
 import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
 import AppDialog from '@/Components/AppDialog.vue';
+import TimeSelect from '@/Components/TimeSelect.vue';
 import { formatYmd } from '@/utils/date';
 
 /**
@@ -110,12 +110,12 @@ function submit() {
                     <div class="cc-form-row">
                         <div class="field">
                             <label for="ra-in">Giờ vào<span class="app-req" aria-hidden="true">*</span></label>
-                            <InputMask id="ra-in" v-model="dialog.check_in" mask="99:99" placeholder="08:00" inputmode="numeric" fluid :invalid="!!dialog.errors.check_in" />
+                            <TimeSelect v-model="dialog.check_in" inputId="ra-in" :start="5" :end="23" :step="5" placeholder="Chọn giờ" :invalid="!!dialog.errors.check_in" />
                             <small v-if="dialog.errors.check_in" class="field-error">{{ dialog.errors.check_in }}</small>
                         </div>
                         <div v-if="record.mode !== 'daily'" class="field">
                             <label for="ra-out">Giờ ra</label>
-                            <InputMask id="ra-out" v-model="dialog.check_out" mask="99:99" placeholder="17:00" inputmode="numeric" fluid :invalid="!!dialog.errors.check_out" />
+                            <TimeSelect v-model="dialog.check_out" inputId="ra-out" :start="5" :end="23" :step="5" placeholder="Chọn giờ" :invalid="!!dialog.errors.check_out" />
                             <small v-if="dialog.errors.check_out" class="field-error">{{ dialog.errors.check_out }}</small>
                         </div>
                     </div>

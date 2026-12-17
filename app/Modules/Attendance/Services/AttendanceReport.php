@@ -2,19 +2,19 @@
 
 namespace App\Modules\Attendance\Services;
 
-use App\Models\User;
 use App\Modules\Attendance\Models\AttendanceRecord;
 use App\Modules\Attendance\Models\CorrectionRequest;
 use App\Modules\Attendance\Models\StaffSetting;
 use App\Modules\Attendance\Support\ClosedDays;
 use App\Modules\Core\Support\StaffDirectory;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
  * Số liệu chấm công: theo ngày (ai đã vào, ai chưa), danh sách cần xem, bảng công tháng.
  * Vắng = ngày cửa hàng mở (không phải thứ đóng cửa, không phải ngày lễ) mà không có lượt hợp lệ, tính tới hôm qua,
- * từ ngày cửa hàng bắt đầu chấm công (lượt đầu tiên) hoặc ngày tạo tài khoản nhân viên.
+ * từ ngày 1 của tháng hoặc "Ngày bắt đầu làm" của nhân viên (không tính các tháng trước khi cửa hàng bắt đầu chấm công).
  */
 class AttendanceReport
 {
@@ -88,29 +88,39 @@ class AttendanceReport
     }
 
     /**
-     * Lượt cần quản lý xem (31 ngày gần nhất): công tác, chưa rõ vị trí, quên chấm ra; chưa ai xem.
+     * Lượt cần quản lý xem (31 ngày gần nhất), chưa ai xem: công tác của người chưa được cấp quyền đi công tác,
+     * chưa rõ vị trí, quên chấm ra. Công tác của người được cấp quyền thì không cần xem (quyết định #82).
      *
      * @return list<array<string, mixed>>
      */
     public function needsReview(int $days = 31): array
     {
-        $from = now()->subDays($days)->toDateString();
-
-        return AttendanceRecord::where('status', AttendanceRecord::VALID)->whereNull('reviewed_at')
-            ->whereDate('work_date', '>=', $from)
-            ->where(fn ($q) => $q->where('place', '!=', AttendanceRecord::OFFICE)
-                ->orWhere(fn ($q) => $q->where('mode', '!=', AttendanceRecord::DAILY)->whereNull('check_out_at')->whereDate('work_date', '<', now()->toDateString())))
+        return $this->reviewQuery($days)
             ->orderByDesc('work_date')->orderByDesc('check_in_at')->limit(100)->get()
+            ->load('staffSetting')
             ->map(fn (AttendanceRecord $r) => $this->attendance->present($r, true))->values()->all();
     }
 
     public function needsReviewCount(int $days = 31): int
     {
+        return $this->reviewQuery($days)->count();
+    }
+
+    /**
+     * Điều kiện chung của danh sách "Cần xem" (giống AttendanceRecord::needsReview).
+     *
+     * @return Builder<AttendanceRecord>
+     */
+    private function reviewQuery(int $days): Builder
+    {
+        $trusted = StaffSetting::where('allow_away', true)->select('user_id'); // người được cấp quyền đi công tác
+
         return AttendanceRecord::where('status', AttendanceRecord::VALID)->whereNull('reviewed_at')
             ->whereDate('work_date', '>=', now()->subDays($days)->toDateString())
-            ->where(fn ($q) => $q->where('place', '!=', AttendanceRecord::OFFICE)
-                ->orWhere(fn ($q) => $q->where('mode', '!=', AttendanceRecord::DAILY)->whereNull('check_out_at')->whereDate('work_date', '<', now()->toDateString())))
-            ->count();
+            ->where(fn ($q) => $q->where('place', AttendanceRecord::UNKNOWN)
+                ->orWhere(fn ($q) => $q->where('place', AttendanceRecord::AWAY)
+                    ->where(fn ($q) => $q->whereNull('user_id')->orWhereNotIn('user_id', $trusted)))
+                ->orWhere(fn ($q) => $q->where('mode', '!=', AttendanceRecord::DAILY)->whereNull('check_out_at')->whereDate('work_date', '<', now()->toDateString())));
     }
 
     /**
@@ -157,14 +167,16 @@ class AttendanceReport
             ];
         }
 
-        // Vắng chỉ tính từ khi cửa hàng bắt đầu chấm công và từ ngày nhân viên có tài khoản, tới hôm qua
+        // Vắng tính từ ngày 1 của tháng (hoặc ngày bắt đầu làm nếu có) tới hôm qua.
+        // Các tháng trước tháng cửa hàng bắt đầu dùng chấm công thì không tính vắng.
         $firstDay = AttendanceRecord::min('work_date');
-        $joined = User::whereIn('id', array_column($staff, 'id'))->pluck('created_at', 'id');
+        $usedFrom = $firstDay ? substr((string) $firstDay, 0, 7).'-01' : '9999-12-31';
+        $startDates = StaffSetting::whereIn('user_id', array_column($staff, 'id'))->whereNotNull('start_date')->pluck('start_date', 'user_id');
         $yesterday = now()->subDay()->toDateString();
 
         $rows = [];
         foreach ($staff as $s) {
-            $from = max($start->toDateString(), $firstDay ? substr((string) $firstDay, 0, 10) : '9999-12-31', $joined->get($s['id'])?->toDateString() ?? '');
+            $from = max($start->toDateString(), $usedFrom, substr((string) $startDates->get($s['id'], ''), 0, 10));
             $absentFrom = $s['tracked'] ? $from : '9999-12-31';
             $rows[] = $this->summarize($s, $byUser->get($s['id'], collect()), $pending->get($s['id'], collect()), $dayList, $absentFrom, $yesterday);
         }

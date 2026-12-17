@@ -9,14 +9,14 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import { addDays, longDate, relativeDay } from '@/utils/date';
 import ManualDialog from './Partials/ManualDialog.vue';
 import RecordActions from './Partials/RecordActions.vue';
-import GeoCredit from './Partials/GeoCredit.vue';
 import RecordLine from './Partials/RecordLine.vue';
 import RequestItem from './Partials/RequestItem.vue';
 import './attendance.css';
 
 /**
  * Chấm công theo ngày: ai đã vào, ai đang trong ca, ai chưa chấm, ai công tác.
- * Quản lý thấy thêm "Yêu cầu sửa giờ" chờ duyệt, danh sách "Cần xem" (công tác, chưa rõ vị trí, quên chấm ra) và các thao tác.
+ * Quản lý thấy thêm "Yêu cầu sửa giờ" chờ duyệt, danh sách "Cần xem" (công tác của người chưa được cấp quyền đi công tác,
+ * chưa rõ vị trí, quên chấm ra) và các thao tác.
  */
 const props = defineProps({
     date: { type: String, required: true },
@@ -29,7 +29,6 @@ const props = defineProps({
     shifts: { type: Array, default: () => [] },
     staffOptions: { type: Array, default: () => [] },
     modeLabels: { type: Object, default: () => ({}) },
-    geoCredit: { type: String, default: null }, // "OpenStreetMap": ghi nguồn địa chỉ
 });
 
 const STATE = computed(() => ({
@@ -116,7 +115,7 @@ function addFor(userId = null) {
 
             <section v-if="canManage && review.length" class="app-panel cc-review" aria-labelledby="cc-review-title">
                 <h2 id="cc-review-title" class="cc-h"><i class="pi pi-flag" aria-hidden="true" /> Cần xem ({{ review.length }})</h2>
-                <p class="cc-muted cc-review-note">Lượt công tác, chưa rõ vị trí hoặc quên chấm ra trong 31 ngày qua. Bấm “Đúng, công tác” nếu đúng, hoặc chọn thao tác khác ở nút ⋯.</p>
+                <p class="cc-muted cc-review-note">Lượt công tác của người chưa được cấp quyền đi công tác, chưa rõ vị trí hoặc quên chấm ra trong 31 ngày qua. Bấm “Đúng, công tác” nếu đúng, hoặc chọn thao tác khác ở nút ⋯.</p>
                 <RecordLine v-for="r in review" :key="r.id" :record="r" showName showDate showHistory>
                     <template #actions><RecordActions :record="r" :shifts="shifts" quick /></template>
                 </RecordLine>
@@ -142,7 +141,6 @@ function addFor(userId = null) {
                     </p>
                 </article>
             </div>
-            <GeoCredit :source="geoCredit" />
         </div>
 
         <ManualDialog v-if="canManage" v-model:visible="manualOpen" :staff="staffOptions" :shifts="shifts" :date="date" :today="today" :userId="manualUser" />

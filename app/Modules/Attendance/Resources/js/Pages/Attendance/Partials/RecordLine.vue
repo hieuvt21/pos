@@ -73,10 +73,10 @@ const SOURCE_TAG = { manual: 'Quản lý thêm', request: 'Theo yêu cầu sửa
 
             <ul class="cc-rec-points">
                 <li v-for="p in [r.in, r.out].filter(Boolean)" :key="p === r.in ? 'in' : 'out'">
-                    <span class="cc-rec-pt">{{ p === r.in ? 'Lúc vào' : 'Lúc ra' }}:</span>
-                    <span v-if="p.distance != null">cách cửa hàng {{ meters(p.distance) }}</span>
-                    <span v-else-if="r.source !== 'self'">quản lý ghi</span>
-                    <span v-else>không có vị trí</span>
+                    <span v-if="p !== r.in" class="cc-rec-pt">Lúc ra:</span>
+                    <span v-if="p.distance != null">{{ p === r.in ? 'Cách' : 'cách' }} cửa hàng {{ meters(p.distance) }}</span>
+                    <span v-else-if="r.source !== 'self'">{{ p === r.in ? 'Quản lý ghi' : 'quản lý ghi' }}</span>
+                    <span v-else>{{ p === r.in ? 'Không có vị trí' : 'không có vị trí' }}</span>
                     <span v-if="p.accuracy != null" class="cc-muted"> (sai số {{ meters(p.accuracy) }})</span>
                     <a v-if="p.lat != null" :href="mapUrl(p.lat, p.lng)" target="_blank" rel="noopener" class="cc-map">
                         <i class="pi pi-map" aria-hidden="true" /> Bản đồ

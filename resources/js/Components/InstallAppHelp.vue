@@ -41,8 +41,8 @@ const { app, helpOpen, platform } = useInstallApp();
             </ol>
 
             <p class="app-install-note">
-                Đã cài rồi thì mở app từ màn hình chính. Muốn cài app khác (vd. app chính / app Chấm công), mở trang của app đó rồi bấm
-                Cài app.
+                Đã cài rồi thì mở app từ màn hình chính. Muốn cài app khác (vd. app chính / app Chấm công), vào Hệ thống → Cài đặt
+                app.
             </p>
         </div>
 

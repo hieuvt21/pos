@@ -8,15 +8,59 @@ use App\Modules\Core\Support\InstallableApps;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
- * Cài app lên màn hình chính: manifest, biểu tượng PNG của app chính và các app riêng của module
- * (ví dụ Chấm công), đổi tên / ảnh app riêng.
+ * Cài app lên màn hình chính: trang Hệ thống → Cài đặt app, manifest, biểu tượng PNG của app chính
+ * và các app riêng của module (ví dụ Chấm công), đổi tên / ảnh app riêng.
  */
 class InstallAppController extends Controller
 {
     public function __construct(private readonly InstallableApps $apps) {}
+
+    /**
+     * Hệ thống → Cài đặt app: ai cũng mở được. Chỉ liệt kê app riêng người dùng được dùng;
+     * ô đổi tên, ảnh chỉ có khi có quyền `manage` của app đó.
+     */
+    public function index(Request $request): Response
+    {
+        $user = $request->user();
+        $main = $this->apps->get('main');
+
+        $apps = [[
+            'key' => 'main',
+            'name' => $main['name'],
+            'note' => 'Đủ mọi chức năng: bán hàng, khách hàng, lịch hẹn, chấm công…',
+            'icon' => $this->apps->iconUrl($main, 'any', 192),
+            'glyph' => 'pi-shop',
+            'url' => null, // cài ngay tại trang này (trang của app chính)
+            'settings' => null,
+        ]];
+
+        foreach ($this->apps->definitions() as $key => $def) {
+            if (! empty($def['can']) && ! $user->can($def['can'])) {
+                continue;
+            }
+            $app = $this->apps->get($key);
+            $apps[] = [
+                'key' => $key,
+                'name' => $app['name'],
+                'note' => $def['description'] ?? null,
+                'icon' => $this->apps->iconUrl($app, 'any', 192),
+                'glyph' => $def['icon'] ?? 'pi-mobile',
+                // Trình duyệt chỉ mời cài app của trang đang mở, nên sang trang của app rồi mới cài (?cai-app hiện ô mời)
+                'url' => route($def['route'], ['cai-app' => 1], false),
+                'settings' => ! empty($def['manage']) && $user->can($def['manage']) ? $this->apps->settings($key) : null,
+            ];
+        }
+
+        return Inertia::render('Apps/Index', [
+            'apps' => $apps,
+            'canBrand' => $user->can('settings.manage'), // tên, logo app chính đổi ở Giao diện
+        ]);
+    }
 
     public function manifest(string $app = 'main'): JsonResponse
     {

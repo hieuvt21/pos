@@ -4,27 +4,24 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { useToast } from 'primevue/usetoast';
 import Button from 'primevue/button';
 import Tag from 'primevue/tag';
-import Textarea from 'primevue/textarea';
-import AppDialog from '@/Components/AppDialog.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import { useInstallApp } from '@/composables/useInstallApp';
 import { formatYmd, longDate, parseYmd } from '@/utils/date';
 import DayEditDialog from './Partials/DayEditDialog.vue';
-import GeoCredit from './Partials/GeoCredit.vue';
 import RecordLine from './Partials/RecordLine.vue';
 import RequestItem from './Partials/RequestItem.vue';
-import { PLACE_ICON, WEEKDAY_SHORT, addMonth, classify, duration, meters, monthLabel, num, toRec, useGeolocation } from './attendance';
+import { PLACE_ICON, WEEKDAY_SHORT, addMonth, classify, duration, inWindow, meters, monthLabel, num, toRec, useGeolocation } from './attendance';
 import './attendance.css';
 
 /**
  * Chấm công của nhân viên (dùng chủ yếu trên điện thoại): lấy vị trí GPS, hiện khoảng cách tới cửa hàng,
  * bấm một nút lớn. Ngoài bán kính thì hỏi lại "ghi nhận công tác?"; không lấy được vị trí vẫn cho chấm (chưa rõ vị trí).
- * Hiện địa chỉ đang đứng (tại cửa hàng: địa chỉ cửa hàng; ngoài cửa hàng: tra OpenStreetMap / Google Maps theo Cài đặt).
+ * Chỉ chấm được khi đã có GPS, trong giờ cho phép, tại cửa hàng (ngoài cửa hàng: chỉ người được cấp quyền công tác, bấm là ghi luôn).
+ * Hiện địa chỉ đang đứng (tra OpenStreetMap / Google Maps theo Cài đặt), tại cửa hàng cũng vậy.
  * Chấm sai / quên chấm: bấm "Xin sửa" ở ngày đó để gửi yêu cầu cho quản lý duyệt.
  */
 const props = defineProps({
-    me: { type: Object, required: true }, // { id, mode, mode_label, start_time, half_after }
-    shop: { type: Object, required: true }, // { lat, lng, radius, address, geocode, geo_credit }
+    me: { type: Object, required: true }, // { id, mode, mode_label, start_time, half_after, allow_away }
+    shop: { type: Object, required: true }, // { lat, lng, radius, address, geocode, punch_from, punch_to }
     today: { type: Object, required: true },
     month: { type: Object, required: true }, // { value, current, summary, records }
     requests: { type: Array, default: () => [] }, // yêu cầu sửa giờ gần đây của tôi
@@ -35,7 +32,7 @@ const props = defineProps({
 });
 
 const toast = useToast();
-const { geo, start: startGeo, refresh: refreshGeo, waitForFix } = useGeolocation();
+const { geo, start: startGeo, refresh: refreshGeo } = useGeolocation();
 onMounted(startGeo);
 
 /* ---------- Đồng hồ theo giờ server ---------- */
@@ -59,7 +56,7 @@ const whereText = computed(() => {
     return `Chưa chắc chắn: cách ${meters(w.distance)}, sai số ${meters(geo.coords.accuracy)}`;
 });
 
-// Địa chỉ đang đứng: tại cửa hàng lấy địa chỉ cửa hàng; ngoài cửa hàng tra Google Maps (cùng chỗ ~10 m chỉ tra một lần)
+// Địa chỉ đang đứng: tra theo nguồn ở Cài đặt, cả khi ở cửa hàng (cùng chỗ ~10 m chỉ tra một lần)
 const liveAddress = ref('');
 let lastKey = '';
 let geoTimer = null;
@@ -68,7 +65,7 @@ watch(
     () => {
         clearTimeout(geoTimer);
         const c = geo.coords;
-        if (!c || !props.shop.geocode || where.value.place === 'office') return;
+        if (!c || !props.shop.geocode) return;
         const key = `${c.lat.toFixed(4)},${c.lng.toFixed(4)}`;
         if (key === lastKey) return;
         geoTimer = setTimeout(async () => {
@@ -88,7 +85,7 @@ watch(
 onBeforeUnmount(() => clearTimeout(geoTimer));
 const addressText = computed(() => {
     if (!geo.coords) return '';
-    return where.value.place === 'office' ? props.shop.address ?? '' : liveAddress.value;
+    return liveAddress.value || (where.value.place === 'office' ? props.shop.address ?? '' : '');
 });
 
 /* ---------- Nút chính ---------- */
@@ -114,34 +111,27 @@ const action = computed(() => {
     return { kind: 'in', label: 'Vào ca', icon: 'pi pi-sign-in' };
 });
 
+// Lý do chưa chấm được (null = chấm được): ngoài giờ cho phép, chưa có GPS, vị trí chưa rõ, ở ngoài mà không có quyền công tác
+const windowText = computed(() => [props.shop.punch_from && `từ ${props.shop.punch_from}`, props.shop.punch_to && `đến ${props.shop.punch_to}`].filter(Boolean).join(' '));
+const block = computed(() => {
+    if (!inWindow(clockText.value, props.shop.punch_from, props.shop.punch_to)) return `Chỉ chấm công được ${windowText.value}.`;
+    if (!geo.coords) return geo.status === 'error' ? 'Cần có vị trí GPS mới chấm công được.' : 'Đang lấy vị trí GPS…'; // lỗi GPS đã hiện ở khung đỏ phía trên
+    if (!hasShop.value) return null;
+    const w = where.value;
+    if (w.place === 'unknown') return `Vị trí chưa đủ chính xác (sai số ${meters(geo.coords.accuracy)}). Ra chỗ thoáng hoặc bật Wi‑Fi, chờ vài giây.`;
+    if (w.place === 'away' && !props.me.allow_away) return `Bạn đang cách cửa hàng ${meters(w.distance)}. Bạn chưa được cấp quyền công tác nên chỉ chấm công được tại cửa hàng.`;
+    return null;
+});
+
 const submitting = ref(false);
-const dialog = ref(null); // { type: 'away' | 'nofix', payload }
-const note = ref('');
-
-async function punch(kind, extra = {}) {
-    if (submitting.value) return;
+function punch(kind, extra = {}) {
+    if (submitting.value || block.value) return;
+    const c = geo.coords;
     submitting.value = true;
-    const coords = await waitForFix(8000);
-    submitting.value = false;
-
-    const payload = { action: kind === 'out' ? 'out' : 'in', ...extra };
-    if (coords) Object.assign(payload, { lat: coords.lat, lng: coords.lng, accuracy: coords.accuracy });
-
-    note.value = '';
-    if (!coords) return (dialog.value = { type: 'nofix', payload });
-    if (hasShop.value && classify(coords, props.shop).place !== 'office') return (dialog.value = { type: 'away', payload, where: classify(coords, props.shop) });
-    send(payload);
-}
-
-function send(payload) {
-    submitting.value = true;
-    router.post(route('attendance.punch'), { ...payload, note: note.value || null }, {
+    router.post(route('attendance.punch'), { action: kind === 'out' ? 'out' : 'in', ...extra, lat: c.lat, lng: c.lng, accuracy: c.accuracy }, {
         preserveScroll: true,
         onError: (errors) => toast.add({ severity: 'error', summary: errors.action ?? Object.values(errors)[0] ?? 'Không chấm công được.', life: 6000 }),
-        onFinish: () => {
-            submitting.value = false;
-            dialog.value = null;
-        },
+        onFinish: () => (submitting.value = false),
     });
 }
 
@@ -170,26 +160,6 @@ function openEdit(date, records) {
     edit.value = { open: true, date, records: records.map(toRec) };
 }
 
-// Gợi ý cài app Chấm công lên màn hình chính (ẩn khi đang mở trong app, hoặc đã bấm ẩn)
-const { app: pwaApp, standalone, install } = useInstallApp();
-const TIP_KEY = 'cc-install-tip';
-const readTip = () => {
-    try {
-        return localStorage.getItem(TIP_KEY) === 'off';
-    } catch {
-        return false;
-    }
-};
-const tipHidden = ref(readTip());
-const showInstall = computed(() => !standalone.value && pwaApp.value?.key === 'attendance' && !tipHidden.value);
-function hideTip() {
-    tipHidden.value = true;
-    try {
-        localStorage.setItem(TIP_KEY, 'off');
-    } catch {
-        /* trình duyệt chặn lưu trữ */
-    }
-}
 </script>
 
 <template>
@@ -198,7 +168,7 @@ function hideTip() {
         <div class="cc-page">
             <section class="cc-hero app-panel" aria-labelledby="cc-now">
                 <div class="cc-clock">
-                    <p id="cc-now" class="cc-time" aria-live="off">{{ clockText }}<small>:{{ secText }}</small></p>
+                    <p id="cc-now" class="cc-time" aria-live="off">{{ clockText }}:{{ secText }}</p>
                     <p class="cc-date">{{ longDate(today.date) }}</p>
                     <p class="cc-mode">
                         <i class="pi pi-clock" aria-hidden="true" /> {{ me.mode_label }}
@@ -215,9 +185,7 @@ function hideTip() {
                         <i :class="PLACE_ICON[where.place]" aria-hidden="true" />
                         <span>
                             {{ whereText }}<small v-if="geo.status === 'locating'"> · đang chính xác hơn…</small>
-                            <small v-if="addressText" class="cc-where-addr"
-                                ><i class="pi pi-map-marker" aria-hidden="true" /> {{ addressText }}<template v-if="shop.geo_credit && where.place !== 'office'"> · © {{ shop.geo_credit }}</template></small
-                            >
+                            <small v-if="addressText" class="cc-where-addr"><i class="pi pi-map-marker" aria-hidden="true" /> {{ addressText }}</small>
                         </span>
                     </template>
                     <template v-else-if="geo.status === 'error'">
@@ -243,13 +211,17 @@ function hideTip() {
                     type="button"
                     class="cc-big"
                     :class="`is-${action.kind}`"
-                    :disabled="action.kind === 'done' || action.kind === 'pick' || submitting"
+                    :disabled="action.kind === 'done' || action.kind === 'pick' || submitting || !!block"
+                    :aria-describedby="block && action.kind !== 'done' ? 'cc-block' : undefined"
                     @click="punch(action.kind, { shift_id: action.shiftId ?? null, record_id: action.recordId ?? null })"
                 >
                     <i :class="submitting ? 'pi pi-spin pi-spinner' : action.icon" aria-hidden="true" />
                     <span class="cc-big-label">{{ action.label }}</span>
                     <small v-if="action.sub">{{ action.sub }}</small>
                 </button>
+                <p v-if="block && action.kind !== 'done'" id="cc-block" class="cc-block" role="status">
+                    <i class="pi pi-lock" aria-hidden="true" /> {{ block }}
+                </p>
 
                 <!-- Theo ca: các ca hôm nay -->
                 <ul v-if="me.mode === 'shift' && today.shifts.length" class="cc-shifts" aria-label="Các ca hôm nay">
@@ -265,10 +237,10 @@ function hideTip() {
                             label="Ra ca"
                             size="small"
                             severity="secondary"
-                            :disabled="submitting"
+                            :disabled="submitting || !!block"
                             @click="punch('out', { record_id: sh.record.id })"
                         />
-                        <Button v-else-if="!sh.record" label="Vào ca" size="small" outlined :disabled="submitting" @click="punch('in', { shift_id: sh.id })" />
+                        <Button v-else-if="!sh.record" label="Vào ca" size="small" outlined :disabled="submitting || !!block" @click="punch('in', { shift_id: sh.id })" />
                     </li>
                 </ul>
                 <p v-else-if="me.mode === 'shift'" class="cc-warn"><i class="pi pi-info-circle" aria-hidden="true" /> Cửa hàng chưa khai báo ca làm việc.</p>
@@ -281,16 +253,6 @@ function hideTip() {
                     <RecordLine v-for="r in today.records" :key="r.id" :record="r" />
                 </div>
             </section>
-
-            <aside v-if="showInstall" class="cc-install app-panel" :aria-label="`Cài app ${pwaApp.name}`">
-                <img v-if="pwaApp.icon" :src="pwaApp.icon" alt="" width="44" height="44" />
-                <p class="cc-install-text">
-                    <strong>App {{ pwaApp.name }}</strong>
-                    <span>Cài lên màn hình chính, bấm là vào thẳng trang chấm công.</span>
-                </p>
-                <Button label="Cài app" icon="pi pi-download" size="small" @click="install" />
-                <Button icon="pi pi-times" text rounded severity="secondary" size="small" aria-label="Ẩn gợi ý cài app" @click="hideTip" />
-            </aside>
 
             <section v-if="requests.length" class="app-panel cc-sec cc-reqs" aria-labelledby="cc-req-title">
                 <h2 id="cc-req-title" class="cc-h"><i class="pi pi-inbox" aria-hidden="true" /> Yêu cầu sửa giờ của tôi</h2>
@@ -332,35 +294,8 @@ function hideTip() {
                         <RecordLine v-for="r in d.records" :key="r.id" :record="r" />
                     </li>
                 </ol>
-                <GeoCredit v-if="days.length" :source="shop.geo_credit" />
             </section>
         </div>
-
-        <AppDialog
-            :visible="!!dialog"
-            :header="dialog?.type === 'away' ? 'Bạn đang ở ngoài cửa hàng' : 'Chưa lấy được vị trí'"
-            :style="{ width: '28rem' }"
-            @update:visible="(v) => !v && (dialog = null)"
-        >
-            <p v-if="dialog?.type === 'away'" class="cc-dialog-text">
-                Bạn đang cách cửa hàng <strong>{{ meters(dialog.where.distance) }}</strong><template v-if="liveAddress">, tại <strong>{{ liveAddress }}</strong></template>.
-                {{ dialog.where.place === 'away' ? 'Lần chấm này sẽ ghi là đi công tác.' : 'Vị trí chưa đủ chính xác, lần chấm sẽ ghi là chưa rõ vị trí để quản lý xem lại.' }}
-            </p>
-            <p v-else class="cc-dialog-text">
-                {{ geo.error || 'Điện thoại chưa trả về vị trí.' }} Vẫn chấm công? Lần chấm sẽ ghi là chưa rõ vị trí để quản lý xem lại.
-            </p>
-            <div class="field">
-                <label for="cc-note">{{ dialog?.type === 'away' ? 'Nơi làm việc / ghi chú' : 'Ghi chú' }}</label>
-                <Textarea id="cc-note" v-model="note" rows="2" maxlength="250" autoResize fluid placeholder="Ví dụ: Đi lấy hàng ở chợ" />
-            </div>
-            <template #footer>
-                <div class="dialog-actions">
-                    <Button label="Hủy" severity="secondary" text @click="dialog = null" />
-                    <Button v-if="dialog?.type === 'nofix'" label="Lấy lại vị trí" severity="secondary" outlined icon="pi pi-refresh" @click="(dialog = null), refreshGeo()" />
-                    <Button :label="dialog?.type === 'away' ? 'Ghi nhận' : 'Vẫn chấm công'" :loading="submitting" @click="send(dialog.payload)" />
-                </div>
-            </template>
-        </AppDialog>
 
         <DayEditDialog
             v-model:visible="edit.open"

@@ -5,6 +5,7 @@ namespace App\Modules\Attendance\Models;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * Một lượt chấm công: giờ vào (luôn có), giờ ra (kiểu theo ca / theo giờ), vị trí lúc bấm.
@@ -93,10 +94,29 @@ class AttendanceRecord extends Model
         };
     }
 
-    /** Lượt cần quản lý xem: công tác, chưa rõ vị trí hoặc quên chấm ra, chưa ai xem. */
+    /**
+     * Cài đặt chấm công riêng của người chấm (quyền đi công tác...).
+     *
+     * @return HasOne<StaffSetting, $this>
+     */
+    public function staffSetting(): HasOne
+    {
+        return $this->hasOne(StaffSetting::class, 'user_id', 'user_id');
+    }
+
+    /** Công tác của người được cấp quyền đi công tác: không cần quản lý xem lại (quyết định #82). */
+    public function trustedAway(): bool
+    {
+        return $this->place === self::AWAY && $this->user_id !== null && (bool) $this->staffSetting?->allow_away;
+    }
+
+    /**
+     * Lượt cần quản lý xem, chưa ai xem: công tác của người chưa được cấp quyền đi công tác,
+     * chưa rõ vị trí, hoặc quên chấm ra (kể cả người được cấp quyền).
+     */
     public function needsReview(?CarbonInterface $now = null): bool
     {
         return ! $this->isRejected() && $this->reviewed_at === null
-            && ($this->place !== self::OFFICE || $this->missingOut($now));
+            && (($this->place !== self::OFFICE && ! $this->trustedAway()) || $this->missingOut($now));
     }
 }

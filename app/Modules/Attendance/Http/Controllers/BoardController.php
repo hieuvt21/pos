@@ -8,7 +8,6 @@ use App\Modules\Attendance\Models\Shift;
 use App\Modules\Attendance\Services\AttendanceReport;
 use App\Modules\Attendance\Services\AttendanceService;
 use App\Modules\Attendance\Support\ClosedDays;
-use App\Modules\Attendance\Support\Geocoder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -38,7 +37,6 @@ class BoardController extends Controller
             'shifts' => $canManage ? $this->attendance->shifts(false)->map(fn (Shift $s) => $s->toOption())->values() : [],
             'staffOptions' => $canManage ? array_map(fn ($s) => ['id' => $s['id'], 'name' => $s['name'], 'mode' => $s['mode']], $this->report->staff()) : [],
             'modeLabels' => AttendanceRecord::MODE_LABELS,
-            'geoCredit' => Geocoder::credit(), // ghi nguồn địa chỉ (OpenStreetMap)
         ]);
     }
 }

@@ -12,7 +12,6 @@ use App\Modules\Attendance\Services\AttendanceService;
 use App\Modules\Attendance\Support\AttendanceSettings;
 use App\Modules\Attendance\Support\Geocoder;
 use App\Modules\Core\Models\Setting;
-use App\Modules\Core\Support\InstallableApps;
 use App\Modules\Core\Support\StaffDirectory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -50,6 +49,8 @@ class AttendanceSettingsController extends Controller
                     'mode' => $o?->mode,
                     'start_time' => $o?->start_time ? substr((string) $o->start_time, 0, 5) : null,
                     'half_after' => $o?->half_after ? substr((string) $o->half_after, 0, 5) : null,
+                    'allow_away' => (bool) ($o?->allow_away ?? false),
+                    'start_date' => $o?->start_date?->toDateString(),
                     'tracked' => $o?->tracked ?? true,
                 ];
             }, StaffDirectory::profiles($ids)),
@@ -64,7 +65,6 @@ class AttendanceSettingsController extends Controller
             ],
             'storeAddress' => trim((string) (Setting::storeInfo()['address'] ?? '')),
             'modes' => collect(AttendanceRecord::MODE_LABELS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
-            'app' => app(InstallableApps::class)->settings('attendance'), // app Chấm công cài riêng lên màn hình chính
         ]);
     }
 
@@ -78,6 +78,8 @@ class AttendanceSettingsController extends Controller
             'start_time' => ['required', self::TIME],
             'grace_minutes' => ['required', 'integer', 'min:0', 'max:180'],
             'half_after' => ['nullable', self::TIME],
+            'punch_from' => ['nullable', self::TIME],
+            'punch_to' => ['nullable', self::TIME, 'different:punch_from'],
             'allow_view_others' => ['boolean'],
             'notify' => ['boolean'],
         ], [
@@ -88,6 +90,9 @@ class AttendanceSettingsController extends Controller
             'start_time.*' => 'Giờ vào không hợp lệ.',
             'grace_minutes.*' => 'Số phút cho phép trễ từ 0 đến 180.',
             'half_after.*' => 'Giờ trừ công không hợp lệ.',
+            'punch_from.*' => 'Giờ bắt đầu cho chấm công không hợp lệ.',
+            'punch_to.different' => 'Giờ kết thúc phải khác giờ bắt đầu.',
+            'punch_to.*' => 'Giờ kết thúc cho chấm công không hợp lệ.',
         ]);
         $this->guardHalf($data['half_after'] ?? null, $data['start_time']);
 
@@ -99,6 +104,8 @@ class AttendanceSettingsController extends Controller
             'start_time' => $data['start_time'],
             'grace_minutes' => (int) $data['grace_minutes'],
             'half_after' => $data['half_after'] ?? null,
+            'punch_from' => $data['punch_from'] ?? null,
+            'punch_to' => $data['punch_to'] ?? null,
             'allow_view_others' => (bool) ($data['allow_view_others'] ?? false),
             'notify' => (bool) ($data['notify'] ?? false),
         ]);
@@ -134,11 +141,14 @@ class AttendanceSettingsController extends Controller
             'mode' => ['nullable', Rule::in(AttendanceRecord::MODES)],
             'start_time' => ['nullable', self::TIME],
             'half_after' => ['nullable', self::TIME],
+            'allow_away' => ['boolean'],
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
             'tracked' => ['boolean'],
         ], [
             'mode.*' => 'Kiểu chấm công không hợp lệ.',
             'start_time.*' => 'Giờ vào không hợp lệ.',
             'half_after.*' => 'Giờ trừ công không hợp lệ.',
+            'start_date.*' => 'Ngày bắt đầu làm không hợp lệ.',
         ]);
         $this->guardHalf($data['half_after'] ?? null, $data['start_time'] ?? AttendanceSettings::get()['start_time']);
 
@@ -146,6 +156,8 @@ class AttendanceSettingsController extends Controller
             'mode' => $data['mode'] ?? null,
             'start_time' => $data['start_time'] ?? null,
             'half_after' => $data['half_after'] ?? null,
+            'allow_away' => (bool) ($data['allow_away'] ?? false),
+            'start_date' => $data['start_date'] ?? null,
             'tracked' => (bool) ($data['tracked'] ?? true),
         ]);
 
