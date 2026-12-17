@@ -24,29 +24,29 @@ use Illuminate\Validation\ValidationException;
  * mất sức khỏe khi vắng / đi muộn; hết sức khỏe thì chết, hôm sau nhận trứng mới. Hết tháng thú trưởng thành
  * và chưa chết lần nào thì được huy hiệu; nhiều tháng liền có khung tên. Lộc từ thú tháng nuôi cây may mắn cả năm (trước gọi là cây Tết, quyết định #91).
  * Mọi điểm tính khi đọc từ lượt chấm công hợp lệ (không lưu, không cron): sửa công thì thú tự tính lại.
+ * Người tắt "Cần chấm công" vẫn nuôi thú: mỗi ngày tiệm mở thú tự lớn như đi làm đúng giờ, không ốm, không chết (quyết định #93).
  */
 class PetGame
 {
     /**
      * Loại ngày: đúng giờ, muộn / về sớm, nửa công / quên chấm ra, đi làm ngày nghỉ, vắng, cửa hàng nghỉ, hôm nay chưa chấm,
-     * không đi làm (người chấm theo ca / theo giờ: không lớn, không trừ sức khỏe, quyết định #88).
+     * không đi làm (người chấm theo ca / theo giờ: không lớn, không trừ sức khỏe, quyết định #88),
+     * tự tăng (người tắt "Cần chấm công": ngày tiệm mở tính như đúng giờ, quyết định #93).
      */
-    public const KINDS = ['ontime', 'late', 'partial', 'bonus', 'absent', 'closed', 'pending', 'rest'];
+    public const KINDS = ['ontime', 'late', 'partial', 'bonus', 'absent', 'closed', 'pending', 'rest', 'auto'];
 
     /* ---------------------------------------------------------------- Người chơi */
 
-    /** Có thú: có quyền chấm công và đang bật "Cần chấm công". */
+    /** Có thú: có quyền chấm công (kể cả người tắt "Cần chấm công": thú tự lớn, quyết định #93). */
     public function plays(User $user): bool
     {
-        return $user->can('attendance.checkin') && (StaffSetting::find($user->id)->tracked ?? true);
+        return $user->can('attendance.checkin');
     }
 
     /** @return list<array{id: int, name: string, avatar_url: ?string}> */
     public function players(): array
     {
-        $untracked = StaffSetting::where('tracked', false)->pluck('user_id')->map(fn ($id) => (int) $id)->all();
-
-        return StaffDirectory::profiles(array_values(array_diff(StaffDirectory::idsCan('attendance.checkin'), $untracked)));
+        return StaffDirectory::profiles(StaffDirectory::idsCan('attendance.checkin'));
     }
 
     /* ---------------------------------------------------------------- Loài của tháng */
@@ -177,6 +177,7 @@ class PetGame
             $isFree = false;
             switch ($d['kind']) {
                 case 'ontime':
+                case 'auto': // người tắt "Cần chấm công": ngày tiệm mở tính như đúng giờ
                     [$dHp, $dExp] = [PetCatalog::HP_ONTIME, PetCatalog::EXP['ontime']];
                     break;
                 case 'late':
@@ -198,7 +199,7 @@ class PetGame
                     }
                     break;
             }
-            if (in_array($d['kind'], ['ontime', 'late', 'partial', 'bonus'], true)) {
+            if (in_array($d['kind'], ['ontime', 'late', 'partial', 'bonus', 'auto'], true)) {
                 $worked++;
             }
             $hp = max(0, min(100, $hp + $dHp));
@@ -281,10 +282,11 @@ class PetGame
         $from = $fromYm.'-01';
         $to = Carbon::parse($toYm.'-01')->endOfMonth()->toDateString();
         $closed = ClosedDays::between(Carbon::parse($from), Carbon::parse($to));
-        // Ngày bắt đầu làm + kiểu chấm hiệu lực của từng người (riêng, trống thì theo cài đặt chung), đọc một lần
+        // Ngày bắt đầu làm + kiểu chấm hiệu lực của từng người (riêng, trống thì theo cài đặt chung) + "Cần chấm công", đọc một lần
         $starts = [];
         $flex = [];
-        $staff = StaffSetting::whereIn('user_id', $userIds)->get(['user_id', 'mode', 'start_date'])->keyBy('user_id');
+        $auto = [];
+        $staff = StaffSetting::whereIn('user_id', $userIds)->get(['user_id', 'mode', 'start_date', 'tracked'])->keyBy('user_id');
         $defaultMode = AttendanceSettings::get()['mode'];
         foreach ($userIds as $uid) {
             $own = $staff->get($uid);
@@ -293,6 +295,7 @@ class PetGame
             }
             $mode = $own && in_array($own->mode, AttendanceRecord::MODES, true) ? $own->mode : $defaultMode;
             $flex[$uid] = $mode !== AttendanceRecord::DAILY; // theo ca / theo giờ
+            $auto[$uid] = $own !== null && $own->tracked === false; // tắt "Cần chấm công": thú tự lớn
         }
 
         $recs = [];
@@ -323,7 +326,7 @@ class PetGame
         foreach ($userIds as $uid) {
             foreach ($yms as $ym) {
                 $out[$uid][$ym] = isset($species[$ym])
-                    ? $this->evaluate($ym, $species[$ym], $recs[$uid] ?? [], $closed, max($gameStart, $starts[$uid] ?? ''), $s, $today, $flex[$uid])
+                    ? $this->evaluate($ym, $species[$ym], $recs[$uid] ?? [], $closed, max($gameStart, $starts[$uid] ?? ''), $s, $today, $flex[$uid], $auto[$uid])
                     : null;
             }
         }
@@ -337,8 +340,9 @@ class PetGame
      * @param  array<string, list<object>>  $recs  ngày => lượt hợp lệ
      * @param  array<string, mixed>  $closed  ngày cửa hàng nghỉ
      * @param  bool  $flex  chấm theo ca / theo giờ: ngày không đi làm là 'rest' (không trừ), không phải vắng
+     * @param  bool  $auto  tắt "Cần chấm công": mỗi ngày tiệm mở tới hết hôm nay là 'auto' (như đúng giờ), không xét lượt chấm
      */
-    private function evaluate(string $ym, string $species, array $recs, array $closed, string $startDate, array $s, string $today, bool $flex = false): ?array
+    private function evaluate(string $ym, string $species, array $recs, array $closed, string $startDate, array $s, string $today, bool $flex = false, bool $auto = false): ?array
     {
         $monthStart = $ym.'-01';
         $monthEnd = Carbon::parse($monthStart)->endOfMonth()->toDateString();
@@ -357,7 +361,9 @@ class PetGame
                 $workdays++;
             }
             if ($date <= $to) {
-                $days[] = ['date' => $date, 'kind' => $this->kindOf($recs[$date] ?? [], $date, $isClosed, $today, $flex)];
+                $days[] = ['date' => $date, 'kind' => $auto
+                    ? ($isClosed ? 'closed' : 'auto')
+                    : $this->kindOf($recs[$date] ?? [], $date, $isClosed, $today, $flex)];
             }
         }
 
@@ -378,6 +384,7 @@ class PetGame
             'today' => $today >= $from && $today <= $monthEnd ? ($recs[$today] ?? []) : [],
             'closed_today' => isset($closed[$today]),
             'flex' => $flex,
+            'auto' => $auto,
         ];
     }
 
@@ -493,6 +500,11 @@ class PetGame
         if ($p['mood'] === 'ngu' && ($today['kind'] ?? '') !== 'bonus') {
             return 'Hôm nay cửa hàng nghỉ, '.$name.' ngủ. Không cộng, không trừ điểm.';
         }
+        if ($m['auto'] ?? false) {
+            return $p['stage'] === 3
+                ? 'Bạn không cần chấm công. '.$name.' đã trưởng thành, cuối tháng nhận huy hiệu.'
+                : 'Bạn không cần chấm công, '.($p['stage'] === 0 ? 'trứng' : $name).' tự lớn mỗi ngày tiệm mở.';
+        }
         $who = $p['stage'] === 0 ? 'Trứng' : $name;
         $grow = ($today['exp'] ?? 0) > 0 ? '+'.$today['exp'].' tiến hóa' : 'chưa tiến hóa thêm vì đang yếu';
         $hp = $today['hp'] ?? 0;
@@ -538,6 +550,7 @@ class PetGame
             'ontime' => ['Đ', 'Đúng giờ'], 'bonus' => ['Đ', 'Đi làm ngày nghỉ'], 'late' => ['M', 'Đi muộn / về sớm'],
             'partial' => ['M', 'Nửa công / quên chấm ra'], 'absent' => ['V', 'Vắng'], 'closed' => ['N', 'Cửa hàng nghỉ'],
             'pending' => ['?', 'Chưa chấm công'], 'off' => ['–', 'Chưa bắt đầu'], 'rest' => ['–', 'Không đi làm (theo ca / giờ: không trừ)'],
+            'auto' => ['Đ', 'Tự tăng (không cần chấm công)'],
         ];
         $out = [];
         for ($i = 6; $i >= 0; $i--) {
@@ -612,7 +625,7 @@ class PetGame
     /* ---------------------------------------------------------------- Trang */
 
     /**
-     * Thẻ thú trên trang Chấm công (null = game tắt hoặc người này không cần chấm công).
+     * Thẻ thú trên trang Chấm công (null = game tắt hoặc không có quyền chấm công).
      *
      * @return array<string, mixed>|null
      */
@@ -640,6 +653,7 @@ class PetGame
             'today' => $todayKind ? ['kind' => $todayKind['kind'], 'hp' => $todayKind['hp'], 'exp' => $todayKind['exp']] : null,
             'free_left' => max(0, $s['free_absences'] - $m['free_used']),
             'flex' => $m['flex'], // chấm theo ca / theo giờ: ngày không đi làm không bị trừ
+            'auto' => $m['auto'], // tắt "Cần chấm công": thú tự lớn mỗi ngày tiệm mở, không ốm, không chết
             'tree' => $tree,
             'trees' => PetCatalog::treeOptions(),
         ];

@@ -21,12 +21,14 @@ import './attendance.css';
  *
  * Bố cục (17/12/2026): thẻ chấm công, thẻ thú, lịch tháng, rồi "Theo ngày" (người có quyền xem, tải sau).
  * Điện thoại 1 cột; từ máy tính bảng thẻ chấm công và thẻ thú cạnh nhau, lịch và Theo ngày cả hàng bên dưới.
+ * Người tắt "Cần chấm công" (quyết định #93): chỉ còn thẻ thú ở giữa trang (thú tự lớn), không thẻ chấm, không lịch.
  */
 const props = defineProps({
-    me: { type: Object, required: true }, // { id, mode, mode_label, start_time, half_after, allow_away }
+    me: { type: Object, required: true }, // { id, mode, mode_label, start_time, half_after, allow_away, tracked }
     shop: { type: Object, required: true }, // { lat, lng, radius, address, geocode, punch_from, punch_to }
     today: { type: Object, required: true },
-    month: { type: Object, required: true }, // { value, current, summary, days, records, requests }
+    month: { type: Object, default: null }, // { value, current, summary, days, records, requests, lock }; null = không cần chấm công
+    lockOffer: { type: Object, default: null }, // tháng tự chốt công được lúc này { month, label, deadline, summary, pending }
     requests: { type: Array, default: () => [] }, // yêu cầu sửa giờ gần đây của tôi
     requestFrom: { type: String, default: '' }, // nhân viên chỉ xin sửa từ ngày này
     serverTime: { type: String, required: true },
@@ -39,7 +41,7 @@ const props = defineProps({
 
 const toast = useToast();
 const { geo, start: startGeo, refresh: refreshGeo } = useGeolocation();
-onMounted(startGeo);
+onMounted(() => props.me.tracked && startGeo()); // không cần chấm công thì không xin vị trí
 
 /* ---------- Đồng hồ theo giờ server ---------- */
 const offset = new Date(props.serverTime).getTime() - Date.now();
@@ -159,9 +161,9 @@ watch(
 <template>
     <Head title="Chấm công" />
     <AppLayout title="Chấm công">
-        <div class="cc-page cc-home" :class="{ 'has-pet': pet }">
+        <div class="cc-page cc-home" :class="{ 'has-pet': pet && me.tracked, 'is-auto': !me.tracked }">
             <!-- Thẻ 1: chấm công hôm nay -->
-            <section class="cc-card cc-hero" aria-labelledby="cc-hero-title">
+            <section v-if="me.tracked" class="cc-card cc-hero" aria-labelledby="cc-hero-title">
                 <h2 id="cc-hero-title" class="cc-sr">Chấm công hôm nay</h2>
                 <p id="cc-now" class="cc-time" aria-live="off">{{ clockText }}:{{ secText }}</p>
                 <p class="cc-date">{{ longDate(today.date) }}</p>
@@ -243,11 +245,22 @@ watch(
             </section>
 
             <PetCard v-if="pet" :pet="pet" />
+            <p v-else-if="!me.tracked" class="cc-card cc-auto-note">
+                <i class="pi pi-check-circle" aria-hidden="true" /> Bạn không cần chấm công.
+            </p>
 
             <!-- Thẻ 3: lịch tháng của tôi -->
-            <MonthCalendar :month="month" :me="me" :shifts="today.shifts" :canManage="canManage" :requestFrom="requestFrom" />
+            <MonthCalendar
+                v-if="me.tracked && month"
+                :month="month"
+                :me="me"
+                :shifts="today.shifts"
+                :canManage="canManage"
+                :requestFrom="requestFrom"
+                :lockOffer="lockOffer"
+            />
 
-            <section v-if="requests.length" class="cc-card cc-sec cc-reqs" aria-labelledby="cc-req-mine">
+            <section v-if="me.tracked && requests.length" class="cc-card cc-sec cc-reqs" aria-labelledby="cc-req-mine">
                 <h2 id="cc-req-mine" class="cc-h"><i class="pi pi-inbox" aria-hidden="true" /> Yêu cầu sửa giờ của tôi</h2>
                 <RequestItem v-for="q in requests" :key="q.id" :request="q" own />
             </section>

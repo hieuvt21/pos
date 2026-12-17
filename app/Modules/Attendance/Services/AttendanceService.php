@@ -3,6 +3,7 @@
 namespace App\Modules\Attendance\Services;
 
 use App\Models\User;
+use App\Modules\Attendance\Models\AttendanceLock;
 use App\Modules\Attendance\Models\AttendanceRecord;
 use App\Modules\Attendance\Models\CorrectionRequest;
 use App\Modules\Attendance\Models\Shift;
@@ -32,6 +33,8 @@ class AttendanceService
 {
     /** Nhân viên xin sửa giờ được cho tối đa bao nhiêu ngày trước. */
     public const REQUEST_DAYS = 31;
+
+    public function __construct(private readonly AttendanceLocks $locks) {}
 
     /**
      * Cài đặt áp dụng cho một nhân viên (riêng nếu có, không thì theo cài đặt chung).
@@ -180,6 +183,9 @@ class AttendanceService
                     ];
                     break;
             }
+            if ($settings['away_no_late'] && $where['place'] === AttendanceRecord::AWAY) {
+                $base['late_minutes'] = 0; // công tác không tính muộn (quyết định #94)
+            }
 
             return AttendanceRecord::create($base);
         });
@@ -227,7 +233,7 @@ class AttendanceService
             $open->place = $open->reviewed_at && $open->place === AttendanceRecord::OFFICE
                 ? AttendanceRecord::OFFICE // quản lý đã xác nhận tại cửa hàng thì giữ
                 : Geo::combine($open->in_place, $where['place']);
-            $this->computeTimes($open, $settings['grace_minutes']);
+            $this->refreshLate($open, $settings);
             $open->save();
 
             return $open;
@@ -242,6 +248,7 @@ class AttendanceService
 
     public function reject(AttendanceRecord $record, string $reason, User $actor): AttendanceRecord
     {
+        $this->locks->guard($record->user_id, $record->work_date->toDateString());
         $record->forceFill([
             'status' => AttendanceRecord::REJECTED,
             'reviewed_by' => $actor->id,
@@ -256,6 +263,7 @@ class AttendanceService
 
     public function restore(AttendanceRecord $record, User $actor): AttendanceRecord
     {
+        $this->locks->guard($record->user_id, $record->work_date->toDateString());
         $record->forceFill(['status' => AttendanceRecord::VALID, 'reviewed_by' => $actor->id, 'reviewed_at' => now(), 'review_note' => null]);
         $this->log($record, $actor, 'restore');
         $record->save();
@@ -276,8 +284,10 @@ class AttendanceService
     /** Đổi phân loại (vd GPS sai nhưng nhân viên thực sự ở cửa hàng). */
     public function setPlace(AttendanceRecord $record, string $place, ?string $note, User $actor): AttendanceRecord
     {
+        $this->locks->guard($record->user_id, $record->work_date->toDateString());
         $old = $record->place;
         $record->forceFill(['place' => $place, 'reviewed_by' => $actor->id, 'reviewed_at' => now(), 'review_note' => $this->cleanNote($note)]);
+        $this->refreshLate($record); // đổi sang / khỏi công tác: tính lại muộn, về sớm
         $this->log($record, $actor, 'place', $note, ['place' => [$old, $place]]);
         $record->save();
 
@@ -291,6 +301,7 @@ class AttendanceService
      */
     public function updateTimes(AttendanceRecord $record, array $data, string $reason, User $actor): AttendanceRecord
     {
+        $this->locks->guard($record->user_id, $record->work_date->toDateString());
         $changes = $this->setTimes($record, $data);
         $record->forceFill(['reviewed_by' => $actor->id, 'reviewed_at' => now(), 'review_note' => $this->cleanNote($reason)]);
         $this->log($record, $actor, 'edit', $reason, $changes);
@@ -307,6 +318,7 @@ class AttendanceService
     public function addManual(array $data, string $reason, User $actor): AttendanceRecord
     {
         $user = User::findOrFail($data['user_id']);
+        $this->locks->guard($user->id, $data['date']);
         $profile = $this->profile($user->id);
         [$in, $out] = $this->parseTimes($data['date'], $data['check_in'], $data['check_out'] ?? null, $profile['mode']);
         $this->guardNotFuture($in, $out);
@@ -335,6 +347,7 @@ class AttendanceService
     public function requestCorrection(User $user, array $data): CorrectionRequest
     {
         $date = $data['date'];
+        $this->locks->guard($user->id, $date, staff: true); // tháng đã chốt công: không xin sửa nữa
         $profile = $this->profile($user->id);
         $record = null;
         if (! empty($data['record_id'])) {
@@ -396,6 +409,7 @@ class AttendanceService
         if (! $user) {
             throw ValidationException::withMessages(['request' => 'Tài khoản của nhân viên này không còn.']);
         }
+        $this->locks->guard($user->id, $request->work_date->toDateString());
 
         $record = $this->locked($user->id, function () use ($request, $user, $actor, $note) {
             $request->refresh();
@@ -585,14 +599,10 @@ class AttendanceService
 
         $record->check_in_at = $in;
         $record->check_out_at = $out;
-        $grace = AttendanceSettings::get()['grace_minutes'];
         if ($record->mode === AttendanceRecord::DAILY) {
             $record->workday = $this->dailyWorkday($in, $this->profile((int) $record->user_id)['half_after']);
         }
-        if ($record->expected_start) {
-            $record->late_minutes = $this->lateMinutes($in, $date, substr((string) $record->expected_start, 0, 5), $grace);
-        }
-        $this->computeTimes($record, $grace);
+        $this->refreshLate($record);
 
         $after = ['in' => $in->format('H:i'), 'out' => $out?->format('H:i'), 'shift' => $record->shift_name, 'workday' => $record->workday];
         $changes = [];
@@ -657,11 +667,7 @@ class AttendanceService
             $record->workday = $profile['mode'] === AttendanceRecord::DAILY ? $this->dailyWorkday($in, $profile['half_after']) : null;
             $record->expected_start = $profile['mode'] === AttendanceRecord::DAILY || $existing->isEmpty() ? $profile['start_time'] : null;
         }
-        $grace = AttendanceSettings::get()['grace_minutes'];
-        if ($record->expected_start) {
-            $record->late_minutes = $this->lateMinutes($in, $date, substr((string) $record->expected_start, 0, 5), $grace);
-        }
-        $this->computeTimes($record, $grace);
+        $this->refreshLate($record);
 
         return $record;
     }
@@ -775,6 +781,54 @@ class AttendanceService
     private function locked(int $userId, callable $fn): mixed
     {
         return Cache::lock('attendance.punch.'.$userId, 10)->block(5, fn () => DB::transaction($fn));
+    }
+
+    /**
+     * Tính lại đi trễ (từ giờ vào chuẩn của lượt), về sớm, giờ làm. Bật "Công tác không tính muộn" thì lượt công tác
+     * không trễ, không về sớm (quyết định #94).
+     *
+     * @param  array{grace_minutes: int, away_no_late: bool}|null  $settings
+     */
+    private function refreshLate(AttendanceRecord $r, ?array $settings = null): void
+    {
+        $settings ??= AttendanceSettings::get();
+        $grace = $settings['grace_minutes'];
+        if ($r->expected_start) { // không có giờ vào chuẩn (lượt sau của kiểu theo giờ): không xét trễ
+            $r->late_minutes = $this->lateMinutes($r->check_in_at, $r->work_date->toDateString(), substr((string) $r->expected_start, 0, 5), $grace);
+        }
+        $this->computeTimes($r, $grace);
+        if ($settings['away_no_late'] && $r->place === AttendanceRecord::AWAY) {
+            $r->late_minutes = 0;
+            $r->early_minutes = 0;
+        }
+    }
+
+    /**
+     * Bật / tắt "Công tác không tính muộn": tính lại trễ, về sớm của mọi lượt công tác trong các tháng chưa chốt công.
+     * Tháng đã chốt giữ nguyên.
+     *
+     * @return int số lượt đã đổi
+     */
+    public function recalcAway(): int
+    {
+        $settings = AttendanceSettings::get();
+        $locked = [];
+        foreach (AttendanceLock::whereNotNull('locked_at')->get(['user_id', 'month']) as $l) {
+            $locked[$l->user_id.'|'.$l->month] = true;
+        }
+        $n = 0;
+        foreach (AttendanceRecord::where('place', AttendanceRecord::AWAY)->lazyById(200) as $r) {
+            if (isset($locked[$r->user_id.'|'.$r->work_date->format('Y-m')])) {
+                continue;
+            }
+            $this->refreshLate($r, $settings);
+            if ($r->isDirty(['late_minutes', 'early_minutes'])) {
+                $r->save();
+                $n++;
+            }
+        }
+
+        return $n;
     }
 
     /** Số phút đi trễ: chỉ tính khi trễ hơn số phút cho phép, và tính từ giờ vào chuẩn. */

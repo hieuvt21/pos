@@ -5,6 +5,7 @@ namespace App\Modules\Attendance\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Attendance\Models\AttendanceRecord;
 use App\Modules\Attendance\Models\Shift;
+use App\Modules\Attendance\Services\AttendanceLocks;
 use App\Modules\Attendance\Services\AttendanceReport;
 use App\Modules\Attendance\Services\AttendanceService;
 use App\Modules\Attendance\Services\PetGame;
@@ -23,7 +24,12 @@ use function Illuminate\Support\defer;
 /** Trang Chấm công của nhân viên (dùng chủ yếu trên điện thoại). */
 class AttendanceController extends Controller
 {
-    public function __construct(private readonly AttendanceService $attendance, private readonly AttendanceReport $report, private readonly PetGame $pet) {}
+    public function __construct(
+        private readonly AttendanceService $attendance,
+        private readonly AttendanceReport $report,
+        private readonly PetGame $pet,
+        private readonly AttendanceLocks $locks,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -56,7 +62,11 @@ class AttendanceController extends Controller
             default => $open ? 'out' : 'in',
         };
 
-        $calendar = $this->report->calendar($month, $user->id);
+        // Người tắt "Cần chấm công": chỉ còn thẻ thú (thú tự lớn), không thẻ chấm, không lịch (quyết định #93)
+        $tracked = $profile['tracked'];
+        $calendar = $tracked ? $this->report->calendar($month, $user->id) : null;
+        // Chốt công (quyết định #95): tháng đang xem đã chốt chưa; tháng tự chốt được lúc này (nút "Chốt công tháng M")
+        $offer = $tracked ? $this->locks->offer($user->id) : null;
 
         // Phần "Theo ngày" cuối trang (người có quyền xem): tải sau khi trang đã hiện để chấm công không phải chờ.
         // Đổi ngày thì chỉ tải lại phần này (?date=).
@@ -75,6 +85,7 @@ class AttendanceController extends Controller
                 'start_time' => $profile['start_time'],
                 'half_after' => $profile['mode'] === AttendanceRecord::DAILY ? $profile['half_after'] : null,
                 'allow_away' => $profile['allow_away'], // được chấm ngoài cửa hàng (công tác)
+                'tracked' => $tracked,
             ],
             'shop' => [
                 'lat' => $settings['lat'],
@@ -95,15 +106,23 @@ class AttendanceController extends Controller
                 'suggested_shift_id' => $suggested,
             ],
             // Lịch tháng: ô từng ngày (trạng thái tính ở server như Bảng công), các lượt và yêu cầu sửa của tháng cho khung chi tiết
-            'month' => [
+            'month' => $tracked ? [
                 'value' => $month,
                 'current' => now()->format('Y-m'),
                 'summary' => $calendar['summary'],
                 'days' => $calendar['days'],
                 'records' => $this->report->userMonth($user->id, $month),
                 'requests' => $this->report->requests($user->id, $month),
-            ],
-            'requests' => $this->report->requests($user->id, limit: 10),
+                'lock' => $this->locks->present($user->id, $month), // null = chưa từng chốt
+            ] : null,
+            'lockOffer' => $offer ? [
+                'month' => $offer,
+                'label' => AttendanceLocks::label($offer),
+                'deadline' => date('d/m', strtotime(AttendanceLocks::deadline($offer))),
+                'summary' => $offer === $month ? $calendar['summary'] : $this->report->calendar($offer, $user->id)['summary'],
+                'pending' => $this->locks->pendingCount($user->id, $offer),
+            ] : null,
+            'requests' => $tracked ? $this->report->requests($user->id, limit: 10) : [],
             'requestFrom' => now()->subDays(AttendanceService::REQUEST_DAYS)->toDateString(), // nhân viên chỉ xin sửa trong khoảng này
             'pet' => $this->pet->card($user), // game nuôi thú (null = tắt / không cần chấm công)
             'serverTime' => now()->toIso8601String(),

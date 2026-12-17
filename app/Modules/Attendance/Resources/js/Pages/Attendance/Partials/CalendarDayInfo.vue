@@ -15,6 +15,7 @@ defineProps({
     records: { type: Array, default: () => [] }, // các lượt của ngày (dạng đầy đủ, như RecordLine cần)
     requests: { type: Array, default: () => [] }, // yêu cầu sửa giờ của tôi trong ngày
     editLabel: { type: String, default: '' }, // 'Sửa' / 'Xin sửa'; rỗng = không sửa được ngày này
+    locked: { type: Boolean, default: false }, // tháng đã chốt công: không sửa / xin sửa được
     showTitle: { type: Boolean, default: true },
 });
 const emit = defineEmits(['edit']);
@@ -40,7 +41,8 @@ const emit = defineEmits(['edit']);
 
         <RequestItem v-for="q in requests" :key="q.id" :request="q" own />
 
-        <div v-if="editLabel" class="cc-dayinfo-actions">
+        <p v-if="locked" class="cc-dayinfo-lock"><i class="pi pi-lock" aria-hidden="true" /> Tháng đã chốt công, không sửa được nữa.</p>
+        <div v-else-if="editLabel" class="cc-dayinfo-actions">
             <Button :label="editLabel" icon="pi pi-pencil" size="small" @click="emit('edit')" />
         </div>
     </div>

@@ -16,7 +16,10 @@ const props = defineProps({
 
 const p = computed(() => props.pet);
 // Chú giải 7 ngày qua: người theo ca / theo giờ không có "vắng", ngày không đi làm là "–"
-const legend = computed(() => (p.value.flex ? 'Đ đúng giờ · M muộn · – không đi làm · N nghỉ' : 'Đ đúng giờ · M muộn · V vắng · N nghỉ'));
+const legend = computed(() => {
+    if (p.value.auto) return 'Đ tự lớn (không cần chấm công) · N nghỉ';
+    return p.value.flex ? 'Đ đúng giờ · M muộn · – không đi làm · N nghỉ' : 'Đ đúng giờ · M muộn · V vắng · N nghỉ';
+});
 const hpColor = computed(() => (p.value.hp >= 70 ? '#3E8E5F' : p.value.hp >= 40 ? '#C98A1B' : '#C2543E'));
 // "Mèo · Tháng 1 · Thú nhỡ" (+ tình trạng khi không khỏe, + số lần chết)
 const subline = computed(() => {
@@ -142,7 +145,8 @@ const treeNote = computed(() => {
                         <small aria-hidden="true">{{ d.label }}</small>
                     </li>
                 </ol>
-                <p v-if="p.flex" class="pc-free">Bạn chấm theo ca / theo giờ: ngày không đi làm không bị trừ sức khỏe thú.</p>
+                <p v-if="p.auto" class="pc-free">Bạn không cần chấm công: thú tự lớn mỗi ngày tiệm mở, không ốm, không chết.</p>
+                <p v-else-if="p.flex" class="pc-free">Bạn chấm theo ca / theo giờ: ngày không đi làm không bị trừ sức khỏe thú.</p>
                 <p v-else class="pc-free">Còn {{ p.free_left }} ngày vắng được miễn trong tháng (không trừ sức khỏe thú).</p>
             </div>
         </template>

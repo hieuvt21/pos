@@ -19,7 +19,7 @@ use Illuminate\Support\Collection;
  */
 class AttendanceReport
 {
-    public function __construct(private readonly AttendanceService $attendance) {}
+    public function __construct(private readonly AttendanceService $attendance, private readonly AttendanceLocks $locks) {}
 
     /**
      * Nhân viên cần theo dõi: có quyền chấm công và không bị tắt theo dõi, cộng người đã có công trong kỳ.
@@ -175,17 +175,27 @@ class AttendanceReport
         $startDates = StaffSetting::whereIn('user_id', array_column($staff, 'id'))->whereNotNull('start_date')->pluck('start_date', 'user_id');
         $yesterday = now()->subDay()->toDateString();
 
+        $locks = $this->locks->forMonth($ym, array_column($staff, 'id'));
+
         $rows = [];
         foreach ($staff as $s) {
             $from = max($start->toDateString(), $usedFrom, substr((string) $startDates->get($s['id'], ''), 0, 10));
             $absentFrom = $s['tracked'] ? $from : '9999-12-31';
-            $rows[] = $this->summarize($s, $byUser->get($s['id'], collect()), $pending->get($s['id'], collect()), $dayList, $absentFrom, $yesterday);
+            $rows[] = $this->summarize($s, $byUser->get($s['id'], collect()), $pending->get($s['id'], collect()), $dayList, $absentFrom, $yesterday)
+                + ['lock' => $locks->get($s['id'])?->present()]; // chốt công: null = chưa từng chốt
         }
         foreach ($records->whereNull('user_id')->groupBy('user_name') as $name => $list) {
-            $rows[] = $this->summarize(['id' => null, 'name' => (string) $name, 'avatar_url' => null, 'mode' => $list->first()->mode, 'tracked' => false], $list, collect(), $dayList, '9999-12-31', $yesterday);
+            $rows[] = $this->summarize(['id' => null, 'name' => (string) $name, 'avatar_url' => null, 'mode' => $list->first()->mode, 'tracked' => false], $list, collect(), $dayList, '9999-12-31', $yesterday)
+                + ['lock' => null];
         }
 
-        return ['month' => $ym, 'days' => $dayList, 'rows' => $rows];
+        return [
+            'month' => $ym,
+            'days' => $dayList,
+            'rows' => $rows,
+            'canClose' => AttendanceLocks::canClose($ym), // đã tới ngày làm việc cuối cùng của tháng: chốt được
+            'lastWorkday' => AttendanceLocks::lastWorkday($ym),
+        ];
     }
 
     /**
@@ -313,7 +323,7 @@ class AttendanceReport
         foreach ($data['days'] as $d) {
             $head[] = (string) $d['day'];
         }
-        $head = [...$head, 'Ngày đi làm', 'Công', 'Giờ làm', 'Vắng (ngày)', 'Nửa công (ngày)', 'Tại cửa hàng (lượt)', 'Công tác (ngày)', 'Chưa rõ vị trí (lượt)', 'Đi trễ (lần)', 'Đi trễ (phút)', 'Về sớm (lần)', 'Quên chấm ra', 'Bị từ chối'];
+        $head = [...$head, 'Ngày đi làm', 'Công', 'Giờ làm', 'Vắng (ngày)', 'Nửa công (ngày)', 'Tại cửa hàng (lượt)', 'Công tác (ngày)', 'Chưa rõ vị trí (lượt)', 'Đi trễ (lần)', 'Đi trễ (phút)', 'Về sớm (lần)', 'Quên chấm ra', 'Bị từ chối', 'Chốt công'];
 
         $rows = [$head];
         foreach ($data['rows'] as $r) {
@@ -323,12 +333,23 @@ class AttendanceReport
             }
             $s = $r['summary'];
             $rows[] = [...$line, $s['days'], $s['workdays'], round($s['minutes'] / 60, 1), $s['absent'], $s['half_days'], $s['office'], $s['away_days'], $s['unknown'],
-                $s['late_count'], $s['late_minutes'], $s['early_count'], $s['missing_out'], $s['rejected']];
+                $s['late_count'], $s['late_minutes'], $s['early_count'], $s['missing_out'], $s['rejected'], $this->lockText($r['lock'] ?? null)];
         }
 
-        $widths = [24, 16, ...array_fill(0, count($data['days']), 5), 11, 8, 9, 10, 13, 13, 13, 15, 11, 11, 11, 12, 10];
+        $widths = [24, 16, ...array_fill(0, count($data['days']), 5), 11, 8, 9, 10, 13, 13, 13, 15, 11, 11, 11, 12, 10, 30];
 
         return ['rows' => $rows, 'widths' => $widths, 'numbers' => []];
+    }
+
+    /** Cột "Chốt công" của file Excel. */
+    private function lockText(?array $lock): string
+    {
+        return match (true) {
+            $lock === null => 'Chưa chốt',
+            $lock['locked'] && $lock['auto'] => 'App tự chốt '.$lock['at'],
+            $lock['locked'] => 'Đã chốt '.$lock['at'].($lock['by'] ? ' ('.$lock['by'].')' : ''),
+            default => 'Đã mở chốt, chưa chốt lại',
+        };
     }
 
     /**

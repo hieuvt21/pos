@@ -63,7 +63,7 @@
 .pc-week li { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; }
 .pc-week li small { color: var(--cc-muted, #5b6660); font-size: 0.6875rem; }
 .pc-mark { display: grid; place-items: center; width: 1.875rem; height: 1.875rem; border-radius: 50%; background: #ece9e3; color: #4f5a55; font-size: 0.75rem; font-weight: 700; }
-.pc-mark.is-ontime, .pc-mark.is-bonus { background: #dcefe3; color: #1f5c3d; }
+.pc-mark.is-ontime, .pc-mark.is-bonus, .pc-mark.is-auto { background: #dcefe3; color: #1f5c3d; }
 .pc-mark.is-late, .pc-mark.is-partial { background: #fbe8c8; color: #7a4e06; }
 .pc-mark.is-absent { background: #f7d9d3; color: #8a2e1e; }
 .pc-mark.is-pending { background: #fff; border: 1.5px dashed #c9c1b2; color: #8a8478; }

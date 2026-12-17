@@ -4,6 +4,7 @@ use App\Modules\Attendance\Http\Controllers\AttendanceController;
 use App\Modules\Attendance\Http\Controllers\AttendanceSettingsController;
 use App\Modules\Attendance\Http\Controllers\BoardController;
 use App\Modules\Attendance\Http\Controllers\HolidayController;
+use App\Modules\Attendance\Http\Controllers\LockController;
 use App\Modules\Attendance\Http\Controllers\PetController;
 use App\Modules\Attendance\Http\Controllers\RecordController;
 use App\Modules\Attendance\Http\Controllers\RequestController;
@@ -36,6 +37,16 @@ Route::middleware('auth')->group(function () {
         ->whereNumber('correction')->middleware(['can:attendance.manage', 'throttle:60,1'])->name('attendance.requests.approve');
     Route::post('/attendance/requests/{correction}/reject', [RequestController::class, 'reject'])
         ->whereNumber('correction')->middleware(['can:attendance.manage', 'throttle:60,1'])->name('attendance.requests.reject');
+
+    // Chốt công (quyết định #95): nhân viên tự chốt tháng của mình; quản lý chốt / Mở chốt từng người, Chốt tất cả
+    Route::post('/attendance/lock', [LockController::class, 'own'])
+        ->middleware(['can:attendance.checkin', 'throttle:20,1'])->name('attendance.lock');
+    Route::post('/attendance/locks/all', [LockController::class, 'all'])
+        ->middleware(['can:attendance.manage', 'throttle:20,1'])->name('attendance.locks.all');
+    Route::post('/attendance/locks/{user}', [LockController::class, 'store'])
+        ->whereNumber('user')->middleware(['can:attendance.manage', 'throttle:60,1'])->name('attendance.locks.store');
+    Route::delete('/attendance/locks/{user}', [LockController::class, 'destroy'])
+        ->whereNumber('user')->middleware(['can:attendance.manage', 'throttle:60,1'])->name('attendance.locks.destroy');
 
     // Game nuôi thú: Vườn thú, chọn cây may mắn (cổng attendance.garden = game đang bật + có quyền chấm công)
     Route::get('/attendance/garden', [PetController::class, 'garden'])

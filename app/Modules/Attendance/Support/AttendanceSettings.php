@@ -20,11 +20,12 @@ final class AttendanceSettings
         'punch_to' => null,
         'closed_weekdays' => [7],    // thứ cửa hàng đóng cửa (1 = thứ Hai … 7 = Chủ nhật), không tính vắng
         'allow_view_others' => false,
+        'away_no_late' => false,     // công tác không tính muộn / về sớm (quyết định #94)
         'notify' => true,            // thông báo khi có người chấm công
         'address_source' => Geocoder::OSM, // tra địa chỉ khi chấm ngoài cửa hàng: osm (miễn phí) / google (cần mã) / off
     ];
 
-    /** @return array{lat: ?float, lng: ?float, radius: int, mode: string, start_time: string, grace_minutes: int, half_after: ?string, punch_from: ?string, punch_to: ?string, closed_weekdays: list<int>, allow_view_others: bool, notify: bool, address_source: string} */
+    /** @return array{lat: ?float, lng: ?float, radius: int, mode: string, start_time: string, grace_minutes: int, half_after: ?string, punch_from: ?string, punch_to: ?string, closed_weekdays: list<int>, allow_view_others: bool, away_no_late: bool, notify: bool, address_source: string} */
     public static function get(): array
     {
         $s = Setting::json('attendance', self::DEFAULTS);
@@ -41,6 +42,7 @@ final class AttendanceSettings
             'punch_to' => preg_match('/^\d{2}:\d{2}$/', (string) $s['punch_to']) ? $s['punch_to'] : null,
             'closed_weekdays' => self::weekdays($s['closed_weekdays']),
             'allow_view_others' => (bool) $s['allow_view_others'],
+            'away_no_late' => (bool) $s['away_no_late'],
             'notify' => (bool) $s['notify'],
             'address_source' => in_array($s['address_source'], Geocoder::SOURCES, true) ? $s['address_source'] : Geocoder::OSM,
         ];

@@ -81,6 +81,7 @@ class AttendanceSettingsController extends Controller
             'punch_from' => ['nullable', self::TIME],
             'punch_to' => ['nullable', self::TIME, 'different:punch_from'],
             'allow_view_others' => ['boolean'],
+            'away_no_late' => ['boolean'],
             'notify' => ['boolean'],
         ], [
             'lat.*' => 'Vĩ độ không hợp lệ.',
@@ -95,6 +96,8 @@ class AttendanceSettingsController extends Controller
             'punch_to.*' => 'Giờ kết thúc cho chấm công không hợp lệ.',
         ]);
         $this->guardHalf($data['half_after'] ?? null, $data['start_time']);
+        $awayBefore = AttendanceSettings::get()['away_no_late'];
+        $awayNoLate = (bool) ($data['away_no_late'] ?? $awayBefore);
 
         AttendanceSettings::save([
             'lat' => isset($data['lat']) ? round((float) $data['lat'], 7) : null,
@@ -107,8 +110,16 @@ class AttendanceSettingsController extends Controller
             'punch_from' => $data['punch_from'] ?? null,
             'punch_to' => $data['punch_to'] ?? null,
             'allow_view_others' => (bool) ($data['allow_view_others'] ?? false),
+            'away_no_late' => $awayNoLate,
             'notify' => (bool) ($data['notify'] ?? false),
         ]);
+
+        // Bật / tắt "Công tác không tính muộn": tính lại các lượt công tác của những tháng chưa chốt công
+        if ($awayNoLate !== $awayBefore) {
+            $n = $this->attendance->recalcAway();
+
+            return back()->with('success', 'Đã lưu cài đặt chấm công.'.($n ? ' Đã tính lại đi muộn / về sớm của '.$n.' lượt công tác.' : ''));
+        }
 
         return back()->with('success', 'Đã lưu cài đặt chấm công.');
     }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Attendance\Services\AttendanceLocks;
 use App\Modules\Attendance\Support\PetNotices;
 
 return [
@@ -32,9 +33,10 @@ return [
         'attendance.pet' => ['label' => 'Thú nuôi chấm công: nở, tiến hóa, ốm, chết', 'can' => 'attendance.checkin', 'hint' => 'Chỉ gửi cho chủ thú (game nuôi thú trong Chấm công).'],
     ],
 
-    // Mỗi sáng xem thú của mọi người: báo ốm / chết do vắng (game nuôi thú)
+    // Mỗi sáng xem thú của mọi người: báo ốm / chết do vắng (game nuôi thú); từ ngày 6 tự chốt công tháng trước (quyết định #95)
     'schedules' => [
         [PetNotices::class, 'run'],
+        [AttendanceLocks::class, 'run'],
     ],
 
     // "Theo ngày" không còn là trang riêng: nằm cuối trang Chấm công (quyết định #89), hiện theo cổng `attendance.board`

@@ -1,9 +1,11 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
+import { useToast } from 'primevue/usetoast';
 import Button from 'primevue/button';
 import Drawer from 'primevue/drawer';
 import Popover from 'primevue/popover';
+import AppDialog from '@/Components/AppDialog.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import { formatYmd } from '@/utils/date';
@@ -18,6 +20,7 @@ import './attendance.css';
  * Bảng công tháng: tab Theo ngày (lưới giờ chấm công 1..31, mặc định) và tab Tổng hợp.
  * Bấm một ngày: xem giờ, lý do sửa (chấm vàng), yêu cầu đang chờ; bấm "Sửa" để quản lý sửa ngay
  * hoặc nhân viên gửi yêu cầu sửa. Nhân viên không có quyền xem của mọi người chỉ thấy dòng của mình.
+ * Chốt công (quyết định #95): ổ khóa cạnh tên người đã chốt; quản lý Mở chốt / Chốt lại trong khung chi tiết, "Chốt tất cả" trên thanh công cụ.
  */
 const props = defineProps({
     month: { type: String, required: true },
@@ -31,6 +34,7 @@ const props = defineProps({
     modeLabels: { type: Object, default: () => ({}) },
 });
 
+const toast = useToast();
 const tab = ref('grid');
 const gridWrap = ref(null);
 const todayYmd = (() => {
@@ -59,8 +63,8 @@ const workText = (r) => (r.mode === 'hours' ? `${num(Math.round(r.summary.minute
 const absentSet = computed(() => new Map(props.data.rows.map((r) => [r, new Set(r.absent ?? [])])));
 const isAbsent = (r, i) => absentSet.value.get(r)?.has(props.data.days[i].day) ?? false;
 
-/** Được sửa ngày này không: quản lý sửa mọi người; nhân viên xin sửa ngày của mình trong khoảng cho phép. */
-const canEdit = (r, d) => !!r.id && !d.future && (props.canManage || (r.id === props.me.id && d.date >= props.requestFrom));
+/** Được sửa ngày này không: quản lý sửa mọi người; nhân viên xin sửa ngày của mình trong khoảng cho phép. Tháng đã chốt: không. */
+const canEdit = (r, d) => !!r.id && !d.future && !r.lock?.locked && (props.canManage || (r.id === props.me.id && d.date >= props.requestFrom));
 const canTap = (r, i) => !!r.id && !props.data.days[i].future && (!!r.cells[i] || isAbsent(r, i) || canEdit(r, props.data.days[i]));
 
 const cellTitle = (r, d, c, absent) => {
@@ -79,6 +83,31 @@ const cellTitle = (r, d, c, absent) => {
     if (c?.pending) lines.push(`Chờ duyệt: ${c.pending.check_in}${c.pending.check_out ? ` → ${c.pending.check_out}` : ''} · ${c.pending.reason}`);
     return lines.join('\n');
 };
+
+/* ---------- Chốt công ---------- */
+const lockBusy = ref(false);
+const allOpen = ref(false);
+// Người đang cần chấm công chưa chốt (để hiện nút Chốt tất cả)
+const unlocked = computed(() => props.data.rows.filter((r) => r.id && r.tracked && !r.lock?.locked).length);
+const lockOpts = (done) => ({
+    preserveScroll: true,
+    preserveState: true,
+    onSuccess: done,
+    onError: (e) => toast.add({ severity: 'error', summary: e.month ?? Object.values(e)[0] ?? 'Không thực hiện được.', life: 6000 }),
+    onFinish: () => (lockBusy.value = false),
+});
+function lockRow(row, open) {
+    if (lockBusy.value) return;
+    lockBusy.value = true;
+    const params = { user: row.id, month: props.month };
+    if (open) router.delete(route('attendance.locks.destroy', params), lockOpts());
+    else router.post(route('attendance.locks.store', params), {}, lockOpts());
+}
+function lockAll() {
+    if (lockBusy.value) return;
+    lockBusy.value = true;
+    router.post(route('attendance.locks.all'), { month: props.month }, lockOpts(() => (allOpen.value = false)));
+}
 
 /* ---------- Bấm một ngày: khung nhỏ ---------- */
 const pop = ref();
@@ -190,6 +219,7 @@ const dayInfo = (ymd) => props.data.days.find((d) => d.date === ymd);
                         </Link>
                         <Link v-if="canBoard" :href="`${route('attendance.index')}#theo-ngay`" class="cc-link"><i class="pi pi-users" aria-hidden="true" /> Hôm nay</Link>
                         <Link v-else :href="route('attendance.index')" class="cc-link"><i class="pi pi-map-marker" aria-hidden="true" /> Chấm công</Link>
+                        <Button v-if="canManage && data.canClose && unlocked" label="Chốt tất cả" icon="pi pi-lock" outlined @click="allOpen = true" />
                         <a v-if="canBoard" :href="route('attendance.timesheet.export', { month })" class="p-button p-component p-button-outlined cc-export">
                             <i class="pi pi-file-excel" aria-hidden="true" /> <span>Xuất Excel</span>
                         </a>
@@ -225,7 +255,10 @@ const dayInfo = (ymd) => props.data.days.find((d) => d.date === ymd);
                                     <th scope="row" class="cc-sticky">
                                         <button type="button" class="cc-namebtn is-compact" :disabled="!r.id" @click="openDetail(r)">
                                             <span>
-                                                <strong>{{ r.name }}</strong>
+                                                <strong>
+                                                    <i v-if="r.lock?.locked" class="pi pi-lock cc-name-lock" role="img" :aria-label="r.lock.text" :title="r.lock.text" />
+                                                    {{ r.name }}
+                                                </strong>
                                                 <small class="cc-namestats">Công: {{ workText(r) }}, Muộn: {{ r.summary.late_count }}, Vắng: {{ r.summary.absent }}</small>
                                             </span>
                                         </button>
@@ -308,7 +341,13 @@ const dayInfo = (ymd) => props.data.days.find((d) => d.date === ymd);
                                 <th scope="row" class="cc-sticky">
                                     <button type="button" class="cc-namebtn" :disabled="!r.id" @click="openDetail(r)">
                                         <UserAvatar :name="r.name" :url="r.avatar_url" />
-                                        <span><strong>{{ r.name }}</strong><small>{{ modeLabels[r.mode] }}</small></span>
+                                        <span>
+                                            <strong>
+                                                <i v-if="r.lock?.locked" class="pi pi-lock cc-name-lock" role="img" :aria-label="r.lock.text" :title="r.lock.text" />
+                                                {{ r.name }}
+                                            </strong>
+                                            <small>{{ modeLabels[r.mode] }}</small>
+                                        </span>
                                     </button>
                                 </th>
                                 <td>{{ r.summary.days }}</td>
@@ -357,8 +396,11 @@ const dayInfo = (ymd) => props.data.days.find((d) => d.date === ymd);
                     <span class="cc-ring" aria-hidden="true" />
                     Chờ duyệt: {{ sel.cell.pending.check_in }}{{ sel.cell.pending.check_out ? ` → ${sel.cell.pending.check_out}` : '' }} · “{{ sel.cell.pending.reason }}”
                 </p>
+                <p v-if="sel.row.lock?.locked" class="cc-muted cc-pop-line">
+                    <i class="pi pi-lock" aria-hidden="true" /> Tháng đã chốt công{{ canManage ? '. Mở chốt ở khung Chi tiết.' : ', không sửa được nữa.' }}
+                </p>
                 <div class="cc-pop-actions">
-                    <Button v-if="sel.cell?.count || sel.cell?.pending" label="Chi tiết" icon="pi pi-list" size="small" text @click="detailFromPop" />
+                    <Button v-if="sel.cell?.count || sel.cell?.pending || (canManage && sel.row.lock?.locked)" label="Chi tiết" icon="pi pi-list" size="small" text @click="detailFromPop" />
                     <Button
                         v-if="canEdit(sel.row, sel.day)"
                         :label="canManage ? (sel.cell?.recs?.length ? 'Sửa' : 'Thêm công') : sel.cell?.pending ? 'Gửi lại yêu cầu' : 'Sửa'"
@@ -387,6 +429,32 @@ const dayInfo = (ymd) => props.data.days.find((d) => d.date === ymd);
                     <div><dt>Vắng</dt><dd :class="{ 'is-bad': detail.row.summary.absent }">{{ detail.row.summary.absent }} ngày</dd></div>
                 </dl>
 
+                <div v-if="detail.row.lock?.locked || (canManage && detail.row.tracked && data.canClose)" class="cc-lockbar" :class="{ 'is-locked': detail.row.lock?.locked }">
+                    <p>
+                        <i class="pi" :class="detail.row.lock?.locked ? 'pi-lock' : 'pi-lock-open'" aria-hidden="true" />
+                        {{ detail.row.lock ? detail.row.lock.text : 'Chưa chốt công tháng này' }}
+                    </p>
+                    <template v-if="canManage">
+                        <Button
+                            v-if="detail.row.lock?.locked"
+                            label="Mở chốt"
+                            icon="pi pi-lock-open"
+                            size="small"
+                            outlined
+                            :loading="lockBusy"
+                            @click="lockRow(detail.row, true)"
+                        />
+                        <Button
+                            v-else-if="data.canClose"
+                            :label="detail.row.lock ? 'Chốt lại' : 'Chốt công'"
+                            icon="pi pi-lock"
+                            size="small"
+                            :loading="lockBusy"
+                            @click="lockRow(detail.row, false)"
+                        />
+                    </template>
+                </div>
+
                 <section v-if="detail.requests.length" class="cc-reqs" aria-labelledby="ts-reqs">
                     <h3 id="ts-reqs" class="cc-h"><i class="pi pi-inbox" aria-hidden="true" /> Yêu cầu sửa trong tháng</h3>
                     <RequestItem v-for="q in detail.requests" :key="q.id" :request="q" :canManage="canManage" :own="detailOwn" />
@@ -408,11 +476,24 @@ const dayInfo = (ymd) => props.data.days.find((d) => d.date === ymd);
                         />
                     </p>
                     <RecordLine v-for="rec in d.records" :key="rec.id" :record="rec" :showHistory="canManage || detailOwn">
-                        <template v-if="canManage" #actions><RecordActions :record="rec" :shifts="shifts" quick /></template>
+                        <template v-if="canManage && !detail.row.lock?.locked" #actions><RecordActions :record="rec" :shifts="shifts" quick /></template>
                     </RecordLine>
                 </div>
             </template>
         </Drawer>
+
+        <AppDialog v-model:visible="allOpen" :header="`Chốt công ${monthLabel(month).toLowerCase()}`" :style="{ width: '26rem' }">
+            <p class="cc-lock-text">
+                Chốt cho {{ unlocked }} người đang cần chấm công chưa chốt. Người còn yêu cầu sửa chờ duyệt sẽ được bỏ qua.
+                Sau khi chốt, nhân viên không xin sửa được nữa; muốn sửa thì Mở chốt từng người.
+            </p>
+            <template #footer>
+                <div class="dialog-actions">
+                    <Button label="Hủy" severity="secondary" text @click="allOpen = false" />
+                    <Button label="Chốt tất cả" icon="pi pi-lock" :loading="lockBusy" @click="lockAll" />
+                </div>
+            </template>
+        </AppDialog>
 
         <DayEditDialog
             v-model:visible="edit.open"

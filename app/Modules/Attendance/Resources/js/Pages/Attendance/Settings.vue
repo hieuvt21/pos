@@ -57,6 +57,7 @@ const form = useForm({
     punch_from: props.settings.punch_from ?? '',
     punch_to: props.settings.punch_to ?? '',
     allow_view_others: props.settings.allow_view_others,
+    away_no_late: props.settings.away_no_late,
     notify: props.settings.notify,
 });
 
@@ -102,6 +103,7 @@ function save() {
         punch_from: d.punch_from || null,
         punch_to: d.punch_to || null,
         allow_view_others: d.allow_view_others,
+        away_no_late: d.away_no_late,
         notify: d.notify,
     })).put(route('attendance.settings.update'), { preserveScroll: true });
 }
@@ -363,6 +365,14 @@ function removeKey() {
                         <small v-if="form.errors.punch_to" class="field-error">{{ form.errors.punch_to }}</small>
                     </div>
                 </div>
+
+                <label class="cc-switch">
+                    <ToggleSwitch v-model="form.away_no_late" inputId="st-away-late" />
+                    <span>
+                        <strong>Công tác không tính muộn</strong>
+                        <small>Đi công tác mà chấm công quá giờ cũng không bị tính đi muộn, về sớm. Đổi cài đặt này thì các tháng chưa chốt công được tính lại.</small>
+                    </span>
+                </label>
 
                 <h2 class="cc-h"><i class="pi pi-bell" aria-hidden="true" /> Xem và thông báo</h2>
                 <label class="cc-switch">

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
+import { useToast } from 'primevue/usetoast';
 import Button from 'primevue/button';
 import Menu from 'primevue/menu';
 import Select from 'primevue/select';
@@ -19,6 +20,7 @@ const props = defineProps({
     quick: { type: Boolean, default: false }, // hiện sẵn nút "Xác nhận" cho lượt cần xem
 });
 const emit = defineEmits(['done']);
+const toast = useToast();
 
 const r = computed(() => props.record);
 const menu = ref();
@@ -70,20 +72,28 @@ const opts = (onError) => ({
     onFinish: () => (dialog.busy = false),
 });
 
+// Lỗi không thuộc ô nào trong hộp (vd tháng đã chốt công): báo bằng toast
+const FIELDS = ['check_in', 'check_out', 'note', 'reason'];
+function onError(e) {
+    dialog.errors = e;
+    const other = Object.entries(e).find(([k]) => !FIELDS.includes(k));
+    if (other) toast.add({ severity: 'error', summary: other[1], life: 6000 });
+}
+
 function send(action, note = null) {
-    router.post(route('attendance.records.review', r.value.id), { action, note }, opts((e) => (dialog.errors = e)));
+    router.post(route('attendance.records.review', r.value.id), { action, note }, opts(onError));
 }
 
 function submit() {
     dialog.busy = true;
     if (dialog.type === 'reason') {
-        router.post(route('attendance.records.review', r.value.id), { action: dialog.action, note: dialog.note }, opts((e) => (dialog.errors = e)));
+        router.post(route('attendance.records.review', r.value.id), { action: dialog.action, note: dialog.note }, opts(onError));
         return;
     }
     router.put(
         route('attendance.records.update', r.value.id),
         { check_in: dialog.check_in, check_out: dialog.check_out || null, shift_id: dialog.shift_id, reason: dialog.note },
-        opts((e) => (dialog.errors = e)),
+        opts(onError),
     );
 }
 </script>
