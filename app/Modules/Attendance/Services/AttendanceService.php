@@ -381,7 +381,7 @@ class AttendanceService
             'attendance.request',
             $user->name.' xin '.($record ? 'sửa giờ' : 'thêm công').' ngày '.$request->work_date->format('d/m'),
             $this->requestTimes($request).' · Lý do: '.$request->reason,
-            route('attendance.board', ['date' => $date], false).'#yeu-cau',
+            route('attendance.index', ['date' => $date], false).'#yeu-cau', // phần Theo ngày cuối trang Chấm công
             ['request_id' => $request->id],
             except: $user->id,
         );
@@ -890,7 +890,7 @@ class AttendanceService
             'attendance',
             $title,
             $at->format('H:i').' · '.$where,
-            route('attendance.board', ['date' => $r->work_date->toDateString()], false),
+            route('attendance.index', ['date' => $r->work_date->toDateString()], false).'#theo-ngay',
             array_filter(['record_id' => $r->id, 'place' => $place, 'lat' => $lat, 'lng' => $lng], fn ($v) => $v !== null),
         );
     }

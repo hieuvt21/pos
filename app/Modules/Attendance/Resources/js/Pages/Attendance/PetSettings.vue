@@ -168,7 +168,7 @@ const save = () => form.put(route('attendance.settings.pet.update'), { preserveS
                 <div class="ps-seg" role="group" aria-labelledby="ps-level-label">
                     <button v-for="l in levels" :key="l.value" type="button" :aria-pressed="form.level === l.value" @click="form.level = l.value">{{ l.label }}</button>
                 </div>
-                <p class="cc-muted">{{ levelNote }} Đúng giờ +10 lớn lên, +5 sức khỏe.</p>
+                <p class="cc-muted">{{ levelNote }} Đúng giờ +10 tiến hóa, +5 sức khỏe.</p>
 
                 <div class="ps-row">
                     <span>

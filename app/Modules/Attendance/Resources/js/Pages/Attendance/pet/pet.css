@@ -80,6 +80,10 @@
 /* Nút nhỏ nhưng vùng chạm cao 44px (padding + margin âm không làm thẻ cao thêm) */
 .pc-tree-change { flex: none; margin: -0.8rem -0.5rem; padding: 0.8rem 0.5rem; border: 0; background: none; color: var(--cc-green, var(--app-primary)); font: inherit; font-size: 0.75rem; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .pc-tree-change:focus-visible { outline: 2px solid currentColor; outline-offset: -0.6rem; border-radius: 0.4rem; }
+/* Nút "Xem vườn thú" cuối thẻ: nút phụ viền xanh, cao 44px, phủ cả chiều ngang */
+.pc-garden { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0.5rem 1rem; border: 1px solid var(--cc-green, var(--app-primary)); border-radius: 0.875rem; color: var(--cc-green, var(--app-primary)); font-weight: 700; text-decoration: none; }
+.pc-garden:hover { background: var(--cc-green-soft, var(--app-primary-soft)); }
+.pc-garden:focus-visible { outline: 2px solid var(--cc-green, var(--app-primary)); outline-offset: 2px; }
 .pc-tree-pick { flex-direction: column; align-items: stretch; gap: 0.5rem; padding: 0.625rem 0.75rem; }
 .pc-tree-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
 .pc-tree-btn { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; min-height: 44px; padding: 0.35rem 0.2rem 0.45rem; border: 1.5px solid transparent; border-radius: 0.8rem; background: #fff; font: inherit; font-size: 0.8rem; font-weight: 600; color: inherit; cursor: pointer; }

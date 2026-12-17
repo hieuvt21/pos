@@ -56,7 +56,15 @@ class AttendanceController extends Controller
             default => $open ? 'out' : 'in',
         };
 
-        $summary = $this->report->month($month, [$user->id])['rows'][0]['summary'] ?? null;
+        $calendar = $this->report->calendar($month, $user->id);
+
+        // Phần "Theo ngày" cuối trang (người có quyền xem): tải sau khi trang đã hiện để chấm công không phải chờ.
+        // Đổi ngày thì chỉ tải lại phần này (?date=).
+        $date = (string) $request->query('date');
+        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || $date > $today || strtotime($date) === false) {
+            $date = $today;
+        }
+        $canBoard = $user->can('attendance.board');
 
         return Inertia::render('Attendance/Index', [
             'me' => [
@@ -86,16 +94,21 @@ class AttendanceController extends Controller
                 'shifts' => $shifts,
                 'suggested_shift_id' => $suggested,
             ],
+            // Lịch tháng: ô từng ngày (trạng thái tính ở server như Bảng công), các lượt và yêu cầu sửa của tháng cho khung chi tiết
             'month' => [
                 'value' => $month,
                 'current' => now()->format('Y-m'),
-                'summary' => $summary,
+                'summary' => $calendar['summary'],
+                'days' => $calendar['days'],
                 'records' => $this->report->userMonth($user->id, $month),
+                'requests' => $this->report->requests($user->id, $month),
             ],
             'requests' => $this->report->requests($user->id, limit: 10),
+            'requestFrom' => now()->subDays(AttendanceService::REQUEST_DAYS)->toDateString(), // nhân viên chỉ xin sửa trong khoảng này
             'pet' => $this->pet->card($user), // game nuôi thú (null = tắt / không cần chấm công)
             'serverTime' => now()->toIso8601String(),
-            'canBoard' => $user->can('attendance.board'),
+            'canBoard' => $canBoard,
+            'board' => $canBoard ? Inertia::defer(fn () => $this->report->board($date, $user->can('attendance.manage'))) : null,
             'canSettings' => $user->can('attendance.settings'),
             'canManage' => $user->can('attendance.manage'), // quản lý sửa ngày của mình luôn, không cần gửi yêu cầu
         ]);

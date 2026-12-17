@@ -3,14 +3,13 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { useToast } from 'primevue/usetoast';
 import Button from 'primevue/button';
-import Tag from 'primevue/tag';
 import AppLayout from '@/Layouts/AppLayout.vue';
-import { formatYmd, longDate, parseYmd } from '@/utils/date';
-import DayEditDialog from './Partials/DayEditDialog.vue';
+import { longDate } from '@/utils/date';
+import BoardSection from './Partials/BoardSection.vue';
+import MonthCalendar from './Partials/MonthCalendar.vue';
 import PetCard from './Partials/PetCard.vue';
-import RecordLine from './Partials/RecordLine.vue';
 import RequestItem from './Partials/RequestItem.vue';
-import { WEEKDAY_SHORT, addMonth, classify, duration, inWindow, meters, monthLabel, num, toRec, useGeolocation } from './attendance';
+import { classify, inWindow, meters, num, useGeolocation } from './attendance';
 import './attendance.css';
 
 /**
@@ -18,19 +17,21 @@ import './attendance.css';
  * bấm một nút lớn. Chỉ chấm được khi đã có GPS, trong giờ cho phép, tại cửa hàng
  * (ngoài cửa hàng: chỉ người được cấp quyền công tác, bấm là ghi luôn).
  * Hiện địa chỉ đang đứng (tra OpenStreetMap / Google Maps theo Cài đặt), tại cửa hàng cũng vậy.
- * Chấm sai / quên chấm: bấm "Xin sửa" ở ngày đó để gửi yêu cầu cho quản lý duyệt.
+ * Chấm sai / quên chấm: bấm vào ngày đó trên lịch tháng, chọn "Xin sửa" để gửi yêu cầu cho quản lý duyệt.
  *
- * Bố cục theo bản thiết kế đã chốt (17/12/2026): thẻ chấm công, thẻ thú, thẻ tháng; điện thoại 1 cột,
- * từ máy tính bảng 2 cột (trái: chấm công + tháng, phải: thú), phần còn lại cả hàng bên dưới.
+ * Bố cục (17/12/2026): thẻ chấm công, thẻ thú, lịch tháng, rồi "Theo ngày" (người có quyền xem, tải sau).
+ * Điện thoại 1 cột; từ máy tính bảng thẻ chấm công và thẻ thú cạnh nhau, lịch và Theo ngày cả hàng bên dưới.
  */
 const props = defineProps({
     me: { type: Object, required: true }, // { id, mode, mode_label, start_time, half_after, allow_away }
     shop: { type: Object, required: true }, // { lat, lng, radius, address, geocode, punch_from, punch_to }
     today: { type: Object, required: true },
-    month: { type: Object, required: true }, // { value, current, summary, records }
+    month: { type: Object, required: true }, // { value, current, summary, days, records, requests }
     requests: { type: Array, default: () => [] }, // yêu cầu sửa giờ gần đây của tôi
+    requestFrom: { type: String, default: '' }, // nhân viên chỉ xin sửa từ ngày này
     serverTime: { type: String, required: true },
     canBoard: { type: Boolean, default: false },
+    board: { type: Object, default: null }, // phần Theo ngày: tải sau khi trang đã hiện (Inertia defer)
     canSettings: { type: Boolean, default: false },
     canManage: { type: Boolean, default: false },
     pet: { type: Object, default: null }, // game nuôi thú (null = tắt / không cần chấm công)
@@ -144,60 +145,21 @@ function punch(kind, extra = {}) {
     });
 }
 
-/* ---------- Tháng ---------- */
-const days = computed(() => {
-    const map = new Map();
-    for (const r of props.month.records) {
-        if (!map.has(r.date)) map.set(r.date, []);
-        map.get(r.date).push(r);
-    }
-    // Hôm nay đã có thẻ riêng nên không lặp lại
-    return [...map.entries()]
-        .filter(([date]) => date !== props.today.date)
-        .sort((a, b) => (a[0] < b[0] ? 1 : -1))
-        .map(([date, records]) => ({ date, records }));
-});
-const weekday = (ymd) => WEEKDAY_SHORT[((parseYmd(ymd).getDay() + 6) % 7) + 1];
-function goMonth(n) {
-    router.get(route('attendance.index'), { month: addMonth(props.month.value, n) }, { preserveState: true, preserveScroll: true, only: ['month'] });
-}
-const s = computed(() => props.month.summary ?? {});
-// 3 ô chính: Công (theo giờ: Giờ làm) / Muộn / Vắng; số phụ (chỉ khi có) ghi một dòng nhỏ bên dưới
-const workBox = computed(() =>
-    props.me.mode === 'hours' ? { value: `${num(Math.round((s.value.minutes ?? 0) / 6) / 10)}h`, label: 'Giờ làm' } : { value: num(s.value.workdays), label: 'Công' },
+/* ---------- Theo ngày ---------- */
+// Giữ dữ liệu đã tải để khi trang tải lại (sau khi chấm, duyệt...) phần này không nháy về "Đang tải"
+const boardData = ref(props.board);
+watch(
+    () => props.board,
+    (v) => {
+        if (v) boardData.value = v;
+    },
 );
-const extraStats = computed(() => {
-    const x = s.value;
-    return [
-        { text: `Đi làm ${x.days ?? 0} ngày` },
-        x.minutes && props.me.mode !== 'hours' ? { text: `${duration(x.minutes)} làm việc` } : null,
-        x.half_days ? { text: `Nửa công ${x.half_days} ngày` } : null,
-        x.away_days ? { text: `Công tác ${x.away_days} ngày` } : null,
-        x.missing_out ? { text: `Quên chấm ra ${x.missing_out}`, bad: true } : null,
-        x.rejected ? { text: `Bị từ chối ${x.rejected}`, bad: true } : null,
-    ].filter(Boolean);
-});
-
-/* ---------- Xin sửa giờ một ngày ---------- */
-const edit = ref({ open: false, date: '', records: [] });
-function openEdit(date, records) {
-    edit.value = { open: true, date, records: records.map(toRec) };
-}
 </script>
 
 <template>
     <Head title="Chấm công" />
     <AppLayout title="Chấm công">
         <div class="cc-page cc-home" :class="{ 'has-pet': pet }">
-            <!-- Tiêu đề chỉ hiện khi thanh trên quá hẹp, tiêu đề trên đó bị cắt (dưới 1024px) -->
-            <header class="cc-top">
-                <h2 class="cc-top-title">Chấm công</h2>
-                <Link v-if="pet" :href="route('attendance.garden')" class="cc-pill">
-                    Vườn thú
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-                </Link>
-            </header>
-
             <!-- Thẻ 1: chấm công hôm nay -->
             <section class="cc-card cc-hero" aria-labelledby="cc-hero-title">
                 <h2 id="cc-hero-title" class="cc-sr">Chấm công hôm nay</h2>
@@ -282,69 +244,20 @@ function openEdit(date, records) {
 
             <PetCard v-if="pet" :pet="pet" />
 
-            <!-- Thẻ 3: số liệu tháng -->
-            <section class="cc-card cc-month" aria-labelledby="cc-month-title">
-                <header class="cc-month-head">
-                    <h2 id="cc-month-title">{{ monthLabel(month.value) }}</h2>
-                    <Button icon="pi pi-chevron-left" text rounded aria-label="Tháng trước" @click="goMonth(-1)" />
-                    <Button icon="pi pi-chevron-right" text rounded aria-label="Tháng sau" :disabled="month.value >= month.current" @click="goMonth(1)" />
-                </header>
-                <dl class="cc-nums">
-                    <div><dt>{{ workBox.label }}</dt><dd>{{ workBox.value }}</dd></div>
-                    <div><dt>Muộn</dt><dd>{{ s.late_count ?? 0 }}</dd></div>
-                    <div><dt>Vắng</dt><dd :class="{ 'is-bad': s.absent }">{{ s.absent ?? 0 }}</dd></div>
-                </dl>
-                <p class="cc-extra">
-                    <template v-for="(x, i) in extraStats" :key="i"><template v-if="i"> · </template><span :class="{ 'is-bad': x.bad }">{{ x.text }}</span></template>
-                </p>
-            </section>
+            <!-- Thẻ 3: lịch tháng của tôi -->
+            <MonthCalendar :month="month" :me="me" :shifts="today.shifts" :canManage="canManage" :requestFrom="requestFrom" />
 
-            <!-- Các phần khác: cả hàng bên dưới -->
-            <section v-if="today.records.length" class="cc-card cc-sec" aria-labelledby="cc-today-title">
-                <h2 id="cc-today-title" class="cc-h cc-h-row">
-                    Hôm nay
-                    <Button :label="canManage ? 'Sửa' : 'Xin sửa'" icon="pi pi-pencil" size="small" text class="cc-day-edit" @click="openEdit(today.date, today.records)" />
-                </h2>
-                <RecordLine v-for="r in today.records" :key="r.id" :record="r" />
-            </section>
-
-            <section v-if="requests.length" class="cc-card cc-sec cc-reqs" aria-labelledby="cc-req-title">
-                <h2 id="cc-req-title" class="cc-h"><i class="pi pi-inbox" aria-hidden="true" /> Yêu cầu sửa giờ của tôi</h2>
+            <section v-if="requests.length" class="cc-card cc-sec cc-reqs" aria-labelledby="cc-req-mine">
+                <h2 id="cc-req-mine" class="cc-h"><i class="pi pi-inbox" aria-hidden="true" /> Yêu cầu sửa giờ của tôi</h2>
                 <RequestItem v-for="q in requests" :key="q.id" :request="q" own />
             </section>
 
-            <section class="cc-card cc-sec cc-history" aria-labelledby="cc-history-title">
-                <header class="cc-sec-head">
-                    <h2 id="cc-history-title" class="cc-h">Lịch sử {{ monthLabel(month.value).toLowerCase() }}</h2>
-                    <Link :href="route('attendance.timesheet', { month: month.value })" class="cc-link"><i class="pi pi-table" aria-hidden="true" /> Bảng công</Link>
-                </header>
-                <p class="cc-muted cc-month-tip">
-                    <i class="pi pi-info-circle" aria-hidden="true" /> Chấm sai giờ: bấm “Xin sửa” ở ngày đó. Quên chấm cả ngày: mở
-                    <Link :href="route('attendance.timesheet', { month: month.value })">Bảng công</Link>, bấm vào ngày đó.
-                </p>
-                <p v-if="!days.length" class="cc-empty">{{ month.records.length ? 'Chưa có lượt chấm công nào khác trong tháng.' : 'Chưa có lượt chấm công nào trong tháng.' }}</p>
-                <ol v-else class="cc-days">
-                    <li v-for="d in days" :key="d.date">
-                        <p class="cc-day">
-                            <strong>{{ weekday(d.date) }}</strong> {{ formatYmd(d.date).slice(0, 5) }}
-                            <Tag v-if="d.date === today.date" value="Hôm nay" severity="info" />
-                            <Button :label="canManage ? 'Sửa' : 'Xin sửa'" icon="pi pi-pencil" size="small" text class="cc-day-edit" @click="openEdit(d.date, d.records)" />
-                        </p>
-                        <RecordLine v-for="r in d.records" :key="r.id" :record="r" />
-                    </li>
-                </ol>
+            <!-- Theo ngày: cả cửa hàng, người có quyền xem -->
+            <section v-if="canBoard" id="theo-ngay" class="cc-board" aria-labelledby="cc-board-title">
+                <h2 id="cc-board-title" class="cc-board-title"><i class="pi pi-users" aria-hidden="true" /> Theo ngày</h2>
+                <BoardSection v-if="boardData" :board="boardData" />
+                <p v-else class="cc-card cc-empty" role="status"><i class="pi pi-spin pi-spinner" aria-hidden="true" /> Đang tải…</p>
             </section>
         </div>
-
-        <DayEditDialog
-            v-model:visible="edit.open"
-            :date="edit.date"
-            :userId="me.id"
-            :userName="me.name"
-            :mode="me.mode"
-            :records="edit.records"
-            :shifts="today.shifts"
-            :asManager="canManage"
-        />
     </AppLayout>
 </template>

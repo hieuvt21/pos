@@ -17,7 +17,8 @@
    Màu riêng của trang đặt thành biến --cc-*: muốn đổi sang màu chủ đề chỉ cần sửa ở đây
    (vd --cc-green: var(--p-primary-700); --cc-green-soft: var(--app-primary-soft)). */
 .cc-page,
-.app-content:has(> .cc-home) {
+.app-content:has(> .cc-home),
+.cc-cal-sheet {
     --cc-bg: #f7f4ee;          /* nền trang, ô số liệu */
     --cc-text: #24302a;
     --cc-text-2: #4a554f;      /* chữ phụ đậm */
@@ -41,7 +42,16 @@
     gap: 0.875rem;
     max-width: 32.5rem;
     color: var(--cc-text);
-    /* Nút, link của PrimeVue và của app bên trong trang dùng màu xanh của trang thay màu chủ đề */
+}
+/* Nút, link của PrimeVue và của app bên trong trang (và trong khung trượt chi tiết ngày, gắn vào body) dùng màu xanh của trang */
+.cc-home,
+.cc-cal-sheet {
+    --p-button-primary-background: var(--cc-green);
+    --p-button-primary-border-color: var(--cc-green);
+    --p-button-primary-hover-background: var(--cc-green-hover);
+    --p-button-primary-hover-border-color: var(--cc-green-hover);
+    --p-button-primary-active-background: var(--cc-green-hover);
+    --p-button-primary-active-border-color: var(--cc-green-hover);
     --app-primary: var(--cc-green);
     --app-primary-soft: var(--cc-green-soft);
     --p-button-text-primary-color: var(--cc-green);
@@ -56,12 +66,6 @@
 .cc-card { padding: 1rem; border: 1px solid var(--cc-line); border-radius: 1.25rem; background: var(--cc-card); }
 .cc-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
-/* Hàng đầu: tiêu đề (chỉ khi thanh trên quá hẹp) + nút Vườn thú */
-.cc-top { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
-.cc-top-title { margin: 0; font-size: 1.1875rem; font-weight: 700; }
-.cc-pill { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2.75rem; margin-left: auto; padding: 0 0.875rem; border-radius: 999px; background: var(--cc-green-soft); color: var(--cc-green); font-size: 0.875rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
-.cc-pill:hover { color: var(--cc-green-hover); background: color-mix(in srgb, var(--cc-green-soft) 80%, var(--cc-green) 20%); }
-.cc-pill:focus-visible { outline: 2px solid var(--cc-green); outline-offset: 2px; }
 
 /* Thẻ 1: đồng hồ, vị trí, nút chấm */
 .cc-hero { display: flex; flex-direction: column; align-items: center; gap: 0.625rem; padding: 1.25rem; text-align: center; }
@@ -92,9 +96,6 @@
 .cc-half-note { margin: 0.4rem 0 0; font-size: 0.82rem; color: var(--app-muted); }
 .cc-h-row { justify-content: space-between; }
 .cc-day-edit { margin-left: auto; }
-.cc-month-tip { margin: 0 0 0.75rem; }
-.cc-month-tip .pi { margin-right: 0.3rem; vertical-align: -1px; }
-.cc-month-tip a { color: var(--cc-green, var(--app-primary)); font-weight: 600; }
 
 .cc-shifts { list-style: none; width: 100%; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; text-align: left; }
 .cc-shifts li { display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.6rem 0.55rem 0.85rem; border: 1px solid var(--cc-line, var(--app-line)); border-radius: 0.8rem; background: #fff; }
@@ -104,8 +105,8 @@
 .cc-shift-state { font-size: 0.85rem; font-weight: 600; color: #1d4ed8; white-space: nowrap; }
 .cc-shift-state.is-done { color: #166534; }
 
-/* Thẻ 3: số liệu tháng */
-.cc-month { display: flex; flex-direction: column; gap: 0.75rem; }
+/* Thẻ 3: lịch tháng (số liệu tháng ở trên, các ô ngày bên dưới) */
+.cc-cal { display: flex; flex-direction: column; gap: 0.75rem; }
 .cc-month-head { display: flex; align-items: center; gap: 0.125rem; margin: -0.5rem -0.5rem -0.5rem 0; }
 .cc-month-head h2 { margin: 0 auto 0 0; font-size: 1rem; font-weight: 700; }
 .cc-month-head .p-button { width: 2.75rem; height: 2.75rem; color: var(--cc-muted); }
@@ -114,24 +115,107 @@
 .cc-nums dd { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .cc-nums dt { color: var(--cc-muted); font-size: 0.75rem; }
 .cc-extra { margin: 0; color: var(--cc-muted); font-size: 0.75rem; line-height: 1.5; }
-.cc-month .is-bad { color: var(--cc-bad) !important; }
+.cc-cal .is-bad { color: var(--cc-bad) !important; }
 
-/* Các thẻ khác (hôm nay, yêu cầu, lịch sử tháng) */
+/* Lưới ngày: 7 cột thứ Hai → Chủ nhật. Màu ô theo trạng thái server tính (không tính lại ở trình duyệt) */
+.cc-cal-wrap { position: relative; }
+.cc-cal-week, .cc-cal-grid { list-style: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.25rem; margin: 0; padding: 0; }
+.cc-cal-week { margin-bottom: 0.25rem; color: var(--cc-muted); font-size: 0.6875rem; font-weight: 700; text-align: center; }
+.cc-cal-day {
+    position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0.0625rem; width: 100%; min-height: 3.5rem;
+    padding: 0.25rem 0.1875rem; border: 1px solid transparent; border-radius: 0.625rem; background: var(--cc-bg); color: var(--cc-text);
+    font: inherit; text-align: left; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+button.cc-cal-day:hover { filter: brightness(0.96); }
+.cc-cal-day:focus-visible { outline: 2px solid var(--cc-green); outline-offset: 1px; }
+.cc-cal-day.is-ontime { background: #dcefe3; color: #1f5c3d; }
+.cc-cal-day.is-late { background: var(--cc-warn-bg); color: var(--cc-warn); }
+.cc-cal-day.is-absent { background: var(--cc-bad-bg); color: var(--cc-bad); }
+.cc-cal-day.is-off { background: var(--cc-grey-bg); color: var(--cc-grey); }
+.cc-cal-day.is-future { background: transparent; border-color: var(--cc-line); color: var(--cc-muted); cursor: default; }
+.cc-cal-day.is-future.is-off { background: var(--cc-grey-bg); border-color: transparent; }
+.cc-cal-day.is-today { border: 2px solid var(--cc-text); }
+.cc-cal-day.is-pending { border: 1.5px dashed currentColor; }
+.cc-cal-day.is-today.is-pending { border-width: 2px; border-color: var(--cc-text); }
+.cc-cal-day.is-sel { box-shadow: 0 0 0 2px var(--cc-green); }
+.cc-cal-top { display: flex; align-items: baseline; justify-content: space-between; gap: 0.125rem; min-width: 0; }
+.cc-cal-n { font-size: 0.8125rem; font-weight: 700; line-height: 1.2; }
+.cc-cal-tag { overflow: hidden; font-size: 0.625rem; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+.cc-cal-t { font-size: 0.6875rem; font-weight: 600; line-height: 1.25; }
+/* Đã sửa / đã duyệt yêu cầu sửa: chấm vàng nhỏ ở góc dưới (khác nền vàng của ngày muộn) */
+.cc-cal-dot { position: absolute; right: 0.25rem; bottom: 0.25rem; width: 0.4375rem; height: 0.4375rem; border-radius: 50%; background: #d4a017; box-shadow: 0 0 0 1.5px #fff; }
+
+/* Khung chi tiết nổi cạnh ô (máy tính có chuột) */
+.cc-cal-panel {
+    position: absolute; z-index: 20; max-height: min(28rem, 70vh); overflow-y: auto; padding: 0.875rem 1rem;
+    border: 1px solid var(--cc-line); border-radius: 1rem; background: #fff; box-shadow: 0 12px 32px rgba(36, 48, 42, 0.18);
+}
+.cc-cal-panel:focus-visible { outline: 2px solid var(--cc-green); outline-offset: 2px; }
+.cc-cal-panel .cc-dayinfo-title { padding-right: 2rem; } /* chừa chỗ nút Đóng (khi đã bấm giữ khung) */
+.cc-cal-close.p-button { position: absolute; top: 0.375rem; right: 0.375rem; width: 2.25rem; height: 2.25rem; color: var(--cc-muted); }
+.cc-cal-sheet.p-drawer { border-radius: 1.25rem 1.25rem 0 0; }
+.cc-cal-sheet .p-drawer-title { font-size: 1rem; }
+.cc-dayinfo { display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.9rem; color: var(--cc-text); }
+.cc-dayinfo p { margin: 0; }
+.cc-dayinfo-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.5rem; }
+.cc-dayinfo-state { padding: 0.125rem 0.5rem; border-radius: 999px; background: var(--cc-bg); font-size: 0.75rem; font-weight: 700; }
+.cc-dayinfo-state.is-ontime { background: #dcefe3; color: #1f5c3d; }
+.cc-dayinfo-state.is-late, .cc-dayinfo-state.is-away { background: var(--cc-warn-bg); color: var(--cc-warn); }
+.cc-dayinfo-state.is-absent { background: var(--cc-bad-bg); color: var(--cc-bad); }
+.cc-dayinfo-state.is-off { background: var(--cc-grey-bg); color: var(--cc-grey); }
+.cc-dayinfo .cc-rec { padding: 0.5rem 0; border-top: 1px dashed var(--cc-line); }
+.cc-dayinfo-empty { padding: 0.25rem 0; }
+.cc-dayinfo-actions { display: flex; justify-content: flex-end; }
+.cc-dayinfo-actions .p-button { min-height: 2.75rem; padding-inline: 1rem; }
+.cc-cal-sheet .cc-dayinfo-actions .p-button { width: 100%; }
+.cc-dayinfo .cc-req-actions .p-button { min-height: 2.75rem; } /* Hủy yêu cầu: đủ lớn để chạm */
+
+/* Chú thích + dòng cuối thẻ lịch */
+.cc-cal-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin: 0; padding: 0; color: var(--cc-muted); font-size: 0.75rem; }
+.cc-cal-legend li { display: inline-flex; align-items: center; gap: 0.3125rem; }
+.cc-cal-legend i { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 0.25rem; background: var(--cc-bg); }
+.cc-cal-legend i.is-ontime { background: #dcefe3; border: 1px solid #1f5c3d55; }
+.cc-cal-legend i.is-late { background: var(--cc-warn-bg); border: 1px solid #7a4e0655; }
+.cc-cal-legend i.is-absent { background: var(--cc-bad-bg); border: 1px solid #8a2e1e55; }
+.cc-cal-legend i.is-off { background: var(--cc-grey-bg); border: 1px solid #4f5a5555; }
+.cc-cal-legend i.is-pending { background: transparent; border: 1.5px dashed var(--cc-muted); }
+.cc-cal-legend i.cc-cal-dot { position: static; width: 0.4375rem; height: 0.4375rem; border-radius: 50%; background: #d4a017; box-shadow: none; }
+.cc-cal-legend b { color: var(--cc-text-2); font-size: 0.6875rem; }
+.cc-cal-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 0.75rem; margin: -0.25rem 0 -0.5rem; }
+.cc-cal-foot .cc-muted { font-size: 0.75rem; }
+.cc-cal-foot .cc-link { min-height: 2.75rem; }
+
+/* Các thẻ khác (yêu cầu sửa giờ của tôi) */
 .cc-home .cc-sec { padding: 1rem; }
 .cc-home .cc-sec-head { margin-bottom: 0.25rem; }
 
-/* Từ máy tính bảng: 2 cột (trái: chấm công + tháng, phải: thú), phần còn lại cả hàng bên dưới */
+/* Theo ngày (cuối trang, người có quyền xem): cùng kiểu thẻ với trang */
+.cc-board { display: flex; flex-direction: column; gap: 0.75rem; scroll-margin-top: 4.5rem; }
+.cc-board-title { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0 0; font-size: 1.0625rem; font-weight: 700; }
+.cc-board-title .pi { color: var(--cc-green); }
+.cc-board-body { display: flex; flex-direction: column; gap: 0.75rem; transition: opacity 0.15s; }
+.cc-board-body.is-loading { opacity: 0.55; pointer-events: none; }
+.cc-board .cc-card { padding: 0; }
+.cc-board-bar { overflow: hidden; }
+.cc-board-bar .cc-toolbar { display: flex; flex-wrap: wrap; align-items: center; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--cc-line); }
+.cc-board .cc-review { padding: 1rem; border-color: #f2c98a; scroll-margin-top: 4.5rem; }
+.cc-board .cc-person { padding: 0.75rem 0.875rem; }
+.cc-board .cc-empty { padding: 1.25rem 1rem; }
+.cc-board .app-chip { min-height: 2.75rem; }
+
+/* Từ máy tính bảng: thẻ chấm công và thẻ thú cạnh nhau; lịch, Theo ngày cả hàng bên dưới */
 @media (min-width: 768px) {
-    .cc-home.has-pet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; max-width: 65rem; }
-    .cc-home.has-pet > * { grid-column: 1 / -1; }
-    .cc-home.has-pet > .cc-hero { grid-column: 1; grid-row: 2; }
-    .cc-home.has-pet > .cc-month { grid-column: 1; grid-row: 3; }
-    .cc-home.has-pet > .pc-card { grid-column: 2; grid-row: 2 / span 2; }
-}
-/* Máy tính: tiêu đề đã hiện đủ trên thanh trên */
-@media (min-width: 1024px) {
-    .cc-top-title { display: none; }
-    .cc-top:not(:has(.cc-pill)) { display: none; }
+    .cc-home { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; max-width: 65rem; }
+    .cc-home > * { grid-column: 1 / -1; }
+    .cc-home > .cc-hero { width: 100%; max-width: 32.5rem; justify-self: center; }
+    .cc-home.has-pet > .cc-hero { grid-column: 1; grid-row: 1; max-width: none; align-self: stretch; }
+    .cc-home.has-pet > .pc-card { grid-column: 2; grid-row: 1; }
+    .cc-cal-day { min-height: 4.5rem; padding: 0.375rem 0.5rem; gap: 0.125rem; border-radius: 0.75rem; }
+    .cc-cal-n { font-size: 0.9375rem; }
+    .cc-cal-tag { font-size: 0.75rem; }
+    .cc-cal-t { font-size: 0.8125rem; }
+    .cc-cal-week { font-size: 0.75rem; }
+    .cc-cal-week, .cc-cal-grid { gap: 0.375rem; }
 }
 @media (max-width: 767px) {
     .cc-home { padding-inline: 0.75rem; }

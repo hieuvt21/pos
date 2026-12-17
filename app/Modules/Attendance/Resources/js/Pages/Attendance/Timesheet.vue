@@ -185,10 +185,10 @@ const dayInfo = (ymd) => props.data.days.find((d) => d.date === ymd);
                         <button type="button" role="tab" class="app-chip" :class="{ 'is-on': tab === 'summary' }" :aria-selected="tab === 'summary'" @click="tab = 'summary'">Tổng hợp</button>
                     </div>
                     <div class="cc-toolbar-end">
-                        <Link v-if="canManage && pendingTotal" :href="`${route('attendance.board')}#yeu-cau`" class="cc-link cc-link-warn">
+                        <Link v-if="canManage && pendingTotal" :href="`${route('attendance.index')}#yeu-cau`" class="cc-link cc-link-warn">
                             <i class="pi pi-inbox" aria-hidden="true" /> Chờ duyệt ({{ pendingTotal }})
                         </Link>
-                        <Link v-if="canBoard" :href="route('attendance.board')" class="cc-link"><i class="pi pi-users" aria-hidden="true" /> Hôm nay</Link>
+                        <Link v-if="canBoard" :href="`${route('attendance.index')}#theo-ngay`" class="cc-link"><i class="pi pi-users" aria-hidden="true" /> Hôm nay</Link>
                         <Link v-else :href="route('attendance.index')" class="cc-link"><i class="pi pi-map-marker" aria-hidden="true" /> Chấm công</Link>
                         <a v-if="canBoard" :href="route('attendance.timesheet.export', { month })" class="p-button p-component p-button-outlined cc-export">
                             <i class="pi pi-file-excel" aria-hidden="true" /> <span>Xuất Excel</span>

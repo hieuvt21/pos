@@ -4,6 +4,7 @@ namespace App\Modules\Attendance\Services;
 
 use App\Modules\Attendance\Models\AttendanceRecord;
 use App\Modules\Attendance\Models\CorrectionRequest;
+use App\Modules\Attendance\Models\Shift;
 use App\Modules\Attendance\Models\StaffSetting;
 use App\Modules\Attendance\Support\ClosedDays;
 use App\Modules\Core\Support\StaffDirectory;
@@ -188,6 +189,87 @@ class AttendanceReport
     }
 
     /**
+     * Lịch tháng của một nhân viên (trang Chấm công): mỗi ngày một ô gọn, tính như Bảng công (dùng lại month()).
+     * state: ontime = đi làm đúng giờ (xanh) · late = trễ / về sớm / nửa công / quên chấm ra (vàng)
+     *        · absent = vắng (đỏ) · off = cửa hàng nghỉ, ngày lễ (xám) · none = chưa tới, chưa tính, chưa chấm hôm nay.
+     *
+     * @return array{days: list<array<string, mixed>>, summary: ?array<string, mixed>}
+     */
+    public function calendar(string $ym, int $userId): array
+    {
+        $data = $this->month($ym, [$userId]);
+        $row = $data['rows'][0] ?? null;
+        $absent = array_flip($row['absent'] ?? []);
+        $today = now()->toDateString();
+
+        $days = [];
+        foreach ($data['days'] as $i => $d) {
+            $c = $row['cells'][$i] ?? null;
+            $worked = $c !== null && $c['count'] > 0;
+            // Ngày vàng: ghi lý do chính (đi muộn trước, rồi về sớm, nửa công, quên chấm ra)
+            $warn = $worked ? match (true) {
+                $c['late'] => 'Đi muộn',
+                $c['early'] => 'Về sớm',
+                $c['half'] => 'Nửa công',
+                $c['missing_out'] => 'Quên chấm ra',
+                default => null,
+            } : null;
+            $state = match (true) {
+                $worked => $warn !== null ? 'late' : 'ontime',
+                isset($absent[$d['day']]) => 'absent',
+                $d['closed'] => 'off',
+                default => 'none',
+            };
+            $days[] = [
+                'day' => $d['day'],
+                'date' => $d['date'],
+                'weekday' => $d['weekday'],
+                'state' => $state,
+                'label' => match ($state) {
+                    'ontime' => 'Đúng giờ',
+                    'late' => $warn,
+                    'absent' => 'Vắng',
+                    'off' => $d['holiday'] !== null ? 'Nghỉ lễ' : 'Cửa hàng nghỉ',
+                    default => $d['future'] ? 'Chưa tới' : 'Chưa chấm công',
+                },
+                'today' => $d['date'] === $today,
+                'future' => $d['future'],
+                'closed' => $d['closed'],
+                'holiday' => $d['holiday'], // tên ngày lễ: ô ghi "Lễ"
+                'in' => $worked ? $c['in'] : null,
+                'out' => $worked ? $c['out'] : null,
+                'more' => $worked ? $c['count'] - 1 : 0, // theo ca / theo giờ: số lượt thêm ngoài lượt đầu
+                'away' => $worked && $c['away'], // có lượt công tác: ô ghi "CT"
+                'rejected' => (bool) ($c['rejected'] ?? false),
+                'edits' => $c['edits'] ?? [], // đã sửa / đã duyệt: chấm vàng nhỏ ở góc
+                'pending' => ($c['pending'] ?? null) !== null, // đang chờ duyệt yêu cầu sửa: viền nét đứt
+            ];
+        }
+
+        return ['days' => $days, 'summary' => $row['summary'] ?? null];
+    }
+
+    /**
+     * Phần "Theo ngày" ở cuối trang Chấm công: ai đã vào, ai chưa, ai công tác;
+     * quản lý thấy thêm yêu cầu sửa giờ chờ duyệt, danh sách cần xem và dữ liệu cho các khung Thêm công / Sửa.
+     */
+    public function board(string $date, bool $canManage): array
+    {
+        return [
+            'date' => $date,
+            'today' => now()->toDateString(),
+            'day' => $this->day($date, $canManage),
+            'closed' => ClosedDays::label($date), // tên ngày nghỉ (Chủ nhật, Tết...) nếu cửa hàng nghỉ
+            'review' => $canManage ? $this->needsReview() : [],
+            'requests' => $canManage ? $this->requests(pendingOnly: true) : [],
+            'canManage' => $canManage,
+            'shifts' => $canManage ? $this->attendance->shifts(false)->map(fn (Shift $s) => $s->toOption())->values()->all() : [],
+            'staffOptions' => $canManage ? array_map(fn ($s) => ['id' => $s['id'], 'name' => $s['name'], 'mode' => $s['mode']], $this->staff()) : [],
+            'modeLabels' => AttendanceRecord::MODE_LABELS,
+        ];
+    }
+
+    /**
      * Yêu cầu sửa giờ: đang chờ (cho quản lý), hoặc của một nhân viên (mới nhất trước).
      *
      * @return list<array<string, mixed>>
@@ -291,6 +373,7 @@ class AttendanceReport
                 'away' => $ok->contains(fn (AttendanceRecord $r) => $r->place === AttendanceRecord::AWAY),
                 'unknown' => $ok->contains(fn (AttendanceRecord $r) => $r->place === AttendanceRecord::UNKNOWN),
                 'late' => $ok->contains(fn (AttendanceRecord $r) => $r->late_minutes > 0),
+                'early' => $ok->contains(fn (AttendanceRecord $r) => $r->early_minutes > 0),
                 'missing_out' => $ok->contains(fn (AttendanceRecord $r) => $r->missingOut()),
                 'open' => $ok->contains(fn (AttendanceRecord $r) => $r->state() === 'open'),
                 'rejected' => $list->isNotEmpty() && $ok->isEmpty(),

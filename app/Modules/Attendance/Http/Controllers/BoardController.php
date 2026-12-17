@@ -3,40 +3,20 @@
 namespace App\Modules\Attendance\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Modules\Attendance\Models\AttendanceRecord;
-use App\Modules\Attendance\Models\Shift;
-use App\Modules\Attendance\Services\AttendanceReport;
-use App\Modules\Attendance\Services\AttendanceService;
-use App\Modules\Attendance\Support\ClosedDays;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
-use Inertia\Response;
 
-/** Trang "Theo ngày": ai đã vào, ai chưa, ai công tác; danh sách cần xem và yêu cầu sửa giờ cho quản lý. */
+/**
+ * Đường dẫn cũ của trang "Theo ngày". Từ 17/12/2026 phần này nằm cuối trang Chấm công (quyết định #89):
+ * chuyển về đó, giữ ngày đang xem, cuộn tới phần Theo ngày (hoặc tới mục Yêu cầu sửa giờ khi có #yeu-cau).
+ */
 class BoardController extends Controller
 {
-    public function __construct(private readonly AttendanceService $attendance, private readonly AttendanceReport $report) {}
-
-    public function index(Request $request): Response
+    public function index(Request $request): RedirectResponse
     {
-        $today = now()->toDateString();
         $date = (string) $request->query('date');
-        if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || $date > $today || strtotime($date) === false) {
-            $date = $today;
-        }
-        $canManage = $request->user()->can('attendance.manage');
+        $params = preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ? ['date' => $date] : [];
 
-        return Inertia::render('Attendance/Board', [
-            'date' => $date,
-            'today' => $today,
-            'day' => $this->report->day($date, $canManage),
-            'closed' => ClosedDays::label($date), // tên ngày nghỉ (Chủ nhật, Tết...) nếu cửa hàng nghỉ
-            'review' => $canManage ? $this->report->needsReview() : [],
-            'requests' => $canManage ? $this->report->requests(pendingOnly: true) : [],
-            'canManage' => $canManage,
-            'shifts' => $canManage ? $this->attendance->shifts(false)->map(fn (Shift $s) => $s->toOption())->values() : [],
-            'staffOptions' => $canManage ? array_map(fn ($s) => ['id' => $s['id'], 'name' => $s['name'], 'mode' => $s['mode']], $this->report->staff()) : [],
-            'modeLabels' => AttendanceRecord::MODE_LABELS,
-        ]);
+        return redirect()->to(route('attendance.index', $params).'#theo-ngay');
     }
 }

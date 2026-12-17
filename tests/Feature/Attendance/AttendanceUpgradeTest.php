@@ -194,8 +194,8 @@ it('yêu cầu sửa giờ: nhân viên gửi, gửi lại thay yêu cầu cũ, 
 
     // Nhân viên không tự duyệt được; quản lý thấy ở trang Theo ngày
     $this->actingAs($this->cashier)->post(route('attendance.requests.approve', $reqs[1]))->assertForbidden();
-    $this->actingAs($this->manager)->get(route('attendance.board'))
-        ->assertInertia(fn ($page) => $page->has('requests', 1)->where('requests.0.old.in', '08:15'));
+    $this->actingAs($this->manager)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->loadDeferredProps(fn ($reload) => $reload->has('board.requests', 1)->where('board.requests.0.old.in', '08:15')));
 
     $this->actingAs($this->manager)->post(route('attendance.requests.approve', $reqs[1]))->assertSessionHas('success');
     $rec->refresh();
@@ -355,7 +355,7 @@ it('địa chỉ: mặc định OpenStreetMap (không cần mã), tra sau khi ch
     expect(AttendanceRecord::where('user_id', $this->other->id)->sole()->in_address)->toBe('Nhà sách, 17 Trần Nguyên Hãn, Hoàn Kiếm, Hà Nội');
 
     // Tên nguồn chỉ ghi nhỏ ở Cài đặt chấm công, không hiện ở các trang khác
-    $this->actingAs($this->manager)->get(route('attendance.board'))->assertInertia(fn ($page) => $page->missing('geoCredit'));
+    $this->actingAs($this->manager)->get(route('attendance.index'))->assertInertia(fn ($page) => $page->missing('geoCredit'));
     $this->actingAs($this->manager)->get(route('attendance.timesheet'))->assertInertia(fn ($page) => $page->missing('geoCredit'));
     $this->actingAs($this->cashier)->get(route('attendance.index'))
         ->assertInertia(fn ($page) => $page->where('shop.geocode', true)->missing('shop.geo_credit'));

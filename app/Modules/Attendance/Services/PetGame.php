@@ -470,7 +470,7 @@ class PetGame
             'grow_text' => match (true) {
                 $hi === null => 'Đã trưởng thành',
                 $st === 0 => $grow.'% tới lúc nở',
-                $mood === 'om' => $grow.'% · đang ngừng lớn',
+                $mood === 'om' => $grow.'% · đang ngừng tiến hóa',
                 default => $grow.'% tới '.$next,
             },
             'deaths' => $m['deaths'],
@@ -494,7 +494,7 @@ class PetGame
             return 'Hôm nay cửa hàng nghỉ, '.$name.' ngủ. Không cộng, không trừ điểm.';
         }
         $who = $p['stage'] === 0 ? 'Trứng' : $name;
-        $grow = ($today['exp'] ?? 0) > 0 ? '+'.$today['exp'].' lớn lên' : 'chưa lớn thêm vì đang yếu';
+        $grow = ($today['exp'] ?? 0) > 0 ? '+'.$today['exp'].' tiến hóa' : 'chưa tiến hóa thêm vì đang yếu';
         $hp = $today['hp'] ?? 0;
         // Ngày nhiều lượt (theo ca / theo giờ): cộng phút trễ, phút về sớm của mọi lượt trong ngày
         $lateMin = array_sum(array_map(fn ($r) => (int) $r->late_minutes, $m['today']));
@@ -504,7 +504,7 @@ class PetGame
             'ontime' => 'Chấm công lúc '.$at.', đúng giờ! '.$who.' được '.$grow.', +'.$hp.' sức khỏe.',
             'late' => 'Hôm nay '.$why.', '.$who.' '.$grow.' nhưng mất '.abs($hp).' sức khỏe.',
             'partial' => 'Hôm nay chỉ được nửa công, '.$who.' '.$grow.' nhưng mất '.abs($hp).' sức khỏe.',
-            'bonus' => 'Đi làm cả ngày nghỉ! '.$who.' được +'.($today['exp'] ?? 0).' lớn lên.',
+            'bonus' => 'Đi làm cả ngày nghỉ! '.$who.' được +'.($today['exp'] ?? 0).' tiến hóa.',
             default => null,
         };
         if ($msg !== null) {
@@ -512,7 +512,7 @@ class PetGame
         }
 
         return match (true) {
-            $p['mood'] === 'om' => $name.' đang ốm nên ngừng lớn. Đi làm đúng giờ vài ngày để '.$name.' khỏe lại.',
+            $p['mood'] === 'om' => $name.' đang ốm nên ngừng tiến hóa. Đi làm đúng giờ vài ngày để '.$name.' khỏe lại.',
             $p['mood'] === 'met' => $name.' hơi mệt. Hôm nay đến đúng giờ nhé!',
             $p['stage'] === 0 => 'Trứng đang được ấp. Đi làm đều và đúng giờ để trứng nở nhé!',
             $p['stage'] === 3 => $name.' đã trưởng thành! Giữ tới cuối tháng, không để chết là có huy hiệu.',
@@ -783,11 +783,11 @@ class PetGame
             [$title, $body] = match (true) {
                 $m['deaths'] > (int) $mark->deaths => [$name.' đã chết vì thiếu sức khỏe', 'Ngày mai bạn nhận trứng mới. Đi làm đều, đúng giờ để thú khỏe.'],
                 $p['stage'] > (int) $mark->stage && $m['deaths'] === (int) $mark->deaths => match ($p['stage']) {
-                    1 => ['Trứng đã nở: chào '.$name.'!', 'Đi làm đúng giờ để '.$name.' lớn nhanh.'],
+                    1 => ['Trứng đã nở: chào '.$name.'!', 'Đi làm đúng giờ để '.$name.' tiến hóa nhanh.'],
                     3 => [$name.' đã trưởng thành!', 'Giữ tới cuối tháng, không để chết là có huy hiệu tháng.'],
-                    default => [$name.' đã lớn thành '.$p['stage_name'], 'Còn '.(PetCatalog::STAGES[$p['stage'] + 1] ?? '').' nữa là xong tháng.'],
+                    default => [$name.' đã tiến hóa thành '.$p['stage_name'], 'Còn '.(PetCatalog::STAGES[$p['stage'] + 1] ?? '').' nữa là xong tháng.'],
                 },
-                $health === 'om' && $mark->mood !== 'om' => [$name.' đang ốm', 'Ốm thì thú ngừng lớn. Đi làm đúng giờ vài ngày để '.$name.' khỏe lại.'],
+                $health === 'om' && $mark->mood !== 'om' => [$name.' đang ốm', 'Ốm thì thú ngừng tiến hóa. Đi làm đúng giờ vài ngày để '.$name.' khỏe lại.'],
                 default => [null, null],
             };
             if ($title !== null) {

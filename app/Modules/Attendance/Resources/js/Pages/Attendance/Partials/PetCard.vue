@@ -1,12 +1,12 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import PetArt from '../pet/PetArt.vue';
 import TreeArt from '../pet/TreeArt.vue';
 import '../pet/pet.css';
 
 /**
- * Thẻ thú nuôi trên trang Chấm công: con thú tháng này, sức khỏe, lớn lên, câu thú nói, 7 ngày qua, cây Tết cả năm.
+ * Thẻ thú nuôi trên trang Chấm công: con thú tháng này, sức khỏe, tiến hóa, câu thú nói, 7 ngày qua, cây Tết cả năm.
  * Vừa chấm công xong thì thú nhảy lên kèm số điểm (nhớ lần xem trước trong sessionStorage vì trang tải lại sau khi chấm).
  * Khung tên (Đồng / Bạc / Vàng / Kim cương) hiện bằng viền màu quanh ô thú, không ghi chữ; chạm vào thú thì hiện tên khung.
  */
@@ -62,7 +62,7 @@ onMounted(() => {
         later(() => {
             jump();
             floats.value = [
-                t.exp ? { cls: 'is-exp', text: `+${t.exp} lớn` } : null,
+                t.exp ? { cls: 'is-exp', text: `+${t.exp} tiến hóa` } : null,
                 t.hp ? { cls: `is-hp${t.hp < 0 ? ' is-minus' : ''}`, text: `${t.hp > 0 ? '+' : '−'}${Math.abs(t.hp)} sức khỏe` } : null,
             ].filter(Boolean);
             later(() => (floats.value = []), 1700);
@@ -124,8 +124,8 @@ const treeNote = computed(() => {
                         </div>
                     </div>
                     <div class="pc-stat">
-                        <div class="pc-bar"><span>Lớn lên</span><span>{{ p.grow_text }}</span></div>
-                        <div class="pc-meter" role="meter" aria-label="Lớn lên" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="p.grow">
+                        <div class="pc-bar"><span>Tiến hóa</span><span>{{ p.grow_text }}</span></div>
+                        <div class="pc-meter" role="meter" aria-label="Tiến hóa" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="p.grow">
                             <i class="is-grow" :style="{ width: `${p.grow}%` }" />
                         </div>
                     </div>
@@ -191,5 +191,7 @@ const treeNote = computed(() => {
                 </div>
             </div>
         </div>
+
+        <Link :href="route('attendance.garden')" class="pc-garden"><i class="pi pi-heart" aria-hidden="true" /> Xem vườn thú</Link>
     </section>
 </template>

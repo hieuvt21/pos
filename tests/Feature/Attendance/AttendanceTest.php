@@ -2,6 +2,8 @@
 
 use App\Models\User;
 use App\Modules\Attendance\Models\AttendanceRecord;
+use App\Modules\Attendance\Models\CorrectionRequest;
+use App\Modules\Attendance\Models\Holiday;
 use App\Modules\Attendance\Models\Shift;
 use App\Modules\Attendance\Models\StaffSetting;
 use App\Modules\Attendance\Services\AttendanceReport;
@@ -252,7 +254,8 @@ it('lượt công tác của người được cấp quyền không vào Cần x
     $r = AttendanceRecord::sole();
     expect($r->place)->toBe('away')->and($r->needsReview())->toBeFalse()
         ->and($report->needsReview())->toBe([])->and($report->needsReviewCount())->toBe(0);
-    $this->actingAs($this->manager)->get(route('attendance.board'))->assertInertia(fn ($page) => $page->where('review', []));
+    $this->actingAs($this->manager)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->loadDeferredProps(fn ($reload) => $reload->where('board.review', [])));
 
     StaffSetting::where('user_id', $this->cashier->id)->update(['allow_away' => false]);
     expect($r->refresh()->needsReview())->toBeTrue()->and($report->needsReviewCount())->toBe(1);
@@ -291,7 +294,7 @@ it('thông báo khi chấm công: gửi quản lý, không gửi chính mình; b
     $n = AppNotification::where('user_id', $this->manager->id)->sole();
     expect($n->title)->toBe('Thu ngân Lan đã chấm công')
         ->and($n->body)->toStartWith('08:15 · Công tác, cách')
-        ->and($n->url)->toBe('/attendance/board?date=2026-12-15')
+        ->and($n->url)->toBe('/attendance?date=2026-12-15#theo-ngay')
         ->and($n->data['lat'])->toBe(CC_LAT + 0.009);
     expect(AppNotification::where('user_id', $this->cashier->id)->count())->toBe(0)
         ->and(AppNotification::where('user_id', $this->other->id)->count())->toBe(0);
@@ -317,13 +320,19 @@ it('xem của mọi người: mặc định chỉ quản lý; bật cài đặt 
             ->has('data.rows', 1)->where('data.rows.0.id', $this->cashier->id));
     $this->actingAs($this->cashier)->getJson(route('attendance.timesheet.user', ['user' => $this->other->id]))->assertForbidden();
     $this->actingAs($this->cashier)->getJson(route('attendance.timesheet.user', ['user' => $this->cashier->id]))->assertOk();
-    $this->actingAs($this->manager)->get(route('attendance.board'))->assertOk();
+    // Phần Theo ngày (cuối trang Chấm công) chỉ có dữ liệu cho người được xem
+    $this->actingAs($this->cashier)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->where('canBoard', false)->where('board', null));
+    $this->actingAs($this->manager)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->where('canBoard', true)->missing('board')
+            ->loadDeferredProps(fn ($reload) => $reload->where('board.canManage', true)->where('board.date', '2026-12-15')));
 
     AttendanceSettings::save(['allow_view_others' => true]);
     ccPunch($this->other, 'in', ccHere());
-    $this->actingAs($this->cashier)->get(route('attendance.board'))->assertOk()
-        ->assertInertia(fn ($page) => $page->component('Attendance/Board', false)->where('canManage', false)->where('review', [])
-            ->where('day.counts.present', 1));
+    $this->actingAs($this->cashier)->get(route('attendance.index'))->assertOk()
+        ->assertInertia(fn ($page) => $page->component('Attendance/Index', false)->where('canBoard', true)
+            ->loadDeferredProps(fn ($reload) => $reload->where('board.canManage', false)->where('board.review', [])
+                ->where('board.requests', [])->where('board.day.counts.present', 1)));
     $this->actingAs($this->cashier)->post(route('attendance.records.store'), [])->assertForbidden();
 });
 
@@ -407,4 +416,62 @@ it('đổi kiểu chấm không làm đổi các lượt đã chấm', function 
     $this->travelTo(now()->addDay()->setTime(8, 0));
     expect(fn () => app(AttendanceService::class)->checkIn($this->cashier, ccHere()))->not->toThrow(ValidationException::class);
     expect(AttendanceRecord::latest('id')->first()->mode)->toBe('hours');
+});
+
+it('trang Theo ngày cũ chuyển về cuối trang Chấm công (giữ ngày); đổi ngày ở đó chỉ tải lại phần Theo ngày', function () {
+    // Menu không còn mục "Theo ngày" (kể cả quản lý)
+    $labels = collect(app(ModuleRegistry::class)->navigation($this->manager))->pluck('items')->flatten(1)->pluck('label');
+    expect($labels)->toContain('Chấm công')->toContain('Bảng công')->not->toContain('Theo ngày');
+
+    $this->actingAs($this->manager)->get(route('attendance.board'))->assertRedirect(route('attendance.index').'#theo-ngay');
+    $this->actingAs($this->manager)->get(route('attendance.board', ['date' => '2026-12-10']))
+        ->assertRedirect(route('attendance.index', ['date' => '2026-12-10']).'#theo-ngay');
+
+    ccPunch($this->cashier, 'in', ccHere());
+    $this->actingAs($this->manager)->get(route('attendance.index', ['date' => '2026-12-14']))
+        ->assertInertia(fn ($page) => $page->loadDeferredProps(fn ($reload) => $reload->where('board.date', '2026-12-14')->where('board.day.counts.present', 0)));
+    // Ngày tương lai, sai định dạng: về hôm nay
+    $this->actingAs($this->manager)->get(route('attendance.index', ['date' => '2026-12-20']))
+        ->assertInertia(fn ($page) => $page->loadDeferredProps(fn ($reload) => $reload->where('board.date', '2026-12-15')->where('board.day.counts.present', 1)));
+});
+
+it('lịch tháng trên trang Chấm công: đúng giờ xanh, muộn vàng, vắng đỏ, nghỉ / lễ xám, công tác CT, giờ vào ra', function () {
+    StaffSetting::create(['user_id' => $this->cashier->id, 'allow_away' => true]);
+    Holiday::create(['name' => 'Nghỉ bù', 'start_date' => '2026-12-08', 'end_date' => '2026-12-08']);
+    $at = fn (int $day, int $h, int $m) => $this->travelTo(now()->setDate(2026, 12, $day)->setTime($h, $m));
+
+    $at(1, 7, 55);
+    ccPunch($this->cashier, 'in', ccHere())->assertSessionHas('success');
+    $at(2, 8, 20);
+    ccPunch($this->cashier, 'in', ccHere())->assertSessionHas('success');
+    $at(3, 7, 58);
+    ccPunch($this->cashier, 'in', ccHere(0.009, 20))->assertSessionHas('success'); // công tác
+    $at(15, 8, 0);
+
+    $this->actingAs($this->cashier)->get(route('attendance.index'))->assertOk()
+        ->assertInertia(fn ($page) => $page->has('month.days', 31)->where('month.summary.absent', 8)->where('month.summary.late_count', 1)
+            ->where('month.days.0', fn ($d) => $d['state'] === 'ontime' && $d['label'] === 'Đúng giờ' && $d['in'] === '07:55' && $d['out'] === null && ! $d['away'])
+            ->where('month.days.1', fn ($d) => $d['state'] === 'late' && $d['label'] === 'Đi muộn' && $d['in'] === '08:20')
+            ->where('month.days.2', fn ($d) => $d['state'] === 'ontime' && $d['away'] === true)
+            ->where('month.days.3', fn ($d) => $d['state'] === 'absent' && $d['in'] === null)
+            ->where('month.days.5', fn ($d) => $d['state'] === 'off' && $d['holiday'] === null) // Chủ nhật
+            ->where('month.days.7', fn ($d) => $d['state'] === 'off' && $d['holiday'] === 'Nghỉ bù' && $d['label'] === 'Nghỉ lễ')
+            ->where('month.days.14', fn ($d) => $d['state'] === 'none' && $d['today'] === true && $d['label'] === 'Chưa chấm công')
+            ->where('month.days.15', fn ($d) => $d['future'] === true && $d['state'] === 'none')
+            ->has('month.records', 3)->where('month.requests', [])->where('requestFrom', '2026-11-14'));
+
+    // Xin sửa ngày muộn: ô có viền chờ duyệt; quản lý duyệt thì ô xanh và có chấm "đã sửa"
+    $rec = AttendanceRecord::whereDate('work_date', '2026-12-02')->sole();
+    $this->actingAs($this->cashier)->post(route('attendance.requests.store'), [
+        'date' => '2026-12-02', 'record_id' => $rec->id, 'check_in' => '07:59', 'reason' => 'Quên điện thoại',
+    ])->assertSessionHas('success');
+    $this->actingAs($this->cashier)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->where('month.days.1.pending', true)->has('month.requests', 1));
+    $this->actingAs($this->manager)->post(route('attendance.requests.approve', CorrectionRequest::sole()))->assertSessionHas('success');
+    $this->actingAs($this->cashier)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->where('month.days.1', fn ($d) => $d['state'] === 'ontime' && ! $d['pending'] && count($d['edits']) === 1 && $d['in'] === '07:59'));
+
+    // Xem tháng trước: chưa dùng chấm công nên không tính vắng
+    $this->actingAs($this->cashier)->get(route('attendance.index', ['month' => '2026-11']))
+        ->assertInertia(fn ($page) => $page->where('month.value', '2026-11')->has('month.days', 30)->where('month.summary.absent', 0));
 });
