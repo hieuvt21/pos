@@ -97,32 +97,24 @@
     .pc-tree-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 
-/* ---- Vườn thú ---- */
-.vt-kicker { margin: 0; color: #9a6b12; font-size: 0.82rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
-.vt-title { margin: 0.15rem 0 0.25rem; font-size: 1.6rem; font-weight: 700; }
-.vt-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
-.vt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); gap: 0.65rem; margin: 0.9rem 0 0; padding: 0.65rem; border-radius: 1.1rem; background: #e9f3e6; list-style: none; }
-.vt-grid li { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; padding: 0.6rem 0.4rem 0.7rem; border-radius: 0.9rem; background: rgba(255, 255, 255, 0.78); text-align: center; }
-.vt-grid li.is-me { box-shadow: inset 0 0 0 2px var(--app-primary); }
-.vt-pet { display: grid; place-items: center; width: 6.5rem; height: 6.5rem; padding: 0; border: 0; border-radius: 1.1rem; background: #eef5ea; cursor: pointer; }
-.vt-pet:focus-visible { outline: 2px solid var(--app-primary); outline-offset: 2px; }
-.vt-walk { animation: vtWalk 9s ease-in-out infinite; }
-@keyframes vtWalk { 0%, 100% { transform: translateX(0); } 30%, 45% { transform: translateX(8px); } 75%, 90% { transform: translateX(-7px); } }
-.vt-name { display: block; max-width: 100%; margin-top: 0.15rem; font-size: 0.86rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vt-grid small { color: var(--app-muted); font-size: 0.76rem; }
+/* ---- Vườn thú (cảnh chuồng ở zoo.css) ---- */
+.vt-page { max-width: 65rem; }
+.vt-scene { display: flex; flex-direction: column; gap: 0.625rem; overflow: visible; }
+.vt-line { margin: 0; color: #5b4a22; font-size: 0.9375rem; font-weight: 600; line-height: 1.45; }
+.vt-line strong { color: var(--cc-text, #24302a); font-weight: 800; }
+.vt-hint { margin: 0; }
+.vt-settings { align-self: center; }
+@media (max-width: 767px) {
+    .vt-scene { padding: 0.75rem 0.5rem; }
+    .vt-line, .vt-hint { padding-inline: 0.25rem; }
+}
 .vt-status { padding: 0.05rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: #dcefe3; color: #1f5c3d; }
 .vt-status.is-met { background: #fbe8c8; color: #7a4e06; }
 .vt-status.is-om, .vt-status.is-chet { background: #f7d9d3; color: #8a2e1e; }
 .vt-status.is-ngu { background: #e5e9f2; color: #3f4c66; }
-.vt-trees { background: #fff8e6; }
-.vt-tree-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)); gap: 0.6rem; margin: 0.75rem 0 0; padding: 0; list-style: none; }
-.vt-tree-grid li { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.5rem 0.3rem 0.65rem; border-radius: 0.9rem; background: #fff; text-align: center; }
-.vt-tree-grid strong { font-size: 0.86rem; }
-.vt-tree-grid small { color: var(--app-muted); font-size: 0.76rem; }
-.vt-none { display: grid; place-items: center; width: 5.5rem; height: 5.5rem; border-radius: 50%; border: 2px dashed #c9c1b2; color: #8a8478; font-size: 0.75rem; font-weight: 600; }
 .vt-frames { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin: 0.5rem 0 0; padding: 0; list-style: none; }
 .vt-frames li { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2rem; font-size: 0.86rem; font-weight: 600; }
-.vt-frame-sw { flex: none; width: 1.75rem; height: 1.75rem; border-radius: 0.5rem; background: #eef5ea; }
+.vt-frame-sw { flex: none; width: 2.25rem; height: 1.25rem; border: 2.5px solid var(--frame); border-radius: 999px; background: #fff; }
 .vt-badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 4.6rem), 1fr)); gap: 0.6rem 0.4rem; margin: 0.75rem 0 0; padding: 0; list-style: none; }
 .vt-badges li { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; text-align: center; }
 .vt-badges small { color: var(--app-muted); font-size: 0.72rem; line-height: 1.25; }
@@ -173,5 +165,5 @@
 .cc-pet-link:hover strong { text-decoration: underline; }
 
 @media (prefers-reduced-motion: reduce) {
-    .ct-sway, .ct-fall, .ct-fall2, .pa-khoe, .pa-met, .pa-om, .pa-chet, .pa-ngu, .pa-jump, .pa-wobble, .vt-walk, .pc-float { animation: none; }
+    .ct-sway, .ct-fall, .ct-fall2, .pa-khoe, .pa-met, .pa-om, .pa-chet, .pa-ngu, .pa-jump, .pa-wobble, .pc-float { animation: none; }
 }

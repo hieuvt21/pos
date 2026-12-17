@@ -235,6 +235,25 @@ it('Vườn thú: mọi người xem được thú của nhau; tắt cho xem th�
     $this->actingAs($this->cashier)->get(route('attendance.index'))->assertInertia(fn ($page) => $page->where('pet', null));
 });
 
+it('Vườn thú: tên ngắn trên đầu thú (trùng thì thêm chữ đầu, vẫn trùng thì đánh số), có sức khỏe và tiến hóa', function () {
+    expect(PetGame::shortNames([1 => 'Nguyễn Văn An', 2 => 'Trần Bình', 3 => 'Lê An', 4 => 'Quản trị viên', 5 => 'Phạm An', 6 => 'Phan An', 7 => 'Mai']))
+        ->toBe([1 => 'An (N.V.)', 2 => 'Bình', 3 => 'An (L.)', 4 => 'Quản trị viên', 5 => 'An (P.)', 6 => 'An (P.) 2', 7 => 'Mai']);
+
+    $an = pgUser('cashier', 'Nguyễn Văn An');
+    pgUser('cashier', 'Lê Thị An');
+    // 16 ngày đúng giờ => 160 điểm, mốc 100 / 200 => Thú nhỡ, 60% tới Trưởng thành
+    foreach (pgWorkdays(1, 19) as $d) {
+        pgDay($an, $d);
+    }
+    $this->actingAs($an)->get(route('attendance.garden'))->assertOk()
+        ->assertInertia(fn ($page) => $page->has('pets', 6)
+            ->where('pets.0.me', true)->where('pets.0.short', 'An (N.V.)')->where('pets.0.species_name', 'Mèo')
+            ->where('pets.0.stage', 2)->where('pets.0.hp', 100)->where('pets.0.grow', 60)->where('pets.0.grow_text', '60% tới Trưởng thành')
+            ->where('pets', fn ($pets) => collect($pets)->pluck('short', 'name')->only(['Lê Thị An', 'Thu ngân Lan', 'Quản lý Hà'])->sortKeys()->all()
+                === ['Lê Thị An' => 'An (L.T.)', 'Quản lý Hà' => 'Hà', 'Thu ngân Lan' => 'Lan'])
+            ->where('trees', fn ($trees) => collect($trees)->firstWhere('user_id', $an->id)['short'] === 'An (N.V.)'));
+});
+
 it('cây may mắn: tự chọn khi còn hạt giống, cả tiệm chung thì không chọn; lộc cộng khi tháng đã chốt', function () {
     $this->actingAs($this->cashier)->post(route('attendance.garden.tree'), ['tree' => 'lan'])->assertSessionHas('success');
     expect(PetTree::where('user_id', $this->cashier->id)->value('tree'))->toBe('lan');

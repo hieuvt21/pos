@@ -667,7 +667,7 @@ class PetGame
             $base = ['user_id' => $pl['id'], 'name' => $pl['name'], 'avatar_url' => $pl['avatar_url'], 'me' => $pl['id'] === $viewer->id];
             if ($m !== null) {
                 $p = $this->present($m, $mine);
-                $pets[] = $base + array_intersect_key($p, array_flip(['species', 'pet_name', 'stage', 'stage_name', 'mood', 'mood_name', 'frame']));
+                $pets[] = $base + array_intersect_key($p, array_flip(['species', 'species_name', 'pet_name', 'stage', 'stage_name', 'mood', 'mood_name', 'hp', 'grow', 'grow_text', 'frame']));
             }
             $t = $this->tree($pl['id'], $mine, $s, $picks[$pl['id']] ?? null);
             if ($t && ! isset($t['upcoming'])) {
@@ -675,6 +675,10 @@ class PetGame
             }
         }
         usort($pets, fn ($a, $b) => [$b['me'], $b['stage'], $a['name']] <=> [$a['me'], $a['stage'], $b['name']]);
+        // Tên ngắn trên đầu thú / chậu cây (tính trên những người đang hiện)
+        $short = self::shortNames(array_column([...$pets, ...$trees], 'name', 'user_id'));
+        $pets = array_map(fn ($p) => $p + ['short' => $short[$p['user_id']]], $pets);
+        $trees = array_map(fn ($t) => $t + ['short' => $short[$t['user_id']]], $trees);
 
         // Bộ sưu tập năm nay của người xem
         $collection = [];
@@ -717,6 +721,43 @@ class PetGame
             'frames' => PetCatalog::FRAMES,
             'all' => $all,
         ];
+    }
+
+    /**
+     * Tên ngắn hiện trên đầu thú / chậu cây ở Vườn thú: chữ cuối của tên ("Nguyễn Văn An" → "An").
+     * Trùng nhau thì thêm chữ đầu các chữ trước ("An (N.V.)"), vẫn trùng thì thêm số thứ tự ("An 2").
+     * Chữ cuối viết thường (không phải tên người, vd "Quản trị viên") thì giữ cả tên.
+     *
+     * @param  array<int, string>  $names  user_id => tên đầy đủ
+     * @return array<int, string> user_id => tên ngắn
+     */
+    public static function shortNames(array $names): array
+    {
+        $words = [];
+        $short = [];
+        foreach ($names as $id => $name) {
+            $w = preg_split('/\s+/u', trim((string) $name), -1, PREG_SPLIT_NO_EMPTY) ?: ['?'];
+            $last = end($w);
+            $words[$id] = $w;
+            $short[$id] = count($w) > 1 && mb_strtolower($last) === $last && mb_strtoupper($last) !== $last ? implode(' ', $w) : $last;
+        }
+        $key = fn (string $s) => mb_strtolower($s);
+        $count = array_count_values(array_map($key, $short));
+        foreach ($short as $id => $s) {
+            $w = $words[$id];
+            if ($count[$key($s)] > 1 && count($w) > 1 && $s === end($w)) {
+                $short[$id] = $s.' ('.implode('', array_map(fn ($x) => mb_strtoupper(mb_substr($x, 0, 1)).'.', array_slice($w, 0, -1))).')';
+            }
+        }
+        $seen = [];
+        foreach ($short as $id => $s) {
+            $n = $seen[$key($s)] = ($seen[$key($s)] ?? 0) + 1;
+            if ($n > 1) {
+                $short[$id] = $s.' '.$n;
+            }
+        }
+
+        return $short;
     }
 
     /** Số ngày làm việc còn lại trong tháng (tính cả hôm nay). */
