@@ -3,7 +3,7 @@
 namespace App\Modules\Attendance\Support;
 
 /**
- * Danh mục của game nuôi thú chấm công: loài thú tháng, cây Tết cả năm, mốc lớn, khung tên, độ khó.
+ * Danh mục của game nuôi thú chấm công: linh vật (loài thú) từng tháng, cây may mắn cả năm, mốc lớn, khung tên, độ khó.
  * Thêm loài / cây mới: thêm một mục ở đây + phần vẽ trong `Pages/Attendance/pet/petArt.js` / `treeArt.js`;
  * loài mới tự hiện trong Cài đặt game và được thêm vào vòng bốc.
  */
@@ -46,7 +46,7 @@ final class PetCatalog
         'hard' => ['label' => 'Khó', 'absent' => 35, 'late' => 15, 'partial' => 8, 'note' => 'Trừ nặng: vắng −35, muộn −15.'],
     ];
 
-    /** Cây Tết cả năm. Thứ tự = vòng xoay khi cả tiệm trồng chung một cây (2027 Đào, 2028 Mai ...). */
+    /** Cây may mắn cả năm (trước gọi là cây Tết). Thứ tự = vòng xoay khi cả tiệm trồng chung một cây (2027 Đào, 2028 Mai ...). */
     public const TREES = [
         'dao' => ['name' => 'Đào', 'fruit' => false],
         'mai' => ['name' => 'Mai', 'fruit' => false],

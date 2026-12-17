@@ -8,7 +8,7 @@ import './attendance.css';
 import './pet/pet.css';
 
 /**
- * Vườn thú: thú tháng này của mọi người (chỉ hình và tình trạng, không hiện số lần muộn), cây Tết cả năm,
+ * Vườn thú: thú tháng này của mọi người (chỉ hình và tình trạng, không hiện số lần muộn), cây may mắn cả năm,
  * khung viền (viền màu quanh ô thú, có chú giải màu), bộ sưu tập huy hiệu tháng của mình. Chạm vào thú để chào (thú nhảy lên).
  */
 const props = defineProps({
@@ -54,7 +54,7 @@ const BADGE_TEXT = { missed: 'Chưa đạt', now: 'Đang nuôi', future: '?', no
             <section class="app-panel cc-sec" aria-labelledby="vt-title">
                 <div class="vt-head">
                     <div>
-                        <p class="vt-kicker">{{ month.label }} · Loài của tháng</p>
+                        <p class="vt-kicker">{{ month.label }} · Linh vật của tháng</p>
                         <h2 id="vt-title" class="vt-title">{{ month.species_name }}</h2>
                     </div>
                     <Link v-if="canSettings" :href="route('attendance.settings.pet')" class="cc-link"><i class="pi pi-cog" aria-hidden="true" /> Cài đặt game</Link>
@@ -88,10 +88,10 @@ const BADGE_TEXT = { missed: 'Chưa đạt', now: 'Đang nuôi', future: '?', no
 
             <section v-if="treeOn" class="app-panel cc-sec vt-trees" aria-labelledby="vt-tree-title">
                 <h2 id="vt-tree-title" class="cc-h">
-                    <i class="pi pi-sun" aria-hidden="true" /> Cây Tết {{ treeYear }} · {{ sharedTree ? `cả tiệm trồng ${sharedTree.toLowerCase()}` : 'mỗi người một cây' }}
+                    <i class="pi pi-sun" aria-hidden="true" /> Cây may mắn {{ treeYear }} · {{ sharedTree ? `cả tiệm trồng ${sharedTree.toLowerCase()}` : 'mỗi người một cây' }}
                 </h2>
                 <p class="cc-muted">Mốc: {{ stepText }}. Lộc từ thú tháng cộng vào ngày 1 hằng tháng.</p>
-                <p v-if="!trees.length" class="cc-empty">Cây Tết bắt đầu trồng từ ngày 1/1/{{ treeYear }}.</p>
+                <p v-if="!trees.length" class="cc-empty">Cây may mắn bắt đầu trồng từ ngày 1/1/{{ treeYear }}.</p>
                 <ul v-else class="vt-tree-grid">
                     <li v-for="(t, i) in trees" :key="t.user_id">
                         <TreeArt v-if="t.tree" :tree="t.tree" :stage="t.stage" :size="88" :delay="delay(i)" decorative />

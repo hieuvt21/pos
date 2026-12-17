@@ -275,8 +275,8 @@ function removeKey() {
             <Link :href="route('attendance.settings.pet')" class="app-panel cc-sec cc-pet-link">
                 <i class="pi pi-heart" aria-hidden="true" />
                 <span>
-                    <strong>Game nuôi thú và cây Tết</strong>
-                    <small>Chọn loài thú mỗi tháng, độ khó, ngày vắng được miễn, cây Tết cả năm.</small>
+                    <strong>Game nuôi thú và cây may mắn</strong>
+                    <small>Chọn linh vật mỗi tháng, độ khó, ngày vắng được miễn, cây may mắn cả năm.</small>
                 </span>
                 <i class="pi pi-chevron-right" aria-hidden="true" />
             </Link>

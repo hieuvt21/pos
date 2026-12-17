@@ -82,20 +82,23 @@ onMounted(() => {
 <template>
     <div class="cc-board-body" :class="{ 'is-loading': loading }" :aria-busy="loading">
         <div class="cc-card cc-board-bar">
-            <div class="cc-toolbar">
-                <div class="cc-datenav">
-                    <Button icon="pi pi-chevron-left" text rounded aria-label="Ngày trước" @click="go(addDays(b.date, -1))" />
-                    <div class="cc-datenav-label">
-                        <strong>{{ relativeDay(b.date, b.today) === 'Hôm nay' ? 'Hôm nay' : longDate(b.date) }}</strong>
-                        <small v-if="b.date === b.today">{{ longDate(b.date) }}</small>
+            <!-- Chọn ngày ở giữa: ‹ Hôm nay › rồi ô chọn ngày ngay dưới; Thêm công bên phải (điện thoại: dưới cùng) -->
+            <div class="cc-board-nav">
+                <div class="cc-board-pick">
+                    <div class="cc-datenav">
+                        <Button icon="pi pi-chevron-left" text rounded aria-label="Ngày trước" @click="go(addDays(b.date, -1))" />
+                        <div class="cc-datenav-label">
+                            <strong>{{ relativeDay(b.date, b.today) === 'Hôm nay' ? 'Hôm nay' : longDate(b.date) }}</strong>
+                            <small v-if="b.date === b.today">{{ longDate(b.date) }}</small>
+                        </div>
+                        <Button icon="pi pi-chevron-right" text rounded aria-label="Ngày sau" :disabled="b.date >= b.today" @click="go(addDays(b.date, 1))" />
                     </div>
-                    <Button icon="pi pi-chevron-right" text rounded aria-label="Ngày sau" :disabled="b.date >= b.today" @click="go(addDays(b.date, 1))" />
-                    <DateInput :modelValue="b.date" :max="b.today" ariaLabel="Chọn ngày" :fluid="false" class="cc-dateinput" @update:modelValue="go" />
-                    <Button v-if="b.date !== b.today" label="Hôm nay" size="small" outlined @click="go(b.today)" />
+                    <div class="cc-board-date">
+                        <DateInput :modelValue="b.date" :max="b.today" ariaLabel="Chọn ngày" :fluid="false" class="cc-dateinput" @update:modelValue="go" />
+                        <Button v-if="b.date !== b.today" label="Hôm nay" size="small" outlined @click="go(b.today)" />
+                    </div>
                 </div>
-                <div class="cc-toolbar-end">
-                    <Button v-if="b.canManage" label="Thêm công" icon="pi pi-plus" @click="addFor()" />
-                </div>
+                <Button v-if="b.canManage" label="Thêm công" icon="pi pi-plus" class="cc-board-add" @click="addFor()" />
             </div>
             <p v-if="b.closed" class="cc-closed-note"><i class="pi pi-calendar-times" aria-hidden="true" /> Cửa hàng nghỉ: {{ b.closed }}. Không chấm công ngày này không tính là vắng.</p>
             <div class="cc-filters app-chips" role="group" aria-label="Lọc nhân viên">

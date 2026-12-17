@@ -13,7 +13,7 @@ import './pet/pet.css';
 
 /**
  * Cài đặt game nuôi thú: bật / tắt, chọn loài mỗi tháng (theo lịch hoặc bốc ngẫu nhiên không trùng), loài đang dùng,
- * cây Tết cả năm (mỗi người tự chọn / cả tiệm chung một cây), độ khó, số ngày vắng được miễn, Vườn thú cho mọi người xem.
+ * cây may mắn cả năm (mỗi người tự chọn / cả tiệm chung một cây), độ khó, số ngày vắng được miễn, Vườn thú cho mọi người xem.
  */
 const props = defineProps({
     settings: { type: Object, required: true },
@@ -67,19 +67,19 @@ const save = () => form.put(route('attendance.settings.pet.update'), { preserveS
             </section>
 
             <section class="app-panel cc-sec" aria-labelledby="ps-pick">
-                <h2 id="ps-pick" class="cc-h"><i class="pi pi-calendar" aria-hidden="true" /> Chọn thú mỗi tháng</h2>
+                <h2 id="ps-pick" class="cc-h"><i class="pi pi-calendar" aria-hidden="true" /> Linh vật từng tháng</h2>
                 <label class="ps-choice" :class="{ 'is-on': form.pick === 'schedule' }">
                     <input v-model="form.pick" type="radio" name="ps-pick" value="schedule" />
                     <span>
                         <strong>Theo lịch admin chọn</strong>
-                        <small>Chọn loài cho từng tháng tới. Tháng đang nuôi thì không đổi được.</small>
+                        <small>Chọn linh vật cho từng tháng tới. Tháng đang nuôi thì không đổi được.</small>
                     </span>
                 </label>
                 <label class="ps-choice" :class="{ 'is-on': form.pick === 'random' }">
                     <input v-model="form.pick" type="radio" name="ps-pick" value="random" />
                     <span>
                         <strong>Ngẫu nhiên, không trùng</strong>
-                        <small>Ngày 1 mỗi tháng app tự bốc một loài chưa dùng. Dùng hết các loài thì bắt đầu vòng mới, không lặp lại loài của tháng trước.</small>
+                        <small>Ngày 1 mỗi tháng app tự bốc một linh vật chưa dùng. Dùng hết thì bắt đầu vòng mới, không lặp lại linh vật của tháng trước.</small>
                     </span>
                 </label>
 
@@ -100,7 +100,7 @@ const save = () => form.put(route('attendance.settings.pet.update'), { preserveS
                                 :options="species"
                                 optionLabel="label"
                                 optionValue="value"
-                                :aria-label="`Loài thú tháng ${m.month}`"
+                                :aria-label="`Linh vật tháng ${m.month}`"
                             />
                         </li>
                     </ul>
@@ -108,7 +108,7 @@ const save = () => form.put(route('attendance.settings.pet.update'), { preserveS
                 <p v-else class="ps-cycle">
                     Tháng này: <strong>{{ name[current.species] }}</strong>. Vòng bốc hiện tại đã dùng {{ cycle.used.length }} trong {{ inUse }} loài
                     <template v-if="cycle.used.length">({{ cycle.used.map((k) => name[k]).join(', ') }})</template>.
-                    Tháng sau bốc vào ngày {{ cycle.next }}. Nhân viên chỉ biết loài mới khi trứng nở.
+                    Tháng sau bốc vào ngày {{ cycle.next }}. Nhân viên chỉ biết linh vật mới khi trứng nở.
                 </p>
             </section>
 
@@ -134,7 +134,7 @@ const save = () => form.put(route('attendance.settings.pet.update'), { preserveS
                 <label class="cc-switch">
                     <ToggleSwitch v-model="form.tree" inputId="ps-tree-on" />
                     <span>
-                        <strong id="ps-tree">Cây Tết cả năm</strong>
+                        <strong id="ps-tree">Cây may mắn cả năm</strong>
                         <small>Trồng cả năm bằng lộc từ thú tháng, nở rộ dịp Tết.</small>
                     </span>
                 </label>

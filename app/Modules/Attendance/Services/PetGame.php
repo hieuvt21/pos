@@ -22,7 +22,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Game nuôi thú chấm công. Mỗi tháng một quả trứng (loài của tháng), lớn lên nhờ đi làm đúng giờ,
  * mất sức khỏe khi vắng / đi muộn; hết sức khỏe thì chết, hôm sau nhận trứng mới. Hết tháng thú trưởng thành
- * và chưa chết lần nào thì được huy hiệu; nhiều tháng liền có khung tên. Lộc từ thú tháng nuôi cây Tết cả năm.
+ * và chưa chết lần nào thì được huy hiệu; nhiều tháng liền có khung tên. Lộc từ thú tháng nuôi cây may mắn cả năm (trước gọi là cây Tết, quyết định #91).
  * Mọi điểm tính khi đọc từ lượt chấm công hợp lệ (không lưu, không cron): sửa công thì thú tự tính lại.
  */
 class PetGame
@@ -554,7 +554,7 @@ class PetGame
     }
 
     /**
-     * Cây Tết năm nay của một người.
+     * Cây may mắn năm nay của một người.
      *
      * @param  array<string, array<string, mixed>|null>  $months
      */
@@ -645,7 +645,7 @@ class PetGame
         ];
     }
 
-    /** Vườn thú: thú tháng này và cây Tết của mọi người, bộ sưu tập huy hiệu của mình. */
+    /** Vườn thú: thú tháng này và cây may mắn của mọi người, bộ sưu tập huy hiệu của mình. */
     public function garden(User $viewer): array
     {
         $s = PetSettings::get();
@@ -740,7 +740,7 @@ class PetGame
         return $tree && isset(PetCatalog::TREES[$tree]) ? $tree : null;
     }
 
-    /** Nhân viên chọn cây Tết năm nay (chỉ khi mỗi người tự chọn, và cây còn là hạt giống). */
+    /** Nhân viên chọn cây may mắn năm nay (chỉ khi mỗi người tự chọn, và cây còn là hạt giống). */
     public function pickTree(User $user, string $tree): void
     {
         $s = PetSettings::get();

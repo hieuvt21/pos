@@ -13,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Game nuôi thú chấm công: Vườn thú, chọn cây Tết, cài đặt game. */
+/** Game nuôi thú chấm công: Vườn thú, chọn cây may mắn, cài đặt game. */
 class PetController extends Controller
 {
     public function __construct(private readonly PetGame $game) {}

@@ -253,8 +253,7 @@ watch(
             </section>
 
             <!-- Theo ngày: cả cửa hàng, người có quyền xem -->
-            <section v-if="canBoard" id="theo-ngay" class="cc-board" aria-labelledby="cc-board-title">
-                <h2 id="cc-board-title" class="cc-board-title"><i class="pi pi-users" aria-hidden="true" /> Theo ngày</h2>
+            <section v-if="canBoard" id="theo-ngay" class="cc-board" aria-label="Chấm công theo ngày">
                 <BoardSection v-if="boardData" :board="boardData" />
                 <p v-else class="cc-card cc-empty" role="status"><i class="pi pi-spin pi-spinner" aria-hidden="true" /> Đang tải…</p>
             </section>

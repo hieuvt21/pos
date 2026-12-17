@@ -37,7 +37,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/attendance/requests/{correction}/reject', [RequestController::class, 'reject'])
         ->whereNumber('correction')->middleware(['can:attendance.manage', 'throttle:60,1'])->name('attendance.requests.reject');
 
-    // Game nuôi thú: Vườn thú, chọn cây Tết (cổng attendance.garden = game đang bật + có quyền chấm công)
+    // Game nuôi thú: Vườn thú, chọn cây may mắn (cổng attendance.garden = game đang bật + có quyền chấm công)
     Route::get('/attendance/garden', [PetController::class, 'garden'])
         ->middleware('can:attendance.garden')->name('attendance.garden');
     Route::post('/attendance/garden/tree', [PetController::class, 'pickTree'])

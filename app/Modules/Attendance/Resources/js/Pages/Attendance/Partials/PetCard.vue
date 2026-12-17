@@ -6,7 +6,7 @@ import TreeArt from '../pet/TreeArt.vue';
 import '../pet/pet.css';
 
 /**
- * Thẻ thú nuôi trên trang Chấm công: con thú tháng này, sức khỏe, tiến hóa, câu thú nói, 7 ngày qua, cây Tết cả năm.
+ * Thẻ thú nuôi trên trang Chấm công: con thú tháng này, sức khỏe, tiến hóa, câu thú nói, 7 ngày qua, cây may mắn cả năm.
  * Vừa chấm công xong thì thú nhảy lên kèm số điểm (nhớ lần xem trước trong sessionStorage vì trang tải lại sau khi chấm).
  * Khung tên (Đồng / Bạc / Vàng / Kim cương) hiện bằng viền màu quanh ô thú, không ghi chữ; chạm vào thú thì hiện tên khung.
  */
@@ -71,7 +71,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => timers.forEach(clearTimeout));
 
-/* ---------- Cây Tết ---------- */
+/* ---------- Cây may mắn ---------- */
 const tree = computed(() => p.value.tree);
 const choosing = ref(false);
 const picking = ref('');
@@ -147,17 +147,17 @@ const treeNote = computed(() => {
             </div>
         </template>
 
-        <!-- Cây Tết cả năm -->
+        <!-- Cây may mắn cả năm -->
         <div v-if="tree?.upcoming" class="pc-tree">
             <TreeArt tree="dao" :stage="0" :size="56" decorative still />
             <div class="pc-tree-info">
-                <div class="pc-tree-top"><span>Cây Tết {{ tree.upcoming }}</span><span>Sắp có</span></div>
+                <div class="pc-tree-top"><span>Cây may mắn {{ tree.upcoming }}</span><span>Sắp có</span></div>
                 <small>Bắt đầu trồng từ ngày 1/1/{{ tree.upcoming }}: lộc từ thú mỗi tháng giúp cây lớn, nở rộ dịp Tết.</small>
             </div>
         </div>
         <div v-else-if="showPicker" class="pc-tree pc-tree-pick">
-            <p class="pc-tree-top"><span>Chọn cây Tết {{ tree.year }} của bạn</span></p>
-            <div class="pc-tree-grid" role="group" aria-label="Chọn cây Tết">
+            <p class="pc-tree-top"><span>Chọn cây may mắn {{ tree.year }} của bạn</span></p>
+            <div class="pc-tree-grid" role="group" aria-label="Chọn cây may mắn">
                 <button
                     v-for="t in p.trees"
                     :key="t.value"
@@ -179,10 +179,10 @@ const treeNote = computed(() => {
             <TreeArt :tree="tree.tree" :stage="tree.stage" :size="56" decorative />
             <div class="pc-tree-info">
                 <div class="pc-tree-top">
-                    <span>Cây Tết {{ tree.year }}{{ tree.shared ? ' của cả tiệm' : ' của bạn' }}: {{ tree.name }}</span>
+                    <span>Cây may mắn {{ tree.year }}{{ tree.shared ? ' của cả tiệm' : ' của bạn' }}: {{ tree.name }}</span>
                     <span>{{ tree.loc }}/{{ tree.goal }}</span>
                 </div>
-                <div class="pc-meter is-tree" role="meter" aria-label="Lộc của cây Tết" aria-valuemin="0" :aria-valuemax="tree.goal" :aria-valuenow="tree.loc">
+                <div class="pc-meter is-tree" role="meter" aria-label="Lộc của cây may mắn" aria-valuemin="0" :aria-valuemax="tree.goal" :aria-valuenow="tree.loc">
                     <i class="is-loc" :style="{ width: `${treePct}%` }" />
                 </div>
                 <div class="pc-tree-foot">

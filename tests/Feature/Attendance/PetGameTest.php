@@ -79,7 +79,7 @@ it('tính điểm từng ngày: đúng giờ lớn lên, vắng quá số ngày 
         ->and(PetGame::simulate($days('absent', 1), PetCatalog::LEVELS['hard'], 0, [30, 100, 200])['hp'])->toBe(65);
 });
 
-it('lộc cây Tết: trưởng thành +3, không muộn +2, Thú nhỡ +1, chết 0, hai tháng liền chết −2; người vào giữa năm mốc rút ngắn', function () {
+it('lộc cây may mắn: trưởng thành +3, không muộn +2, Thú nhỡ +1, chết 0, hai tháng liền chết −2; người vào giữa năm mốc rút ngắn', function () {
     $adult = ['deaths' => 0, 'stage' => 3, 'late_days' => 0];
     $mid = ['deaths' => 0, 'stage' => 2, 'late_days' => 2];
     $died = ['deaths' => 1, 'stage' => 1, 'late_days' => 0];
@@ -235,7 +235,7 @@ it('Vườn thú: mọi người xem được thú của nhau; tắt cho xem th�
     $this->actingAs($this->cashier)->get(route('attendance.index'))->assertInertia(fn ($page) => $page->where('pet', null));
 });
 
-it('cây Tết: tự chọn khi còn hạt giống, cả tiệm chung thì không chọn; lộc cộng khi tháng đã chốt', function () {
+it('cây may mắn: tự chọn khi còn hạt giống, cả tiệm chung thì không chọn; lộc cộng khi tháng đã chốt', function () {
     $this->actingAs($this->cashier)->post(route('attendance.garden.tree'), ['tree' => 'lan'])->assertSessionHas('success');
     expect(PetTree::where('user_id', $this->cashier->id)->value('tree'))->toBe('lan');
     $this->actingAs($this->cashier)->post(route('attendance.garden.tree'), ['tree' => 'xoai'])->assertSessionHasErrors('tree');

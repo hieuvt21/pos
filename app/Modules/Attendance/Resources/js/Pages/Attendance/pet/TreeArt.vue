@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { treeArt } from './treeArt';
 
-/** Cây Tết (vẽ vector). tree: dao | mai | quat | lan | cuc | buoi; stage 0 Hạt giống … 4 Nở rộ / Trĩu quả. */
+/** Cây may mắn (trước gọi là cây Tết; vẽ vector). tree: dao | mai | quat | lan | cuc | buoi; stage 0 Hạt giống … 4 Nở rộ / Trĩu quả. */
 const props = defineProps({
     tree: { type: String, default: 'dao' },
     stage: { type: Number, default: 4 },

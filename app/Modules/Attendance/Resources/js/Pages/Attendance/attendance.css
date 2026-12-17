@@ -191,17 +191,32 @@ button.cc-cal-day:hover { filter: brightness(0.96); }
 
 /* Theo ngày (cuối trang, người có quyền xem): cùng kiểu thẻ với trang */
 .cc-board { display: flex; flex-direction: column; gap: 0.75rem; scroll-margin-top: 4.5rem; }
-.cc-board-title { display: flex; align-items: center; gap: 0.5rem; margin: 0.5rem 0 0; font-size: 1.0625rem; font-weight: 700; }
-.cc-board-title .pi { color: var(--cc-green); }
 .cc-board-body { display: flex; flex-direction: column; gap: 0.75rem; transition: opacity 0.15s; }
 .cc-board-body.is-loading { opacity: 0.55; pointer-events: none; }
 .cc-board .cc-card { padding: 0; }
 .cc-board-bar { overflow: hidden; }
-.cc-board-bar .cc-toolbar { display: flex; flex-wrap: wrap; align-items: center; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--cc-line); }
+/* Chọn ngày căn giữa (‹ Hôm nay › + ô ngày ngay dưới); Thêm công bên phải, điện thoại thì xuống dưới phủ ngang */
+.cc-board-nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.5rem; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--cc-line); }
+.cc-board-pick { grid-column: 2; display: flex; flex-direction: column; align-items: center; gap: 0.375rem; }
+.cc-board-pick .cc-datenav { justify-content: center; flex-wrap: nowrap; }
+.cc-board-pick .cc-datenav .p-button { width: 2.75rem; height: 2.75rem; }
+.cc-board-date { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; }
+.cc-board-date .p-button, .cc-board-add.p-button { min-height: 2.75rem; }
+.cc-board-add { grid-column: 3; justify-self: end; }
+/* Lọc: máy tính bảng trở lên một hàng ở giữa; điện thoại chia ô đều 3 cột, xuống dòng (không cuộn ngang); ô cao 44px */
+.cc-board .cc-filters { justify-content: center; padding: 0.625rem 0.75rem; }
 .cc-board .cc-review { padding: 1rem; border-color: #f2c98a; scroll-margin-top: 4.5rem; }
 .cc-board .cc-person { padding: 0.75rem 0.875rem; }
 .cc-board .cc-empty { padding: 1.25rem 1rem; }
 .cc-board .app-chip { min-height: 2.75rem; }
+@media (max-width: 767px) {
+    .cc-board-nav { grid-template-columns: minmax(0, 1fr); }
+    .cc-board-pick, .cc-board-add { grid-column: 1; }
+    .cc-board-add.p-button { justify-self: stretch; }
+    .cc-board .cc-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.25rem, 1fr)); gap: 0.375rem; overflow: visible; }
+    .cc-board .cc-filters .app-chip { justify-content: center; gap: 0.25rem; min-width: 0; padding-inline: 0.375rem; font-size: 0.8125rem; }
+    .cc-board .cc-filters .cc-chip-n { min-width: 1.125rem; padding: 0 0.25rem; }
+}
 
 /* Từ máy tính bảng: thẻ chấm công và thẻ thú cạnh nhau; lịch, Theo ngày cả hàng bên dưới */
 @media (min-width: 768px) {

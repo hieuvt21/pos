@@ -23,7 +23,7 @@ final class PetSettings
         'level' => 'normal',       // độ khó: easy / normal / hard
         'free_absences' => 2,      // số ngày vắng mỗi tháng không trừ sức khỏe thú
         'garden_public' => true,   // Vườn thú cho mọi người xem (tắt: nhân viên chỉ thấy thú của mình)
-        'tree' => true,            // cây Tết cả năm
+        'tree' => true,            // cây may mắn cả năm
         'tree_mode' => self::OWN,  // mỗi người tự chọn cây / cả tiệm chung một cây (xoay vòng theo năm)
         'start' => null,           // ngày bắt đầu game: trước ngày này không cộng trừ gì
     ];
