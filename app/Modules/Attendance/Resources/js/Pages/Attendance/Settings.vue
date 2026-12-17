@@ -1,6 +1,6 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { useConfirm } from 'primevue/useconfirm';
 import { useToast } from 'primevue/usetoast';
 import Button from 'primevue/button';
@@ -19,6 +19,7 @@ import { formatYmd } from '@/utils/date';
 import { postJson } from '@/utils/postJson';
 import { mapUrl, meters, num, useGeolocation } from './attendance';
 import './attendance.css';
+import './pet/pet.css';
 
 /**
  * Cài đặt chấm công: vị trí cửa hàng + bán kính, kiểu chấm mặc định, giờ trừ nửa công, ca làm việc,
@@ -271,6 +272,14 @@ function removeKey() {
     <Head title="Cài đặt chấm công" />
     <AppLayout title="Cài đặt chấm công">
         <div class="cc-page cc-settings">
+            <Link :href="route('attendance.settings.pet')" class="app-panel cc-sec cc-pet-link">
+                <i class="pi pi-heart" aria-hidden="true" />
+                <span>
+                    <strong>Game nuôi thú và cây Tết</strong>
+                    <small>Chọn loài thú mỗi tháng, độ khó, ngày vắng được miễn, cây Tết cả năm.</small>
+                </span>
+                <i class="pi pi-chevron-right" aria-hidden="true" />
+            </Link>
             <form class="app-panel cc-sec" @submit.prevent="save">
                 <h2 class="cc-h"><i class="pi pi-map-marker" aria-hidden="true" /> Vị trí cửa hàng</h2>
                 <div class="field">

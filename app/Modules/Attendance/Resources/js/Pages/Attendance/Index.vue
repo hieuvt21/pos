@@ -7,6 +7,7 @@ import Tag from 'primevue/tag';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { formatYmd, longDate, parseYmd } from '@/utils/date';
 import DayEditDialog from './Partials/DayEditDialog.vue';
+import PetCard from './Partials/PetCard.vue';
 import RecordLine from './Partials/RecordLine.vue';
 import RequestItem from './Partials/RequestItem.vue';
 import { PLACE_ICON, WEEKDAY_SHORT, addMonth, classify, duration, inWindow, meters, monthLabel, num, toRec, useGeolocation } from './attendance';
@@ -29,6 +30,7 @@ const props = defineProps({
     canBoard: { type: Boolean, default: false },
     canSettings: { type: Boolean, default: false },
     canManage: { type: Boolean, default: false },
+    pet: { type: Object, default: null }, // game nuôi thú (null = tắt / không cần chấm công)
 });
 
 const toast = useToast();
@@ -165,7 +167,7 @@ function openEdit(date, records) {
 <template>
     <Head title="Chấm công" />
     <AppLayout title="Chấm công">
-        <div class="cc-page">
+        <div class="cc-page" :class="{ 'has-pet': pet }">
             <section class="cc-hero app-panel" aria-labelledby="cc-now">
                 <div class="cc-clock">
                     <p id="cc-now" class="cc-time" aria-live="off">{{ clockText }}:{{ secText }}</p>
@@ -253,6 +255,8 @@ function openEdit(date, records) {
                     <RecordLine v-for="r in today.records" :key="r.id" :record="r" />
                 </div>
             </section>
+
+            <PetCard v-if="pet" :pet="pet" />
 
             <section v-if="requests.length" class="app-panel cc-sec cc-reqs" aria-labelledby="cc-req-title">
                 <h2 id="cc-req-title" class="cc-h"><i class="pi pi-inbox" aria-hidden="true" /> Yêu cầu sửa giờ của tôi</h2>

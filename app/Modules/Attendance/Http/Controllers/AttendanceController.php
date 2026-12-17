@@ -7,6 +7,7 @@ use App\Modules\Attendance\Models\AttendanceRecord;
 use App\Modules\Attendance\Models\Shift;
 use App\Modules\Attendance\Services\AttendanceReport;
 use App\Modules\Attendance\Services\AttendanceService;
+use App\Modules\Attendance\Services\PetGame;
 use App\Modules\Attendance\Support\AttendanceSettings;
 use App\Modules\Attendance\Support\Geo;
 use App\Modules\Attendance\Support\Geocoder;
@@ -17,10 +18,12 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
+use function Illuminate\Support\defer;
+
 /** Trang Chấm công của nhân viên (dùng chủ yếu trên điện thoại). */
 class AttendanceController extends Controller
 {
-    public function __construct(private readonly AttendanceService $attendance, private readonly AttendanceReport $report) {}
+    public function __construct(private readonly AttendanceService $attendance, private readonly AttendanceReport $report, private readonly PetGame $pet) {}
 
     public function index(Request $request): Response
     {
@@ -90,6 +93,7 @@ class AttendanceController extends Controller
                 'records' => $this->report->userMonth($user->id, $month),
             ],
             'requests' => $this->report->requests($user->id, limit: 10),
+            'pet' => $this->pet->card($user), // game nuôi thú (null = tắt / không cần chấm công)
             'serverTime' => now()->toIso8601String(),
             'canBoard' => $user->can('attendance.board'),
             'canSettings' => $user->can('attendance.settings'),
@@ -133,6 +137,10 @@ class AttendanceController extends Controller
             $msg = 'Đã ra '.($r->shift_name ?? 'ca').' lúc '.$r->check_out_at->format('H:i').' · làm '.$this->minutes($minutes)
                 .($r->early_minutes > 0 ? ' · về sớm '.$this->minutes((int) $r->early_minutes) : '');
         }
+
+        // Thú nở / lớn sau lượt chấm: báo một lần (sau khi đã trả trang)
+        $userId = $request->user()->id;
+        defer(fn () => $this->pet->check($userId));
 
         return redirect()->route('attendance.index')->with('success', $msg);
     }

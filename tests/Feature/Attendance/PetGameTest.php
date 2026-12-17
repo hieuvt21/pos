@@ -1,0 +1,261 @@
+<?php
+
+use App\Models\User;
+use App\Modules\Attendance\Models\AttendanceRecord;
+use App\Modules\Attendance\Models\PetMonth;
+use App\Modules\Attendance\Models\PetTree;
+use App\Modules\Attendance\Models\StaffSetting;
+use App\Modules\Attendance\Services\PetGame;
+use App\Modules\Attendance\Support\AttendanceSettings;
+use App\Modules\Attendance\Support\PetCatalog;
+use App\Modules\Attendance\Support\PetNotices;
+use App\Modules\Attendance\Support\PetSettings;
+use App\Modules\Core\Models\AppNotification;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+
+/*
+ * Game nuôi thú chấm công. Tháng 1/2027 có 26 ngày làm việc (đóng cửa Chủ nhật 3, 10, 17, 24, 31) => mốc 30 / 100 / 200.
+ * Hôm nay: thứ Tư 20/01/2027, game bắt đầu 01/01/2027.
+ */
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->artisan('pos:sync');
+    $this->manager = pgUser('manager', 'Quản lý Hà');
+    $this->cashier = pgUser('cashier', 'Thu ngân Lan');
+    $this->other = pgUser('cashier', 'Thu ngân Mai');
+    AttendanceSettings::save(['lat' => 10.7769, 'lng' => 106.7009, 'radius' => 100, 'start_time' => '08:00', 'grace_minutes' => 10, 'address_source' => 'off']);
+    PetSettings::save(['start' => '2027-01-01']);
+    Http::preventStrayRequests();
+    $this->travelTo(now()->setDate(2027, 1, 20)->setTime(7, 30));
+});
+
+function pgUser(?string $role, string $name): User
+{
+    $u = User::factory()->create(['name' => $name, 'created_at' => '2026-11-01 08:00:00']);
+    if ($role) {
+        $u->assignRole($role);
+    }
+
+    return $u;
+}
+
+/** Một ngày chấm công (kiểu 1 lần/ngày), trễ `$late` phút. */
+function pgDay(User $u, string $date, int $late = 0, float $workday = 1): void
+{
+    AttendanceRecord::create(['user_id' => $u->id, 'user_name' => $u->name, 'work_date' => $date, 'mode' => 'daily', 'workday' => $workday,
+        'check_in_at' => $date.' 08:00:00', 'late_minutes' => $late, 'in_place' => 'office', 'place' => 'office', 'status' => 'valid', 'source' => 'self']);
+}
+
+/** Các ngày cửa hàng mở trong tháng 1/2027 từ `$from` tới `$to`. */
+function pgWorkdays(int $from, int $to): array
+{
+    return array_values(array_filter(array_map(fn ($d) => sprintf('2027-01-%02d', $d), range($from, $to)), fn ($date) => date('N', strtotime($date)) !== '7'));
+}
+
+it('tính điểm từng ngày: đúng giờ lớn lên, vắng quá số ngày miễn thì chết, hôm sau trứng mới, ốm thì ngừng lớn', function () {
+    $level = PetCatalog::LEVELS['normal'];
+    $days = fn (string $kind, int $n, int $start = 1) => array_map(fn ($i) => ['date' => sprintf('2027-01-%02d', $start + $i), 'kind' => $kind], range(0, $n - 1));
+
+    expect(PetGame::steps(26))->toBe([30, 100, 200])
+        ->and(PetGame::steps(13))->toBe([20, 50, 100]);
+
+    $r = PetGame::simulate($days('ontime', 20), $level, 2, PetGame::steps(26));
+    expect($r)->toMatchArray(['stage' => 3, 'exp' => 200, 'hp' => 100, 'deaths' => 0]);
+
+    // 2 ngày miễn + 4 ngày vắng (−25 mỗi ngày) => chết ngày thứ 6; ngày 7 trứng mới
+    $r = PetGame::simulate($days('absent', 6), $level, 2, PetGame::steps(26));
+    expect($r)->toMatchArray(['dead' => true, 'deaths' => 1, 'hp' => 0, 'free_used' => 2]);
+    $r = PetGame::simulate([...$days('absent', 6), ['date' => '2027-01-07', 'kind' => 'ontime']], $level, 2, PetGame::steps(26));
+    expect($r)->toMatchArray(['dead' => false, 'deaths' => 1, 'hp' => 100, 'exp' => 10]);
+
+    // Đi muộn liên tục: sức khỏe dưới 40 thì không lớn nữa
+    $r = PetGame::simulate($days('late', 7), $level, 2, PetGame::steps(26));
+    expect($r)->toMatchArray(['hp' => 30, 'exp' => 30, 'late_days' => 7]);
+
+    // Dễ / khó trừ khác nhau
+    expect(PetGame::simulate($days('late', 1), PetCatalog::LEVELS['easy'], 0, [30, 100, 200])['hp'])->toBe(95)
+        ->and(PetGame::simulate($days('absent', 1), PetCatalog::LEVELS['hard'], 0, [30, 100, 200])['hp'])->toBe(65);
+});
+
+it('lộc cây Tết: trưởng thành +3, không muộn +2, Thú nhỡ +1, chết 0, hai tháng liền chết −2; người vào giữa năm mốc rút ngắn', function () {
+    $adult = ['deaths' => 0, 'stage' => 3, 'late_days' => 0];
+    $mid = ['deaths' => 0, 'stage' => 2, 'late_days' => 2];
+    $died = ['deaths' => 1, 'stage' => 1, 'late_days' => 0];
+
+    expect(PetGame::monthLoc($adult, null))->toBe(5)
+        ->and(PetGame::monthLoc(['late_days' => 1] + $adult, null))->toBe(3)
+        ->and(PetGame::monthLoc($mid, null))->toBe(1)
+        ->and(PetGame::monthLoc($died, $adult))->toBe(0)
+        ->and(PetGame::monthLoc($died, $died))->toBe(-2)
+        ->and(PetGame::monthLoc(null, null))->toBe(0);
+
+    expect(PetGame::treeSteps(1))->toBe([0, 5, 15, 30, 52])
+        ->and(PetGame::treeSteps(7))->toBe([0, 3, 8, 15, 26]);
+    expect(PetCatalog::sharedTree(2027))->toBe('dao')->and(PetCatalog::sharedTree(2032))->toBe('buoi')->and(PetCatalog::sharedTree(2033))->toBe('dao');
+});
+
+it('thẻ thú trên trang Chấm công: lớn theo ngày đi làm, 7 ngày qua, người tắt "Cần chấm công" không có thú', function () {
+    foreach (pgWorkdays(1, 19) as $d) {
+        pgDay($this->cashier, $d); // 16 ngày đúng giờ = 160 điểm => Thú nhỡ
+    }
+
+    $this->actingAs($this->cashier)->get(route('attendance.index'))->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('pet.species', 'meo')->where('pet.pet_name', 'Mướp')
+            ->where('pet.stage', 2)->where('pet.stage_name', 'Thú nhỡ')
+            ->where('pet.hp', 100)->where('pet.mood', 'khoe')->where('pet.grow', 60)
+            ->has('pet.days', 7)->where('pet.days.6.kind', 'pending')->where('pet.days.3.kind', 'closed')
+            ->where('pet.tree.year', 2027)->where('pet.tree.tree', null)->where('pet.tree.can_pick', true));
+
+    // Mai không đi làm ngày nào: 2 ngày miễn rồi mỗi ngày −25 => đã chết và đã nhận trứng mới nhiều lần
+    $this->actingAs($this->other)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->where('pet.stage', 0)->where('pet.deaths', 3));
+
+    StaffSetting::create(['user_id' => $this->manager->id, 'tracked' => false]);
+    $this->actingAs($this->manager)->get(route('attendance.index'))->assertInertia(fn ($page) => $page->where('pet', null));
+
+    // Loài tháng đã chốt
+    expect(PetMonth::find('2027-01')->species)->toBe('meo');
+});
+
+it('chấm công đúng giờ: thú được cộng điểm ngay, trứng nở thì báo cho chủ thú', function () {
+    $this->withoutDefer();
+    $this->travelTo(now()->setDate(2027, 1, 5)->setTime(7, 55));
+    pgDay($this->cashier, '2027-01-01');
+    pgDay($this->cashier, '2027-01-02'); // 20 điểm, 4/1 vắng (ngày miễn) => còn là trứng (mốc nở 30)
+
+    // Lần đầu xem tháng: chỉ ghi mốc, chưa báo
+    app(PetGame::class)->check($this->cashier->id);
+    expect(AppNotification::where('type', 'attendance.pet')->count())->toBe(0);
+
+    $this->actingAs($this->cashier)->post(route('attendance.punch'), ['action' => 'in', 'lat' => 10.7769, 'lng' => 106.7009, 'accuracy' => 15])
+        ->assertSessionHas('success');
+
+    $this->actingAs($this->cashier)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->where('pet.today.kind', 'ontime')->where('pet.today.exp', 10)->where('pet.today.hp', 5)
+            ->where('pet.stage', 1)->where('pet.free_left', 1));
+    $n = AppNotification::where('type', 'attendance.pet')->sole();
+    expect($n->user_id)->toBe($this->cashier->id)->and($n->title)->toBe('Trứng đã nở: chào Mướp!');
+});
+
+it('theo ca: ca sau trễ thì thú nói "trễ X phút" (không phải "về sớm"); chỉ về sớm thì ghi số phút về sớm', function () {
+    $this->travelTo(now()->setTime(18, 0));
+    $shift = fn (User $u, string $in, string $out, int $late, int $early) => AttendanceRecord::create(['user_id' => $u->id, 'user_name' => $u->name,
+        'work_date' => '2027-01-20', 'mode' => 'shift', 'workday' => 0.5, 'check_in_at' => '2027-01-20 '.$in.':00', 'check_out_at' => '2027-01-20 '.$out.':00',
+        'late_minutes' => $late, 'early_minutes' => $early, 'in_place' => 'office', 'place' => 'office', 'status' => 'valid', 'source' => 'self']);
+
+    $shift($this->cashier, '07:58', '12:00', 0, 0);
+    $shift($this->cashier, '13:25', '17:00', 25, 0);
+    $this->actingAs($this->cashier)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->where('pet.today.kind', 'late')
+            ->where('pet.say', fn ($say) => str_contains($say, 'Hôm nay trễ 25 phút') && ! str_contains($say, 'về sớm')));
+
+    $shift($this->other, '07:58', '11:45', 0, 15);
+    $this->actingAs($this->other)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->where('pet.today.kind', 'late')->where('pet.say', fn ($say) => str_contains($say, 'Hôm nay về sớm 15 phút')));
+});
+
+it('theo ca / theo giờ: ngày không đi làm không trừ sức khỏe, không dùng ngày miễn; kiểu 1 lần/ngày vẫn bị trừ', function () {
+    // Lan chấm theo ca (riêng), không đi làm ngày nào từ 1/1: thú không lớn nhưng không mất sức khỏe
+    StaffSetting::create(['user_id' => $this->cashier->id, 'mode' => 'shift', 'tracked' => true]);
+    $this->actingAs($this->cashier)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->where('pet.flex', true)->where('pet.hp', 100)->where('pet.deaths', 0)->where('pet.exp', 0)
+            ->where('pet.free_left', 2)->where('pet.days.5.kind', 'rest')->where('pet.days.3.kind', 'closed')->where('pet.days.6.kind', 'pending'));
+
+    // Mai theo cài đặt chung (1 lần/ngày): vắng vẫn bị trừ, đã chết 3 lần
+    $this->actingAs($this->other)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->where('pet.flex', false)->where('pet.deaths', 3)->where('pet.days.5.kind', 'absent'));
+
+    // Cửa hàng đổi kiểu chung sang theo giờ: Mai cũng không bị trừ; Bảng công vẫn đếm vắng như cũ (không đổi)
+    AttendanceSettings::save(['mode' => 'hours']);
+    $this->actingAs($this->other)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->where('pet.flex', true)->where('pet.deaths', 0)->where('pet.hp', 100));
+});
+
+it('mỗi sáng báo thú ốm do vắng, mỗi việc một lần', function () {
+    PetSettings::save(['start' => '2027-01-18']); // 18, 19 vắng nhưng là 2 ngày miễn => vẫn khỏe
+    app(PetGame::class)->check($this->other->id);
+
+    PetSettings::save(['start' => '2027-01-14']); // 14, 15 miễn; 16, 18, 19 vắng => sức khỏe 25 (ốm)
+    PetNotices::run(now());
+    PetNotices::run(now());
+
+    expect(AppNotification::where('user_id', $this->other->id)->where('type', 'attendance.pet')->pluck('title')->all())->toBe(['Mướp đang ốm']);
+});
+
+it('chọn loài: theo lịch thì đổi được tháng sau, tháng đang nuôi đã chốt; ngẫu nhiên thì không trùng tháng trước', function () {
+    $this->actingAs($this->manager)->get(route('attendance.settings.pet'))->assertOk()
+        ->assertInertia(fn ($page) => $page->has('months', 12)->where('months.0.species', 'meo')->where('months.0.locked', true)->where('months.1.species', 'tho'));
+
+    $this->actingAs($this->manager)->put(route('attendance.settings.pet.update'), [
+        'enabled' => true, 'pick' => 'schedule', 'schedule' => ['2027-01' => 'cao', '2027-02' => 'vit'], 'excluded' => [],
+        'level' => 'hard', 'free_absences' => 3, 'garden_public' => false, 'tree' => true, 'tree_mode' => 'own',
+    ])->assertSessionHas('success');
+    expect(PetSettings::get())->toMatchArray(['schedule' => ['2027-02' => 'vit'], 'level' => 'hard', 'free_absences' => 3, 'garden_public' => false])
+        ->and(app(PetGame::class)->speciesFor('2027-01'))->toBe('meo')
+        ->and(app(PetGame::class)->speciesFor('2027-02'))->toBe('vit');
+
+    // Giữ ít nhất 2 loài
+    $this->actingAs($this->manager)->put(route('attendance.settings.pet.update'), [
+        'enabled' => true, 'pick' => 'random', 'excluded' => array_slice(array_keys(PetCatalog::SPECIES), 0, 11),
+        'level' => 'normal', 'free_absences' => 2, 'garden_public' => true, 'tree' => true, 'tree_mode' => 'own',
+    ])->assertSessionHasErrors('excluded');
+
+    // Ngẫu nhiên: 2 loài, tháng 2 phải khác tháng 1 (mèo), tháng 3 phải khác tháng 2
+    PetSettings::save(['pick' => 'random', 'excluded' => array_slice(array_keys(PetCatalog::SPECIES), 2)]); // còn mèo, thỏ
+    $this->travelTo(now()->setDate(2027, 2, 2));
+    expect(app(PetGame::class)->speciesFor('2027-02'))->toBe('tho');
+    $this->travelTo(now()->setDate(2027, 3, 2));
+    expect(app(PetGame::class)->speciesFor('2027-03'))->toBe('meo');
+
+    // Nhân viên không vào được cài đặt game
+    $this->actingAs($this->cashier)->get(route('attendance.settings.pet'))->assertForbidden();
+
+    // Lịch là 12 tháng từ tháng này: tháng 12 vẫn đặt được loài cho tháng của năm sau
+    $this->travelTo(now()->setDate(2027, 12, 5));
+    $this->actingAs($this->manager)->get(route('attendance.settings.pet'))
+        ->assertInertia(fn ($page) => $page->where('months.0.ym', '2027-12')->where('months.0.locked', true)
+            ->where('months.1.ym', '2028-01')->where('months.1.locked', false)->where('months.11.ym', '2028-11'));
+});
+
+it('Vườn thú: mọi người xem được thú của nhau; tắt cho xem thì nhân viên chỉ thấy thú của mình; tắt game thì ẩn', function () {
+    pgDay($this->cashier, '2027-01-19');
+    // 3 nhân viên + tài khoản admin do pos:sync tạo (admin cũng chấm công như Bảng công)
+    $this->actingAs($this->cashier)->get(route('attendance.garden'))->assertOk()
+        ->assertInertia(fn ($page) => $page->component('Attendance/Garden', false)->has('pets', 4)->where('month.species', 'meo')->has('collection', 12)->where('collection.0.state', 'now'));
+
+    PetSettings::save(['garden_public' => false]);
+    $this->actingAs($this->cashier)->get(route('attendance.garden'))->assertInertia(fn ($page) => $page->has('pets', 1)->where('pets.0.me', true));
+    $this->actingAs($this->manager)->get(route('attendance.garden'))->assertInertia(fn ($page) => $page->has('pets', 4));
+
+    PetSettings::save(['enabled' => false]);
+    $this->actingAs($this->cashier)->get(route('attendance.garden'))->assertForbidden();
+    $this->actingAs($this->cashier)->get(route('attendance.index'))->assertInertia(fn ($page) => $page->where('pet', null));
+});
+
+it('cây Tết: tự chọn khi còn hạt giống, cả tiệm chung thì không chọn; lộc cộng khi tháng đã chốt', function () {
+    $this->actingAs($this->cashier)->post(route('attendance.garden.tree'), ['tree' => 'lan'])->assertSessionHas('success');
+    expect(PetTree::where('user_id', $this->cashier->id)->value('tree'))->toBe('lan');
+    $this->actingAs($this->cashier)->post(route('attendance.garden.tree'), ['tree' => 'xoai'])->assertSessionHasErrors('tree');
+
+    // Tháng 1 hoàn hảo => 1/2 có 5 lộc, cây nảy mầm và không đổi cây được nữa
+    foreach (pgWorkdays(1, 30) as $d) {
+        if ($d < '2027-01-20') {
+            pgDay($this->cashier, $d);
+        }
+    }
+    $this->travelTo(now()->setDate(2027, 1, 30)->setTime(9, 0));
+    foreach (pgWorkdays(20, 30) as $d) {
+        pgDay($this->cashier, $d);
+    }
+    $this->travelTo(now()->setDate(2027, 2, 1)->setTime(7, 0));
+    $this->actingAs($this->cashier)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->where('pet.tree.loc', 5)->where('pet.tree.stage', 1)->where('pet.tree.stage_name', 'Nảy mầm')->where('pet.tree.can_pick', false)->where('pet.frame.name', 'Đồng'));
+    $this->actingAs($this->cashier)->post(route('attendance.garden.tree'), ['tree' => 'dao'])->assertSessionHasErrors('tree');
+
+    PetSettings::save(['tree_mode' => 'shared']);
+    $this->actingAs($this->other)->post(route('attendance.garden.tree'), ['tree' => 'dao'])->assertSessionHasErrors('tree');
+    $this->actingAs($this->other)->get(route('attendance.index'))->assertInertia(fn ($page) => $page->where('pet.tree.tree', 'dao')->where('pet.tree.shared', true));
+});

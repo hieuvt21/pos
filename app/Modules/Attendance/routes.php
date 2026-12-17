@@ -4,6 +4,7 @@ use App\Modules\Attendance\Http\Controllers\AttendanceController;
 use App\Modules\Attendance\Http\Controllers\AttendanceSettingsController;
 use App\Modules\Attendance\Http\Controllers\BoardController;
 use App\Modules\Attendance\Http\Controllers\HolidayController;
+use App\Modules\Attendance\Http\Controllers\PetController;
 use App\Modules\Attendance\Http\Controllers\RecordController;
 use App\Modules\Attendance\Http\Controllers\RequestController;
 use App\Modules\Attendance\Http\Controllers\TimesheetController;
@@ -36,6 +37,12 @@ Route::middleware('auth')->group(function () {
     Route::post('/attendance/requests/{correction}/reject', [RequestController::class, 'reject'])
         ->whereNumber('correction')->middleware(['can:attendance.manage', 'throttle:60,1'])->name('attendance.requests.reject');
 
+    // Game nuôi thú: Vườn thú, chọn cây Tết (cổng attendance.garden = game đang bật + có quyền chấm công)
+    Route::get('/attendance/garden', [PetController::class, 'garden'])
+        ->middleware('can:attendance.garden')->name('attendance.garden');
+    Route::post('/attendance/garden/tree', [PetController::class, 'pickTree'])
+        ->middleware(['can:attendance.garden', 'throttle:20,1'])->name('attendance.garden.tree');
+
     // Xem của mọi người (quyền xem, hoặc cài đặt cho phép nhân viên xem của nhau)
     Route::get('/attendance/board', [BoardController::class, 'index'])
         ->middleware('can:attendance.board')->name('attendance.board');
@@ -55,6 +62,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/shifts', [AttendanceSettingsController::class, 'storeShift'])->name('.shifts.store');
         Route::put('/shifts/{shift}', [AttendanceSettingsController::class, 'updateShift'])->whereNumber('shift')->name('.shifts.update');
         Route::delete('/shifts/{shift}', [AttendanceSettingsController::class, 'destroyShift'])->whereNumber('shift')->name('.shifts.destroy');
+        Route::get('/pet', [PetController::class, 'settings'])->name('.pet');
+        Route::put('/pet', [PetController::class, 'update'])->name('.pet.update');
         Route::put('/staff/{user}', [AttendanceSettingsController::class, 'updateStaff'])->whereNumber('user')->name('.staff.update');
         Route::put('/closed-days', [HolidayController::class, 'closedDays'])->name('.closed');
         Route::post('/holidays', [HolidayController::class, 'store'])->name('.holidays.store');

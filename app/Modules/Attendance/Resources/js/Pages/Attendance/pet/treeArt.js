@@ -1,0 +1,492 @@
+/* eslint-disable */
+// Vẽ cây Tết (đào, mai, quất, lan hồ điệp, cúc mâm xôi, bưởi) bằng vector. Chuyển từ bản vẽ đã chốt (ban-ve/CayTet.dc.html).
+// Trả về các lớp hình {d, f, k, w, o} trong khung 120×120. Thêm cây mới = thêm một mục ở PAL + phần vẽ.
+export function treeArt(props) {
+  var tr = props.tree || 'dao';
+  var st = Number(props.stage == null ? 4 : props.stage);
+  if (!(st >= 0 && st <= 4)) st = 4;
+  var size = props.size == null ? 240 : props.size;
+
+  // Bảng màu từng cây. Thêm cây mới = thêm một mục ở đây + phần vẽ tán/hoa bên dưới.
+  var PAL = {
+    dao: { name: 'Đào', petal: '#F7A6BC', petalL: '#FFD3DF', petalK: '#D9668A', center: '#C83E66', bud: '#EE7C9C', calyx: '#7A3A2C', trunk: '#5E372A', trunkK: '#3A2018', trunkL: '#8A5A44', leaf: '#8CC65A', leafK: '#5A8F34', pot: '#F5F8FC', potK: '#4F6FA6', potD: '#DDE6F2', potP: '#3F64A8', tag: '#F7A6BC' },
+    mai: { name: 'Mai', petal: '#FFD43F', petalL: '#FFEB9A', petalK: '#D99A0C', center: '#E8781A', bud: '#F5B92A', calyx: '#5E8E3A', trunk: '#6A4E3E', trunkK: '#40291D', trunkL: '#957461', leaf: '#9BCB5C', leafK: '#5F8F35', pot: '#C9362D', potK: '#82201A', potD: '#A82A22', potP: '#F2C14E', tag: '#FFD43F' },
+    quat: { name: 'Quất', fruit: '#FF9B21', fruitK: '#C2650E', fruitL: '#FFC36B', green: '#C9E27A', trunk: '#6A4A35', trunkK: '#40291D', trunkL: '#957461', leaf: '#3E9150', leafK: '#26633A', leafL: '#63B067', leafH: '#8FD07A', pot: '#2F5E9E', potK: '#1C3C6A', potD: '#264E86', potP: '#F2C14E', tag: '#FF9B21' },
+    lan: { name: 'Lan hồ điệp', petal: '#E86CB8', petalL: '#FBD0EA', petalK: '#A63680', vein: '#C24A9C', center: '#9C1F6E', lip: '#A3206F', bud: '#EAA2D0', leaf: '#3F8F4E', leafK: '#286036', leafL: '#7CC27A', stake: '#C9A46A', pot: '#FBFAF6', potK: '#B8902C', potD: '#ECE4D2', potP: '#D9A93A' },
+    cuc: { name: 'Cúc mâm xôi', petal: '#FFCB2E', petalL: '#FFE58A', petalD: '#EFA816', petalK: '#C98A0A', center: '#E07A10', bud: '#C7D65A', budK: '#7E9A2E', leaf: '#4E9A3E', leafK: '#2F6A2A', leafL: '#74B656', leafH: '#A6D67A', pot: '#3E8A6A', potK: '#22563F', potD: '#2F7056', potP: '#F2C14E' },
+    buoi: { name: 'Bưởi', fruit: '#E2D24A', fruitK: '#8C861C', fruitL: '#F7EFA6', green: '#B9D86E', trunk: '#6A4A35', trunkK: '#40291D', trunkL: '#957461', leaf: '#3A8A4A', leafK: '#235F33', leafL: '#5CA866', leafH: '#8CCB78', pot: '#C4703F', potK: '#7A3E1E', potD: '#A85A30', potP: '#F3D9A8' }
+  };
+  if (!PAL[tr]) tr = 'dao';
+  var c = PAL[tr];
+  var STAGES = { dao: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra nụ', 'Nở rộ'], mai: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra nụ', 'Nở rộ'], quat: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra quả xanh', 'Trĩu quả'], lan: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra nụ', 'Nở rộ'], cuc: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra nụ', 'Nở rộ'], buoi: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra quả xanh', 'Trĩu quả'] };
+
+  function f1(n) { return Math.round(n * 10) / 10; }
+  function E(cx, cy, rx, ry) { return 'M' + f1(cx - rx) + ' ' + f1(cy) + 'a' + f1(rx) + ' ' + f1(ry) + ' 0 1 0 ' + f1(2 * rx) + ' 0a' + f1(rx) + ' ' + f1(ry) + ' 0 1 0 ' + f1(-2 * rx) + ' 0Z'; }
+  function star(cx, cy, r) { var q = 'Q' + cx + ' ' + cy + ' '; return 'M' + cx + ' ' + (cy - r) + q + (cx + r) + ' ' + cy + q + cx + ' ' + (cy + r) + q + (cx - r) + ' ' + cy + q + cx + ' ' + (cy - r) + 'Z'; }
+  function crPts(p, per) {
+    var res = [], n = p.length;
+    for (var i = 0; i < n - 1; i++) {
+      var p0 = p[Math.max(i - 1, 0)], p1 = p[i], p2 = p[i + 1], p3 = p[Math.min(i + 2, n - 1)];
+      for (var j = 0; j < per; j++) {
+        var t = j / per, t2 = t * t, t3 = t2 * t;
+        res.push([0, 1].map(function (k) { return 0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t3); }));
+      }
+    }
+    res.push(p[n - 1].slice());
+    return res;
+  }
+  // Cành/thân mềm, thon dần: w0 ở gốc, w1 ở ngọn
+  function tube(ctrl, w0, w1) {
+    var pts = crPts(ctrl, 6), L = [], R = [], n = pts.length;
+    for (var i = 0; i < n; i++) {
+      var a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, n - 1)];
+      var dx = b[0] - a[0], dy = b[1] - a[1], ln = Math.sqrt(dx * dx + dy * dy) || 1, w = w0 + (w1 - w0) * i / (n - 1);
+      L.push([pts[i][0] + dy / ln * w, pts[i][1] - dx / ln * w]);
+      R.push([pts[i][0] - dy / ln * w, pts[i][1] + dx / ln * w]);
+    }
+    var path = function (A) { return A.map(function (v) { return f1(v[0]) + ' ' + f1(v[1]); }).join('L'); };
+    return { pts: pts, d: 'M' + path(L.concat(R.slice().reverse())) + 'Z', side: 'M' + path(L) };
+  }
+  function leafShape(bx, by, a, len, w) {
+    a = a * Math.PI / 180;
+    var ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux;
+    var P = function (u, v) { return f1(bx + ux * u + nx * v) + ' ' + f1(by + uy * u + ny * v); };
+    return 'M' + P(0, 0) + 'Q' + P(len * 0.45, w * 1.3) + ' ' + P(len, 0) + 'Q' + P(len * 0.45, -w * 1.3) + ' ' + P(0, 0) + 'Z';
+  }
+  // Số giả ngẫu nhiên cố định theo loài cây, để mỗi lần vẽ đều giống nhau
+  var seed = { dao: 7, mai: 13, quat: 29, lan: 41, cuc: 53, buoi: 67 }[tr] || 11;
+  function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
+  function mk(d, f, k, w, o) { return { d: d, f: f || 'none', k: k || 'none', w: w || 0, o: o == null ? 1 : o }; }
+
+  var back = [], tree = [], pot = [], front = [], petals = [], petals2 = [];
+  function T(d, f, k, w, o) { tree.push(mk(d, f, k, w, o)); }
+
+  // Nền: hào quang khi nở rộ, bóng dưới chậu
+  if (st === 4) {
+    back.push(mk(E(60, 52, 52, 50), '#FFF3D1', null, 0, 0.75));
+    back.push(mk(E(60, 52, 40, 38), '#FFE9B0', null, 0, 0.45));
+  }
+  back.push(mk(E(60, 110, 30, 3), '#2B2A28', null, 0, 0.1));
+
+  // Chậu gốm
+  pot.push(mk('M32 81C32 93 37 102 44 106H76C83 102 88 93 88 81Z', c.pot, c.potK, 1.8));
+  pot.push(mk('M80 84C80 94 77 100 72 104H76C82 100 86 93 86.4 84Z', c.potD, null, 0, 0.9));
+  pot.push(mk('M47 106H73L71.6 110H48.4Z', c.potD, c.potK, 1.6));
+  if (tr === 'dao') {
+    pot.push(mk('M35.6 89H84.4M37.4 96H82.6', 'none', c.potP, 1.3, 0.8));
+    [[46, 92.6, 1], [60, 92.6, -1], [74, 92.6, 1]].forEach(function (v) { pot.push(mk('M' + (v[0] - 4) + ' 92.6c0 -2.4 2.4 -3 3.6 -1.6c1 1.2 0 2.6 -1.2 2c' + (v[2] > 0 ? '2.6 1.6 5.4 0.6 5.4 -1.6' : '2.6 1.6 5.4 0.6 5.4 -1.6'), 'none', c.potP, 1.3)); });
+    pot.push(mk('M44 101q4 -2.4 8 0q4 2.4 8 0q4 -2.4 8 0', 'none', c.potP, 1.2, 0.8));
+  } else if (tr === 'lan') {
+    // Chậu sứ trắng viền vàng
+    pot.push(mk('M35.6 88.6H84.4M36.6 91.4H83.4M39.4 100H80.6', 'none', c.potP, 1.2));
+    [46, 60, 74].forEach(function (x) { pot.push(mk('M' + x + ' 93.4l2.2 2.4l-2.2 2.4l-2.2 -2.4Z', c.potP)); });
+  } else if (tr === 'buoi') {
+    // Chậu đất nung, hoa văn chữ chi
+    pot.push(mk('M35.6 89H84.4M38 99H82', 'none', c.potP, 1.3, 0.85));
+    pot.push(mk('M38.4 95l3.6 -3l3.6 3l3.6 -3l3.6 3l3.6 -3l3.6 3l3.6 -3l3.6 3l3.6 -3l3.6 3l3.6 -3', 'none', c.potP, 1.2, 0.85));
+  } else {
+    pot.push(mk('M35.6 89H84.4M37.4 97H82.6', 'none', c.potP, 1.6));
+    [46, 60, 74].forEach(function (x) { pot.push(mk('M' + (x - 3.4) + ' 93a3.4 2.6 0 1 0 6.8 0a3.4 2.6 0 1 0 -6.8 0Z', 'none', c.potP, 1.3)); });
+  }
+  pot.push(mk(E(60, 81, 30, 5), c.pot, c.potK, 1.8));
+  pot.push(mk(E(60, 81.2, 26.4, 3.4), '#6E4A32', '#4A2F1F', 1));
+  pot.push(mk('M38 80.4C46 78.6 74 78.6 82 80.4', 'none', '#8A6246', 1.2, 0.8));
+  if (st >= 2 && tr === 'lan') {
+    front.push(mk('M50 81.6C52 78.4 56 77.6 60 77.6C64 77.6 68 78.4 70 81.6C66 83 54 83 50 81.6Z', '#86A04E', '#5C7334', 0.8));
+    front.push(mk('M53.6 80.2l2 -0.8M58.6 79.2l2.4 0.2M64 79.6l2 0.8', 'none', '#B98A5E', 1.2, 0.9));
+  } else if (st >= 2 && tr !== 'cuc') front.push(mk('M50 81.6C52 78.4 56 77.6 60 77.6C64 77.6 68 78.4 70 81.6C66 83 54 83 50 81.6Z', '#6E4A32', '#4A2F1F', 0.8));
+  if (st === 4) {
+    // Thiếp đỏ dán chậu
+    front.push(mk('M60 86.6L66 92.6L60 98.6L54 92.6Z', '#D7332B', '#F2C14E', 1.4));
+    front.push(mk(E(60, 92.6, 2, 2), '#F2C14E'));
+  }
+
+  // Thẻ gỗ cắm đất (hạt giống, nảy mầm): cho biết là cây gì
+  function tag() {
+    front.push(mk('M75 81V66', 'none', '#8A6246', 2));
+    front.push(mk('M69.6 58.6h10.8a1.6 1.6 0 0 1 1.6 1.6v6.8a1.6 1.6 0 0 1 -1.6 1.6h-10.8a1.6 1.6 0 0 1 -1.6 -1.6v-6.8a1.6 1.6 0 0 1 1.6 -1.6Z', '#F3E2C4', '#A07A55', 1.2));
+    if (c.fruit) {
+      front.push(mk(E(75, 64, 2.8, 2.8), c.fruit, c.fruitK, 0.9));
+      front.push(mk('M75 61.2q1.6 -1.8 3.2 -1', 'none', c.leaf, 1.2));
+    } else {
+      for (var k = 0; k < 5; k++) { var a = (k * 72 - 90) * Math.PI / 180; front.push(mk(E(75 + Math.cos(a) * 1.8, 63.6 + Math.sin(a) * 1.8, 1.5, 1.5), c.petal, c.petalK, 0.5)); }
+      front.push(mk(E(75, 63.6, 0.9, 0.9), c.center));
+    }
+  }
+
+  function flower(cx, cy, r, rot) {
+    for (var k = 0; k < 5; k++) {
+      var a = (rot + k * 72) * Math.PI / 180;
+      T(E(cx + Math.cos(a) * r * 0.5, cy + Math.sin(a) * r * 0.5, r * 0.52, r * 0.52), c.petal, c.petalK, 0.7);
+    }
+    T(E(cx - r * 0.18, cy - r * 0.22, r * 0.42, r * 0.36), c.petalL, null, 0, 0.7);
+    for (var j = 0; j < 5; j++) {
+      var b = (rot + 36 + j * 72) * Math.PI / 180;
+      T('M' + f1(cx) + ' ' + f1(cy) + 'L' + f1(cx + Math.cos(b) * r * 0.5) + ' ' + f1(cy + Math.sin(b) * r * 0.5), 'none', c.center, 0.7, 0.9);
+    }
+    T(E(cx, cy, r * 0.22, r * 0.22), c.center);
+  }
+  function bud(cx, cy, a) {
+    T(leafShape(cx, cy, a + 180, 2.6, 1.1), c.calyx);
+    T(E(cx + Math.cos(a * Math.PI / 180) * 1.4, cy + Math.sin(a * Math.PI / 180) * 1.4, 1.8, 1.8), c.bud, c.petalK, 0.6);
+  }
+  function lixi(x, y) {
+    T('M' + x + ' ' + y + 'v4', 'none', '#E8B23A', 0.9);
+    T('M' + f1(x - 2.8) + ' ' + (y + 4) + 'h5.6v7.6h-5.6Z', '#D7332B', '#9E1F1A', 0.9);
+    T('M' + f1(x - 2.8) + ' ' + (y + 4) + 'l2.8 2.4l2.8 -2.4', 'none', '#9E1F1A', 0.7);
+    T(E(x, y + 8.4, 1.3, 1.3), '#F7C948');
+  }
+  // Điểm trên cành theo tỉ lệ t (0 gốc, 1 ngọn)
+  function along(br, t) { var p = crPts(br, 6); return p[Math.min(p.length - 1, Math.round(t * (p.length - 1)))]; }
+
+  if (st === 0) {
+    // Hạt giống nằm trên mô đất
+    front.push(mk('M49 81.6C51 78 56 77 60 77C64 77 69 78 71 81.6C66 83 54 83 49 81.6Z', '#5A3A26'));
+    front.push(mk(E(60, 76.6, 3.4, 4.2), '#B07A42', '#6E4524', 1.2));
+    front.push(mk('M58.6 74.4q1 -1 2 -0.4', 'none', '#E7C08A', 1.1));
+    tag();
+    back.push(mk(star(48, 66, 3), '#F7C948'));
+    back.push(mk(star(54, 58, 2), '#F7C948'));
+  } else if (st === 1) {
+    // Mầm hai lá
+    T('M60 82C59 76 61 71 60 66', 'none', '#5A8F34', 2.4);
+    front.push(mk('M53 81.6C55 79.6 58 79.2 60 79.2C62 79.2 65 79.6 67 81.6C64 82.6 56 82.6 53 81.6Z', '#5A3A26'));
+    T(leafShape(60, 66.4, -150, 11, 3.6), c.leaf || '#8CC65A', c.leafK || '#5A8F34', 1.1);
+    T(leafShape(60, 66.4, -30, 11, 3.6), c.leaf || '#8CC65A', c.leafK || '#5A8F34', 1.1);
+    T('M54 63.4L58.4 65.6M66 63.4L61.6 65.6', 'none', c.leafK || '#5A8F34', 0.8, 0.6);
+    tag();
+  } else if (tr === 'quat' || (tr === 'buoi' && st >= 3)) {
+    drawQuat();
+  } else if (tr === 'lan') {
+    drawLan();
+  } else if (tr === 'cuc') {
+    drawCuc();
+  } else {
+    drawBlossom();
+  }
+
+  function drawBlossom() {
+    var big = st >= 3;
+    var trunk = big ? [[60, 81], [55, 72], [62, 62], [57, 52], [60, 42]] : [[60, 81], [58, 72], [61, 62], [59, 52]];
+    var branches = big ? [
+      [[57, 67], [46, 61], [35, 58], [24, 51]],
+      [[58, 55], [49, 45], [41, 37], [35, 28]],
+      [[61, 62], [72, 56], [84, 54], [96, 47]],
+      [[60, 49], [70, 40], [79, 32], [85, 23]],
+      [[60, 42], [57, 33], [61, 23], [59, 14]],
+      [[41, 59], [36, 66], [30, 69]],
+      [[82, 54], [88, 61], [94, 63]],
+      [[46, 42], [50, 33], [49, 26]],
+      [[75, 36], [69, 28], [68, 21]]
+    ] : [
+      [[59, 66], [50, 60], [43, 56]],
+      [[60, 60], [69, 54], [76, 50]],
+      [[59, 54], [55, 46], [52, 40]],
+      [[59, 52], [64, 45], [66, 40]]
+    ];
+    var tw = big ? 6.2 : 2.8;
+    var tk = tube(trunk, tw, big ? 2.6 : 1.2);
+    // Cành nhỏ vẽ trước, cành lớn sau, thân đè lên gốc cành
+    branches.slice().reverse().forEach(function (br, ri) {
+      var i = branches.length - 1 - ri, w0 = big ? (i < 5 ? 2.8 : 1.5) : 1.4;
+      var t = tube(br, w0, 0.6);
+      T(t.d, c.trunk, c.trunkK, 1.2);
+      if (big && i < 5) T(t.side, 'none', c.trunkL, 0.9, 0.6);
+    });
+    T(tk.d, c.trunk, c.trunkK, 1.6);
+    T(tk.side, 'none', c.trunkL, 1.4, 0.7);
+    if (big) T('M58 76q2 -2 1 -5M60 66q-2 -2 0 -5', 'none', c.trunkK, 0.9, 0.6);
+    if (!big) {
+      // Cây non: lá non dọc cành
+      branches.forEach(function (br) {
+        [0.5, 1].forEach(function (t, j) { var p = along(br, t); T(leafShape(p[0], p[1], -90 + (rnd() - 0.5) * 120, 7, 2.4), c.leaf, c.leafK, 0.9); });
+      });
+      var top = trunk[trunk.length - 1];
+      T(leafShape(top[0], top[1], -100, 7, 2.4), c.leaf, c.leafK, 0.9);
+      return;
+    }
+    // Hoa, nụ, lá trên các cành
+    var spots = [];
+    branches.forEach(function (br, i) {
+      var ts = i < 5 ? [0.3, 0.5, 0.7, 0.88, 1] : [0.5, 1];
+      ts.forEach(function (t) { var p = along(br, t); spots.push([p[0] + (rnd() - 0.5) * 4, p[1] + (rnd() - 0.5) * 4]); });
+    });
+    spots.forEach(function (p, i) {
+      var r = rnd();
+      if (st === 4) {
+        if (r < 0.14) bud(p[0], p[1], -90 + (rnd() - 0.5) * 80);
+        else flower(p[0], p[1], 4.8 + rnd() * 1.4, rnd() * 72);
+        if (p[1] > 40 && rnd() < 0.3) { var a = rnd() * 360 * Math.PI / 180; flower(p[0] + Math.cos(a) * 5.4, p[1] + Math.sin(a) * 5.4, 3.8 + rnd() * 1.2, rnd() * 72); }
+      } else {
+        if (r < 0.2) flower(p[0], p[1], 4.8, rnd() * 72);
+        else bud(p[0], p[1], -90 + (rnd() - 0.5) * 80);
+        if (rnd() < 0.5) T(leafShape(p[0], p[1], (rnd() * 360), 5.4, 1.8), c.leaf, c.leafK, 0.7);
+      }
+    });
+    if (st === 4) {
+      [[35, 58.6], [86, 54.6], [70, 40.6]].forEach(function (v) { lixi(v[0], v[1]); });
+      // Cánh hoa rơi
+      [[30, 74, 0], [92, 70, 1], [44, 30, 0], [86, 40, 1]].forEach(function (v) {
+        (v[2] ? petals2 : petals).push(mk(leafShape(v[0], v[1], 30 + v[0] * 3, 3.6, 1.6), c.petal, c.petalK, 0.5, 0.9));
+      });
+    }
+  }
+
+  function drawQuat() {
+    var big = st >= 3;
+    var bu = tr === 'buoi';
+    var R = big ? (bu ? 33 : 31) : 16, cy = big ? (bu ? 43 : 44) : 60, cx = 60;
+    var tk = tube(big ? [[60, 81], [59, 70], [61, 60], [60, 52]] : [[60, 81], [59.6, 72], [60.4, 66]], big ? 4.6 : 2.4, big ? 2.6 : 1.4);
+    T(tk.d, c.trunk, c.trunkK, 1.4);
+    if (big) [[[60, 64], [50, 56]], [[61, 60], [71, 52]]].forEach(function (b) { T(tube(b, 1.8, 0.8).d, c.trunk, c.trunkK, 1); });
+    T(tk.side, 'none', c.trunkL, 1.2, 0.7);
+    // Tán lá tròn có viền gợn
+    var bumps = big ? 16 : 10, br = big ? 8.6 : 5.2;
+    for (var i = 0; i < bumps; i++) {
+      var a = i / bumps * Math.PI * 2;
+      T(E(cx + Math.cos(a) * (R - br * 0.7), cy + Math.sin(a) * (R - br * 0.7) * 0.92, br, br), c.leaf, c.leafK, 1.4);
+    }
+    T(E(cx, cy, R - br * 0.7, (R - br * 0.7) * 0.92), c.leaf);
+    // Mảng sáng phía trên trái
+    for (var j = 0; j < (big ? 7 : 4); j++) {
+      var b = (200 + j * 22) * Math.PI / 180;
+      T(E(cx + Math.cos(b) * R * 0.45, cy + Math.sin(b) * R * 0.42, br * 0.95, br * 0.85), c.leafL, null, 0, 0.9);
+    }
+    T(E(cx - R * 0.3, cy - R * 0.42, br * 0.7, br * 0.45), c.leafH, null, 0, 0.8);
+    // Gân lá nhỏ
+    for (var v = 0; v < (big ? 14 : 6); v++) {
+      var ang = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * (R - 6);
+      var x = cx + Math.cos(ang) * rr, y = cy + Math.sin(ang) * rr * 0.9;
+      T(leafShape(x, y, rnd() * 360, 4.6, 1.5), rnd() < 0.5 ? c.leafK : c.leafH, null, 0, 0.55);
+    }
+    if (!big) return;
+    if (bu) { buoiFruits(cx, cy, R); return; }
+    // Quả quất
+    var n = st === 4 ? 24 : 12, placed = [];
+    for (var f = 0; f < n * 4 && placed.length < n; f++) {
+      var an = rnd() * Math.PI * 2, r2 = Math.sqrt(rnd()) * (R - 3);
+      var fx = cx + Math.cos(an) * r2, fy = cy + Math.sin(an) * r2 * 0.92;
+      if (placed.some(function (p) { return Math.abs(p[0] - fx) < 6.6 && Math.abs(p[1] - fy) < 6.6; })) continue;
+      placed.push([fx, fy]);
+    }
+    placed.forEach(function (p) {
+      if (st === 4) {
+        T(E(p[0], p[1], 3.4, 3.4), c.fruit, c.fruitK, 1);
+        T(E(p[0] - 1.1, p[1] - 1.2, 1.1, 0.9), c.fruitL, null, 0, 0.9);
+        T('M' + f1(p[0]) + ' ' + f1(p[1] - 3.2) + 'l0.6 -1.2', 'none', c.leafK, 0.9);
+      } else {
+        T(E(p[0], p[1], 2.8, 2.8), c.green, '#5E8A2A', 1);
+        T(E(p[0] - 0.9, p[1] - 1, 0.9, 0.8), '#EAF5C8', null, 0, 0.9);
+        if (rnd() < 0.45) { var fa = rnd() * Math.PI * 2; for (var k = 0; k < 5; k++) { var ka = fa + k * 1.2566; T(E(p[0] + 4 + Math.cos(ka) * 1.1, p[1] - 3 + Math.sin(ka) * 1.1, 1, 1), '#FFFFFF', '#CFDFC0', 0.4); } T(E(p[0] + 4, p[1] - 3, 0.5, 0.5), '#F2C14E'); }
+      }
+    });
+    if (st === 4) {
+      [[40, 40], [79, 46], [58, 28]].forEach(function (v) { lixi(v[0], v[1]); });
+    }
+  }
+
+
+  // Lá dày, đầu tròn (lan): cong theo các điểm điều khiển
+  function blade(ctrl, w) {
+    var pts = crPts(ctrl, 8), n = pts.length, L = [], Rr = [];
+    for (var i = 0; i < n; i++) {
+      var a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, n - 1)];
+      var dx = b[0] - a[0], dy = b[1] - a[1], ln = Math.sqrt(dx * dx + dy * dy) || 1;
+      var t = i / (n - 1), wt = w * Math.sqrt(Math.max(0, Math.sin(Math.PI * (0.14 + 0.86 * t))));
+      L.push([pts[i][0] + dy / ln * wt, pts[i][1] - dx / ln * wt]);
+      Rr.push([pts[i][0] - dy / ln * wt, pts[i][1] + dx / ln * wt]);
+    }
+    var path = function (A) { return A.map(function (v) { return f1(v[0]) + ' ' + f1(v[1]); }).join('L'); };
+    return { d: 'M' + path(L.concat(Rr.slice().reverse())) + 'Z', mid: 'M' + path(pts.slice(1, n - 2)), hi: 'M' + path(L.slice(2, Math.round(n * 0.7))) };
+  }
+  function paddle(cx, cy, a, len, w) {
+    a = a * Math.PI / 180;
+    var ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux;
+    var P = function (u, v) { return f1(cx + ux * u + nx * v) + ' ' + f1(cy + uy * u + ny * v); };
+    return 'M' + P(0, 0) + 'C' + P(len * 0.25, w * 0.9) + ' ' + P(len, w * 1.15) + ' ' + P(len, 0) + 'C' + P(len, -w * 1.15) + ' ' + P(len * 0.25, -w * 0.9) + ' ' + P(0, 0) + 'Z';
+  }
+  function orchid(cx, cy, r) {
+    // 3 đài + 2 cánh tròn + môi + trụ
+    [-90, 38, 142].forEach(function (a) { T(paddle(cx, cy, a, r * 1.02, r * 0.34), c.petal, c.petalK, 0.6); });
+    [-14, 194].forEach(function (a) {
+      T(paddle(cx, cy, a, r * 1.08, r * 0.6), c.petal, c.petalK, 0.6);
+      T(paddle(cx, cy, a - 6, r * 0.8, r * 0.32), c.petalL, null, 0, 0.75);
+    });
+    [-14, 194, -90].forEach(function (a) { var ar = a * Math.PI / 180; T('M' + f1(cx + Math.cos(ar) * r * 0.25) + ' ' + f1(cy + Math.sin(ar) * r * 0.25) + 'L' + f1(cx + Math.cos(ar) * r * 0.7) + ' ' + f1(cy + Math.sin(ar) * r * 0.7), 'none', c.vein, 0.6, 0.6); });
+    T(paddle(cx - r * 0.06, cy + r * 0.05, 112, r * 0.5, r * 0.18), c.lip, null, 0, 0.9);
+    T(paddle(cx + r * 0.06, cy + r * 0.05, 68, r * 0.5, r * 0.18), c.lip, null, 0, 0.9);
+    T(E(cx, cy + r * 0.42, r * 0.22, r * 0.2), c.lip, c.center, 0.5);
+    T(E(cx, cy + r * 0.1, r * 0.17, r * 0.12), '#FFD24A');
+    T(E(cx, cy - r * 0.14, r * 0.1, r * 0.15), '#FFF6E6', c.petalK, 0.4);
+  }
+  function bow(x, y) {
+    T('M' + x + ' ' + y + 'l-3 8.6l2.2 -1l1 2.2Z', '#C8261F', '#8E1814', 0.7);
+    T('M' + x + ' ' + y + 'l3 8.6l-2.2 -1l-1 2.2Z', '#C8261F', '#8E1814', 0.7);
+    T('M' + x + ' ' + y + 'C' + (x - 7) + ' ' + (y - 5.6) + ' ' + (x - 8.4) + ' ' + (y + 2.4) + ' ' + x + ' ' + y + 'Z', '#D7332B', '#8E1814', 0.8);
+    T('M' + x + ' ' + y + 'C' + (x + 7) + ' ' + (y - 5.6) + ' ' + (x + 8.4) + ' ' + (y + 2.4) + ' ' + x + ' ' + y + 'Z', '#D7332B', '#8E1814', 0.8);
+    T(E(x, y, 1.6, 1.4), '#F2C14E', '#8E1814', 0.5);
+  }
+
+  function drawLan() {
+    var big = st >= 3, k = big ? 1 : 0.72;
+    // Rễ khí bám mép chậu
+    T('M54 79q-7 0.6 -10 6.4M66 79.4q6 1 8 5.6', 'none', '#A9BD98', 1.6, 0.9);
+    // Que tre đỡ cành hoa
+    if (big) { T('M64.4 80V26', 'none', c.stake, 1.6); T('M64.4 26v0.1', 'none', '#9C7A44', 2); }
+    // Lá: xếp xen kẽ trái phải, cong xuống
+    var leaves = [
+      [[[59, 78], [48, 74], [37, 75], [28, 81]], 6.6],
+      [[[61, 78], [72, 74], [83, 75], [92, 81]], 6.6],
+      [[[59.4, 77], [51, 70], [42, 66], [34, 67]], 6],
+      [[[60.6, 77], [69, 70], [78, 66], [86, 67]], 6],
+      [[[60, 77], [58, 70], [55, 64.6], [50, 62]], 4.6]
+    ];
+    leaves.forEach(function (lf) {
+      var ctrl = lf[0].map(function (p) { return [60 + (p[0] - 60) * k, 78 + (p[1] - 78) * k]; });
+      var b = blade(ctrl, lf[1] * (big ? 1 : 0.8));
+      T(b.d, c.leaf, c.leafK, 1.2);
+      T(b.mid, 'none', c.leafK, 0.8, 0.45);
+      T(b.hi, 'none', c.leafL, 1.1, 0.7);
+    });
+    if (!big) return;
+    // Hai cành hoa vươn cong
+    var spikes = [
+      [[61.6, 76], [63.4, 60], [64, 44], [66, 30], [74, 21], [86, 19], [97, 24], [104, 33]],
+      [[59, 76], [57.6, 62], [56.4, 52], [51, 42], [41, 37], [29, 39], [19, 47]]
+    ];
+    if (st === 4) spikes.push([[60.4, 76], [61, 62], [60, 48], [55, 34], [47, 22], [37, 16], [28, 17]]);
+    spikes.forEach(function (sp) { T('M' + crPts(sp, 6).map(function (v) { return f1(v[0]) + ' ' + f1(v[1]); }).join('L'), 'none', '#5E7B3A', 1.3); });
+    // Kẹp buộc cành vào que
+    T('M62.6 58h3.6M62.8 44h3.4', 'none', '#7BAF4E', 1.6);
+    var plan = st === 4 ? [[2, [0.99, 0.93], [0.84, 0.72, 0.61]], [0, [0.99, 0.93], [0.84, 0.72, 0.6, 0.48]], [1, [0.99, 0.92], [0.82, 0.69, 0.56]]]
+                        : [[0, [1, 0.93, 0.86, 0.79, 0.72], [0.6, 0.48]], [1, [1, 0.93, 0.86, 0.79], [0.68]]];
+    plan.forEach(function (pl) {
+      var sp = spikes[pl[0]];
+      // nụ ở ngọn: nhỏ dần
+      pl[1].forEach(function (t, j) {
+        var p = along(sp, t), s = 1.5 + (1 - t) * 6;
+        T('M' + f1(p[0]) + ' ' + f1(p[1]) + 'q0.6 1.6 0 ' + f1(1.6 + s), 'none', '#5E7B3A', 0.8);
+        T(E(p[0], p[1] + 2 + s * 0.9, Math.min(2.6, s * 0.6), Math.min(3, s * 0.7)), c.bud, c.petalK, 0.6);
+      });
+      // hoa: vẽ từ ngọn về gốc, hoa gần gốc nằm trên
+      pl[2].forEach(function (t) {
+        var p = along(sp, t), r = st === 4 ? 9.2 - (t - 0.45) * 4 : 7.4;
+        T('M' + f1(p[0]) + ' ' + f1(p[1]) + 'q0.8 2.4 0 ' + f1(r * 0.6), 'none', '#5E7B3A', 0.9);
+        orchid(p[0], p[1] + r * 0.82, r);
+      });
+    });
+    if (st === 4) {
+      bow(64.4, 66);
+      [[18, 60, 0], [104, 54, 1]].forEach(function (v) { (v[2] ? petals2 : petals).push(mk(paddle(v[0], v[1], 60 + v[0] * 2, 3.6, 1.6), c.petal, c.petalK, 0.5, 0.9)); });
+    }
+  }
+
+  function drawCuc() {
+    var big = st >= 3;
+    // Thân và cành ngắn
+    var stems = big ? [[[60, 80], [56, 70], [48, 60]], [[60, 80], [64, 70], [72, 60]], [[60, 80], [60, 68], [60, 56]]] : [[[60, 80], [58, 74], [55, 68]], [[60, 80], [62, 74], [65, 68]], [[60, 80], [60, 72], [60, 66]]];
+    stems.forEach(function (s) { T(tube(s, big ? 2 : 1.3, 0.8).d, '#5C7A3A', '#3B5426', 0.9); });
+    var cx = 60, base = big ? 79 : 77, rx = big ? 35 : 20, ry = big ? 40 : 18;
+    // Vòm lá có mép gợn
+    var bumps = big ? 15 : 9, br = big ? 6.4 : 4.2;
+    for (var i = (big ? 1 : 0); i <= (big ? bumps - 1 : bumps); i++) {
+      var a = Math.PI + i / bumps * Math.PI;
+      T(E(cx + Math.cos(a) * (rx - br * 0.5), base + Math.sin(a) * (ry - br * 0.5), br, br), st === 4 ? c.leafK : c.leaf, c.leafK, 1.2);
+    }
+    T('M' + (cx - rx + br * 0.5 - br) + ' ' + base + 'A' + (rx - br * 0.5) + ' ' + (ry - br * 0.5) + ' 0 0 1 ' + (cx + rx - br * 0.5 + br) + ' ' + base + 'Z', st === 4 ? c.leafK : c.leaf);
+    // Lá rủ ở mép dưới, phủ lên miệng chậu
+    [[cx - rx + 2, base - 1, 150], [cx - rx * 0.55, base + 0.6, 120], [cx + rx * 0.55, base + 0.6, 60], [cx + rx - 2, base - 1, 30], [cx, base + 1, 90]].forEach(function (v) {
+      T(leafShape(v[0], v[1], v[2], big ? 8 : 5, big ? 3 : 2), c.leaf, c.leafK, 0.9);
+    });
+    if (st === 2) {
+      for (var j = 0; j < 4; j++) { var b = (200 + j * 25) * Math.PI / 180; T(E(cx + Math.cos(b) * rx * 0.45, base - ry * 0.5 + Math.sin(b) * ry * 0.4, br * 0.9, br * 0.7), c.leafL, null, 0, 0.85); }
+      for (var v2 = 0; v2 < 6; v2++) { var px = cx + (rnd() - 0.5) * rx * 1.3, py = base - 2 - rnd() * ry * 0.8; T(leafShape(px, py, rnd() * 360, 4, 1.4), c.leafH, null, 0, 0.6); }
+      return;
+    }
+    // Lưới điểm phủ vòm (hoa hoặc nụ)
+    var pts = [], step = st === 4 ? 6.2 : 7.4;
+    for (var y = base - ry + 2; y < base - 1; y += step * 0.86) {
+      var row = Math.round((y - base + ry) / (step * 0.86));
+      for (var x = cx - rx; x <= cx + rx; x += step) {
+        var xx = x + (row % 2 ? step / 2 : 0) + (rnd() - 0.5) * 1.6, yy = y + (rnd() - 0.5) * 1.6;
+        var q = Math.pow((xx - cx) / (rx + 1.2), 2) + Math.pow((yy - base) / (ry + 1.2), 2);
+        if (q <= 1 && yy < base - 0.5) pts.push([xx, yy]);
+      }
+    }
+    if (st === 3) {
+      // Lá sáng + nụ xanh vàng
+      for (var j3 = 0; j3 < 7; j3++) { var b3 = (195 + j3 * 22) * Math.PI / 180; T(E(cx + Math.cos(b3) * rx * 0.5, base - ry * 0.45 + Math.sin(b3) * ry * 0.38, br * 1.1, br * 0.8), c.leafL, null, 0, 0.85); }
+      T(E(cx - rx * 0.32, base - ry * 0.72, br * 1.1, br * 0.6), c.leafH, null, 0, 0.7);
+      pts.forEach(function (p, i) {
+        if (rnd() < 0.3) T(leafShape(p[0], p[1], rnd() * 360, 4.6, 1.5), rnd() < 0.5 ? c.leafK : c.leafH, null, 0, 0.55);
+        if (i % 2 === 0) { T(E(p[0], p[1], 1.9, 1.9), c.bud, c.budK, 0.7); T(E(p[0] - 0.5, p[1] - 0.6, 0.7, 0.6), '#EEF3B0', null, 0, 0.9); }
+      });
+      return;
+    }
+    // Nở rộ: hoa cúc nhỏ phủ kín, sáng phía trên trái, đậm phía dưới phải
+    pts.forEach(function (p) {
+      var sh = (p[0] - cx) / rx * 0.5 + (p[1] - (base - ry * 0.6)) / ry * 0.8 + (rnd() - 0.5) * 0.3;
+      var col = sh < -0.25 ? c.petalL : (sh > 0.45 ? c.petalD : c.petal);
+      var r = 3.7 + rnd() * 0.5;
+      T(E(p[0] + 0.5, p[1] + 0.7, r, r), c.petalK, null, 0, 0.55);
+      for (var kk = 0; kk < 10; kk++) { var ka = kk * Math.PI / 5 + rnd() * 0.2; T(E(p[0] + Math.cos(ka) * r * 0.62, p[1] + Math.sin(ka) * r * 0.62, r * 0.36, r * 0.36), col, null, 0); }
+      T(E(p[0], p[1], r * 0.6, r * 0.6), col);
+      T(E(p[0] - 0.3, p[1] - 0.3, r * 0.36, r * 0.36), c.petalL, null, 0, 0.9);
+      T(E(p[0], p[1], r * 0.14, r * 0.14), c.center, null, 0, 0.8);
+    });
+    [[38, 54], [82, 50]].forEach(function (v) { lixi(v[0], v[1]); });
+  }
+
+  // Quả bưởi: quả non xanh (ra quả) hoặc quả vàng to (trĩu quả)
+  function buoiFruits(cx, cy, R) {
+    var n = st === 4 ? 6 : 8, gap = st === 4 ? 14.4 : 8.6, placed = [], tries = 0;
+    while (placed.length < n && tries++ < 400) {
+      var an = rnd() * Math.PI * 2, r2 = Math.sqrt(rnd()) * (R - 7);
+      var fx = cx + Math.cos(an) * r2, fy = cy + Math.sin(an) * r2 * 0.9 + (st === 4 ? 4 : 0);
+      if (st === 4 && fy < cy - 14) continue;
+      if (placed.some(function (p) { return Math.abs(p[0] - fx) < gap && Math.abs(p[1] - fy) < gap; })) continue;
+      placed.push([fx, fy]);
+    }
+    placed.sort(function (a, b) { return a[1] - b[1]; });
+    placed.forEach(function (p, i) {
+      if (st === 4) {
+        var x = p[0], y = p[1];
+        T('M' + f1(x) + ' ' + f1(y - 6.8) + 'q0.6 -2 2 -3', 'none', c.trunkK, 1.1);
+        T(leafShape(x + 1.6, y - 9, -30, 6, 2.2), c.leaf, c.leafK, 0.8);
+        // Quả tròn, hơi nhọn ở cuống
+        T(E(x, y + 0.4, 7, 6.6), c.fruit, c.fruitK, 1.1);
+        T('M' + f1(x - 2.6) + ' ' + f1(y - 5.4) + 'Q' + f1(x) + ' ' + f1(y - 8.6) + ' ' + f1(x + 2.6) + ' ' + f1(y - 5.4) + 'Z', c.fruit, c.fruitK, 1.1);
+        T('M' + f1(x - 2.4) + ' ' + f1(y - 5.2) + 'Q' + f1(x) + ' ' + f1(y - 4.4) + ' ' + f1(x + 2.4) + ' ' + f1(y - 5.2), 'none', c.fruit, 1.6);
+        T(E(x + 2.6, y + 2.6, 3.4, 3), '#B9C23A', null, 0, 0.45);
+        T(E(x - 2.4, y - 2.6, 2, 1.6), c.fruitL, null, 0, 0.95);
+        if (i === 1 || i === 4) { T('M' + f1(x - 3.2) + ' ' + f1(y - 0.8) + 'h6.4v4.8h-6.4Z', '#D7332B', '#F2C14E', 0.7); T(E(x, y + 1.6, 1, 1), '#F2C14E'); }
+      } else {
+        T(E(p[0], p[1], 3, 3.2), c.green, '#5E8A2A', 1);
+        T(E(p[0] - 0.9, p[1] - 1.1, 1, 0.9), '#EAF5C8', null, 0, 0.9);
+        if (i % 2 === 0) { var fa = rnd() * Math.PI * 2; for (var k2 = 0; k2 < 5; k2++) { var ka2 = fa + k2 * 1.2566; T(paddle(p[0] + 5, p[1] - 3.6, ka2 * 180 / Math.PI, 2.6, 1.1), '#FFFFFF', '#CFDFC0', 0.4); } T(E(p[0] + 5, p[1] - 3.6, 0.7, 0.7), '#F2C14E'); }
+      }
+    });
+    if (st === 4) [[36, 38], [84, 34]].forEach(function (v) { lixi(v[0], v[1]); });
+  }
+
+  if (st >= 3) {
+    [[14, 26, 4.4], [106, 20, 3.6], [104, 62, 2.6]].forEach(function (v) { back.push(mk(star(v[0], v[1], st === 4 ? v[2] * 1.2 : v[2]), '#F7C948')); });
+    if (st === 4) { back.push(mk(star(12, 70, 3), '#F7C948')); back.push(mk(star(26, 10, 2.4), '#F7C948')); }
+  }
+
+  var still = !!props.still;
+  return {
+    px: size + 'px',
+    label: 'Cây ' + c.name.toLowerCase() + ', ' + STAGES[tr][st].toLowerCase(),
+    back: back,
+    tree: tree,
+    pot: pot,
+    front: front,
+    petals: petals,
+    petals2: petals2,
+    sway: still || st < 2 ? '' : 'ct-sway',
+    fall: still ? '' : 'ct-fall',
+    fall2: still ? '' : 'ct-fall2',
+    delay: props.delay || '0s'
+  };
+}

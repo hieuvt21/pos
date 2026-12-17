@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Attendance\Support\PetNotices;
+
 return [
     'label' => 'Chấm công',
     'depends_on' => ['Core'],
@@ -27,6 +29,12 @@ return [
         'attendance' => ['label' => 'Nhân viên chấm công (vào / ra ca)', 'can' => 'attendance.view', 'hint' => 'Người nhận theo Cài đặt chấm công.'],
         'attendance.request' => ['label' => 'Nhân viên xin sửa giờ chấm công', 'can' => 'attendance.manage', 'hint' => 'Báo cho người duyệt khi nhân viên gửi yêu cầu sửa giờ / thêm công.'],
         'attendance.request_result' => ['label' => 'Kết quả duyệt yêu cầu sửa giờ', 'can' => 'attendance.checkin', 'hint' => 'Chỉ gửi cho người đã gửi yêu cầu.'],
+        'attendance.pet' => ['label' => 'Thú nuôi chấm công: nở, lớn, ốm, chết', 'can' => 'attendance.checkin', 'hint' => 'Chỉ gửi cho chủ thú (game nuôi thú trong Chấm công).'],
+    ],
+
+    // Mỗi sáng xem thú của mọi người: báo ốm / chết do vắng (game nuôi thú)
+    'schedules' => [
+        [PetNotices::class, 'run'],
     ],
 
     // `attendance.board` không phải quyền: là cổng (Gate) = có quyền xem, hoặc cài đặt cho phép nhân viên xem của nhau
@@ -36,6 +44,7 @@ return [
             'order' => 28,
             'items' => [
                 ['label' => 'Chấm công', 'icon' => 'pi pi-map-marker', 'route' => 'attendance.index', 'can' => 'attendance.checkin', 'order' => 10],
+                ['label' => 'Vườn thú', 'icon' => 'pi pi-heart', 'route' => 'attendance.garden', 'match' => 'attendance.garden*', 'can' => 'attendance.garden', 'order' => 15],
                 ['label' => 'Theo ngày', 'icon' => 'pi pi-users', 'route' => 'attendance.board', 'match' => 'attendance.board*', 'can' => 'attendance.board', 'order' => 20],
                 ['label' => 'Bảng công', 'icon' => 'pi pi-table', 'route' => 'attendance.timesheet', 'match' => 'attendance.timesheet*', 'can' => 'attendance.checkin', 'order' => 30],
                 ['label' => 'Cài đặt chấm công', 'icon' => 'pi pi-cog', 'route' => 'attendance.settings', 'match' => 'attendance.settings*', 'can' => 'attendance.settings', 'order' => 40],
