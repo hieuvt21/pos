@@ -29,7 +29,7 @@
 .ch-kpi-sub { color: var(--app-muted); font-size: 0.8rem; }
 
 /* ---- Lưới khối ---- */
-.ch-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; align-items: start; }
+.ch-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--app-gap-card); margin-bottom: var(--app-gap-card); align-items: start; }
 .ch-span2 { grid-column: span 2; }
 .ch-chart-card { grid-row: span 2; align-self: stretch; }
 .ch-card { padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: 0.7rem; min-width: 0; }
@@ -60,7 +60,7 @@
 
 /* ---- Thanh tỷ lệ ---- */
 .ch-meters { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
-.ch-meters li { display: grid; grid-template-columns: 1fr auto; gap: 0.2rem 0.6rem; align-items: center; }
+.ch-meters li { display: grid; grid-template-columns: 1fr auto; gap: var(--app-gap-xs) 0.6rem; align-items: center; }
 .ch-meter-row { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.9rem; }
 .ch-meter-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ch-meter { height: 0.5rem; border-radius: 999px; background: rgba(20, 35, 42, 0.08); overflow: hidden; }
@@ -73,7 +73,7 @@
 
 /* ---- Cần chú ý ---- */
 .ch-attention { margin-bottom: 1rem; }
-.ch-att-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; align-items: start; }
+.ch-att-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--app-gap-card); align-items: start; }
 .ch-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .ch-tag { padding: 0.2rem 0.6rem; border-radius: 999px; background: rgba(20, 35, 42, 0.06); font-size: 0.8rem; font-weight: 600; color: var(--app-muted); }
 .ch-tag.is-warn { background: #fef3c7; color: #92400e; }

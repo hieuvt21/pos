@@ -416,7 +416,7 @@ function removeKey() {
                         <h2 id="st-shifts" class="cc-h"><i class="pi pi-calendar-clock" aria-hidden="true" /> Ca làm việc</h2>
                         <Button label="Thêm ca" icon="pi pi-plus" size="small" @click="openShift()" />
                     </div>
-                    <p class="cc-muted">Dùng cho nhân viên chấm theo ca. Khi bấm Vào ca, app tự nhận ca theo giờ bấm.</p>
+                    <p class="app-desc">Dùng cho nhân viên chấm theo ca. Khi bấm Vào ca, app tự nhận ca theo giờ bấm.</p>
                     <p v-if="!shifts.length" class="cc-empty">Chưa có ca nào.</p>
                     <ul v-else class="cc-shiftlist">
                         <li v-for="s in shifts" :key="s.id">
@@ -432,7 +432,7 @@ function removeKey() {
 
                 <section class="app-panel cc-sec" aria-labelledby="st-off">
                     <h2 id="st-off" class="cc-h"><i class="pi pi-calendar-times" aria-hidden="true" /> Ngày nghỉ của cửa hàng</h2>
-                    <p class="cc-muted">Những ngày này không chấm công thì không tính là vắng. Ai vẫn đi làm thì vẫn được tính công như thường.</p>
+                    <p class="app-desc">Những ngày này không chấm công thì không tính là vắng. Ai vẫn đi làm thì vẫn được tính công như thường.</p>
                     <div class="field">
                         <span id="st-week-l" class="cc-label">Đóng cửa hằng tuần (bấm để chọn, lưu ngay)</span>
                         <div class="app-chips cc-weekdays" role="group" aria-labelledby="st-week-l">
@@ -478,7 +478,7 @@ function removeKey() {
 
                 <section class="app-panel cc-sec" aria-labelledby="st-geo">
                     <h2 id="st-geo" class="cc-h"><i class="pi pi-map" aria-hidden="true" /> Địa chỉ nơi chấm công</h2>
-                    <p class="cc-muted">
+                    <p class="app-desc">
                         Mỗi lần chấm công (tại cửa hàng hay đi công tác) đều ghi địa chỉ nơi đứng, tra theo nguồn dưới đây.
                         Không tra được thì chấm tại cửa hàng hiện địa chỉ cửa hàng<template v-if="storeAddress"> “{{ storeAddress }}”</template>.
                     </p>
@@ -546,7 +546,7 @@ function removeKey() {
             </div>
             <section class="app-panel cc-sec" aria-labelledby="st-staff">
                 <h2 id="st-staff" class="cc-h"><i class="pi pi-users" aria-hidden="true" /> Cài đặt riêng từng nhân viên</h2>
-                <p class="cc-muted">
+                <p class="app-desc">
                     Để “Chung” nếu không cần khác. Thay đổi được lưu ngay.
                     <strong>Được đi công tác</strong>: chấm công ngoài cửa hàng được ghi là công tác; không bật thì chỉ chấm được tại cửa hàng.
                     <strong>Cần chấm công</strong>: tắt với người không phải chấm công (ví dụ giám đốc), họ không hiện ở Bảng công, không tính vắng, vẫn xem được.

@@ -1,5 +1,5 @@
 /* Trang Gói của khách (Packages/Index.vue). Tiền tố gk- */
-.gk-wrap { display: flex; flex-direction: column; gap: 1rem; max-width: 72rem; width: 100%; margin: 0 auto; }
+.gk-wrap { display: flex; flex-direction: column; gap: var(--app-gap-card); max-width: 72rem; width: 100%; margin: 0 auto; }
 .gk-sub { color: var(--app-muted); font-size: 0.84rem; overflow-wrap: anywhere; }
 .gk-hint { margin: 0; padding: 1rem 0.25rem; color: var(--app-muted); }
 
@@ -26,7 +26,7 @@
 
 .gk-tabs { align-self: flex-start; max-width: 100%; }
 
-.gk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 23rem), 1fr)); gap: 1rem; align-items: start; }
+.gk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 23rem), 1fr)); gap: var(--app-gap-card); align-items: start; }
 .gk-card { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.9rem 1rem 0.7rem; }
 .gk-card-off { opacity: 0.82; }
 .gk-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6rem; }
@@ -44,7 +44,7 @@
 .gk-bar span { display: block; height: 100%; border-radius: 999px; background: var(--app-primary); }
 
 /* Nút không đủ chỗ cạnh giá thì xuống dòng dưới, giá bán không bị ép hẹp (vỡ "650.000 ₫") */
-.gk-card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.1rem 0.5rem; padding-top: 0.2rem; border-top: 1px solid var(--app-line); }
+.gk-card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--app-gap-xs) 0.5rem; padding-top: var(--app-gap-xs); border-top: 1px solid var(--app-line); }
 
 .gk-foot-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.1rem; margin-left: auto; }
 .gk-warn { margin: 0 0 1rem; color: #b91c1c; }

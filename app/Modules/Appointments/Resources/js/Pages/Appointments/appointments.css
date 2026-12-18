@@ -1,5 +1,5 @@
 /* Trang Lịch hẹn (Appointments/Index.vue). Tiền tố lh- */
-.lh-wrap { display: flex; flex-direction: column; gap: 1rem; max-width: 76rem; width: 100%; margin: 0 auto; }
+.lh-wrap { display: flex; flex-direction: column; gap: var(--app-gap-card); max-width: 76rem; width: 100%; margin: 0 auto; }
 .lh-sub { color: var(--app-muted); font-size: 0.84rem; overflow-wrap: anywhere; }
 .lh-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -12,7 +12,7 @@
 .lh-cal-toggle { display: none !important; }
 
 /* Bố cục: lịch tháng bên trái, danh sách bên phải */
-.lh-body { display: grid; grid-template-columns: 19.5rem minmax(0, 1fr); gap: 1rem; align-items: start; }
+.lh-body { display: grid; grid-template-columns: 19.5rem minmax(0, 1fr); gap: var(--app-gap-card); align-items: start; }
 .lh-cal { position: sticky; top: 5rem; padding: 0.5rem; }
 .lh-calendar, .lh-calendar .p-datepicker-panel { width: 100%; }
 .lh-calendar .p-datepicker-panel { border: 0; background: transparent; padding: 0.25rem; }
@@ -38,7 +38,7 @@
 .lh-time { display: flex; flex-direction: column; line-height: 1.2; }
 .lh-time strong { font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .lh-time small { color: var(--app-muted); font-size: 0.75rem; }
-.lh-main { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+.lh-main { display: flex; flex-direction: column; gap: var(--app-gap-xs); min-width: 0; }
 .lh-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; }
 .lh-name { margin: 0; font-size: 1.05rem; font-weight: 700; overflow-wrap: anywhere; }
 .lh-contact { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.75rem; margin: 0; }
