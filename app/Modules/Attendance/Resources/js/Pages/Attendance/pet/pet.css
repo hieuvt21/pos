@@ -163,6 +163,7 @@
 /* ---- Cài đặt game ---- */
 .ps-back { align-self: flex-start; }
 .ps-choice { display: flex; gap: 0.75rem; margin: 0 0 0.6rem; padding: 0.75rem 0.85rem; border-radius: 0.9rem; border: 2px solid var(--app-line); background: #fff; cursor: pointer; }
+.cc-switch + .ps-choice { margin-top: var(--app-gap-xs); } /* thẻ chọn không dính mô tả công tắc phía trên */
 .ps-choice.is-on { border-color: var(--app-primary); background: var(--app-primary-soft); }
 .ps-choice input { flex: none; width: 1.15rem; height: 1.15rem; margin-top: 0.15rem; accent-color: var(--app-primary); }
 .ps-choice span { display: flex; flex-direction: column; gap: 0.15rem; }
@@ -180,7 +181,7 @@
 .ps-lib button[aria-pressed='false'] { opacity: 0.5; }
 .ps-trees { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin: 0.5rem 0 0; }
 .ps-trees div { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; padding: 0.4rem 0.2rem 0.5rem; border-radius: 0.9rem; background: #fff8e6; font-size: 0.82rem; font-weight: 600; text-align: center; }
-.ps-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.3rem; padding: 0.25rem; border-radius: 0.9rem; background: #f3efe6; }
+.ps-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.3rem; margin: var(--app-gap-xs) 0 var(--app-gap-sm); padding: 0.25rem; border-radius: 0.9rem; background: #f3efe6; }
 .ps-seg button { min-height: 44px; border: 0; border-radius: 0.7rem; background: transparent; font: inherit; font-weight: 600; color: #4a554f; cursor: pointer; }
 .ps-seg button[aria-pressed='true'] { background: #fff; color: var(--app-primary); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
 .ps-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 0; }

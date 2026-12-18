@@ -910,6 +910,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
 .pr-section { border-top: 1px solid var(--app-line); padding-top: 0.9rem; margin-bottom: 1rem; }
 .pr-section-title { font-size: 0.95rem; font-weight: 600; margin: 0 0 0.75rem; }
 .pr-check { display: flex; align-items: center; gap: 0.5rem; }
+.pr-check:not(:last-child) { margin-bottom: var(--app-gap-md); }
 .pr-check label { font-weight: 500; }
 .pr-hint-block { display: block; margin: 0.35rem 0 0; }
 /* Lưới 2 cột đều nhau, ô tràn hết chiều rộng form; .pr-tier "tan" vào lưới để giá và số lượng thẳng hàng */
@@ -934,7 +935,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
 .pr-pop { display: flex; flex-direction: column; gap: 0.2rem; min-width: 12rem; }
 .pr-pop-title { margin-bottom: 0.2rem; font-size: 0.9rem; }
 .pr-note-cell { display: block; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pr-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1rem; padding: 1rem; }
+.pr-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: var(--app-gap-card); padding: 1rem; }
 .pr-card { cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; display: flex; flex-direction: column; gap: 0.75rem; padding: 0.85rem 1rem 1rem; border: 1px solid var(--app-glass-border); border-radius: 16px; background: rgba(255, 255, 255, 0.72); box-shadow: 0 2px 10px rgba(28, 58, 68, 0.06); }
 .pr-card:hover { transform: translateY(-2px); background: rgba(255, 255, 255, 0.92); box-shadow: var(--app-shadow); }
 @media (prefers-reduced-motion: reduce) { .pr-card { transition: none; } .pr-card:hover { transform: none; } }
@@ -963,7 +964,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
 .pr-tip .p-tooltip-text { padding: 0.5rem 0.7rem; }
 .pr-tip-row { display: flex; justify-content: space-between; gap: 1.2rem; white-space: nowrap; line-height: 1.6; }
 @media (max-width: 639px) {
-    .pr-cards { grid-template-columns: 1fr; padding: 0.75rem; gap: 0.75rem; }
+    .pr-cards { grid-template-columns: 1fr; padding: 0.75rem; gap: var(--app-gap-card); }
 }
 .pr-tag { margin-left: 0.4rem; }
 

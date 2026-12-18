@@ -813,7 +813,7 @@ function openDetail(c) {
 .cu-note-cell { display: block; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cu-empty { color: var(--app-muted); font-style: italic; }
 
-.cu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17.5rem, 1fr)); gap: 1rem; padding: 1rem; }
+.cu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17.5rem, 1fr)); gap: var(--app-gap-card); padding: 1rem; }
 .cu-card {
     display: flex; flex-direction: column; gap: 0.75rem; padding: 0.85rem 1rem 1rem;
     border: 1px solid var(--app-glass-border); border-radius: 16px;
@@ -848,7 +848,7 @@ function openDetail(c) {
 /* Cột số tiền: tiêu đề và nội dung cùng căn phải */
 .cu-col-right { text-align: right !important; }
 .cu-col-right .p-datatable-column-header-content { justify-content: flex-end; }
-.cu-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.cu-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--app-gap-xs); }
 .cu-name { margin: 0 0 0.1rem; font-size: 1.05rem; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .cu-line { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0; font-size: 0.88rem; line-height: 1.35; overflow-wrap: anywhere; }
 .cu-line i { flex: none; width: 1rem; margin-top: 0.15rem; color: var(--p-primary-600); font-size: 0.85rem; text-align: center; }

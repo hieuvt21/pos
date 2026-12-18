@@ -54,6 +54,21 @@ watch(
 const isCurrent = (s) => route().current(s.match ?? s.route);
 const badgeText = (n) => (n > 99 ? '99+' : String(n));
 
+// Dưới 1280px (điện thoại, máy tính bảng dọc và ngang): nút gom lối tắt (chị Ngọc chọn 18/12/2026) hiện tổng số của các nút tắt và mở menu các nút tắt
+const scMenu = ref();
+const scBadge = computed(() => shortcuts.value.reduce((n, s) => n + (Number(s.badge) || 0), 0));
+const scItems = computed(() =>
+    shortcuts.value.map((s) => ({
+        // label: tên đọc cho trình đọc màn hình (kèm số), text: chữ hiện trên menu
+        label: s.badge ? `${s.label}, ${s.badge} ${s.badge_label ?? ''}`.trim() : s.label,
+        text: s.label,
+        icon: s.icon,
+        url: route(s.route),
+        badge: s.badge,
+        current: isCurrent(s),
+    })),
+);
+
 const userItems = computed(() => [
     { label: 'Hồ sơ cá nhân', icon: 'pi pi-user', command: () => router.visit(route('profile.edit')) },
     { separator: true },
@@ -92,7 +107,7 @@ watch(
                 />
                 <h1 class="app-title">{{ title }}</h1>
 
-                <nav v-if="shortcuts.length" class="app-shortcuts" aria-label="Lối tắt">
+                <nav v-if="shortcuts.length" class="app-shortcuts" :class="{ 'has-many': shortcuts.length > 1 }" aria-label="Lối tắt">
                     <Link
                         v-for="s in shortcuts"
                         :key="s.route"
@@ -108,6 +123,36 @@ watch(
                         <span v-if="s.badge" class="app-sc-badge" aria-hidden="true">{{ badgeText(s.badge) }}</span>
                     </Link>
                 </nav>
+
+                <!-- Dưới 1280px (điện thoại, máy tính bảng dọc và ngang): từ 2 nút tắt thì gom vào một nút mở menu, để tên trang đủ chỗ (ui.css ẩn dải nút tắt) -->
+                <template v-if="shortcuts.length > 1">
+                    <button
+                        type="button"
+                        class="app-sc app-sc-more"
+                        :class="{ 'is-active': shortcuts.some(isCurrent) }"
+                        aria-haspopup="true"
+                        :aria-label="scBadge ? `Lối tắt, ${scBadge} mục cần xem` : 'Lối tắt'"
+                        title="Lối tắt"
+                        @click="(e) => scMenu.toggle(e)"
+                    >
+                        <i class="pi pi-th-large" aria-hidden="true" />
+                        <span v-if="scBadge" class="app-sc-badge" aria-hidden="true">{{ badgeText(scBadge) }}</span>
+                    </button>
+                    <Menu ref="scMenu" :model="scItems" popup class="app-sc-menu">
+                        <template #item="{ item, props }">
+                            <Link
+                                :href="item.url"
+                                v-bind="props.action"
+                                :class="{ 'is-active': item.current }"
+                                :aria-current="item.current ? 'page' : undefined"
+                            >
+                                <i :class="item.icon" aria-hidden="true" />
+                                <span>{{ item.text }}</span>
+                                <span v-if="item.badge" class="app-sc-badge" aria-hidden="true">{{ badgeText(item.badge) }}</span>
+                            </Link>
+                        </template>
+                    </Menu>
+                </template>
 
                 <NotificationBell v-if="user?.id" :userId="user.id" />
 

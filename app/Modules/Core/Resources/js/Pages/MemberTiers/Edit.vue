@@ -312,7 +312,7 @@ function save() {
 .tr-head, .tr-row { display: grid; grid-template-columns: 11rem 1.2fr 1.2fr 0.8fr 15rem 3rem; gap: 0.75rem; align-items: start; }
 .tr-head { padding: 0 0 0.4rem; color: var(--app-muted); font-size: 0.8rem; font-weight: 600; }
 .tr-row { padding: 0.7rem 0; border-top: 1px solid var(--app-line); }
-.tr-cell { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+.tr-cell { display: flex; flex-direction: column; gap: var(--app-gap-xs); min-width: 0; }
 .tr-badge { align-items: flex-start; padding-top: 0.45rem; }
 .tr-del { align-items: flex-end; }
 .tr-style { display: flex; align-items: center; gap: 0.6rem; padding-top: 0.2rem; }
@@ -335,6 +335,8 @@ function save() {
     .tr-head { display: none; }
 }
 @media (max-width: 767px) {
+    .tr-style { gap: var(--app-gap-xs); } /* màu + mã màu + biểu tượng vừa nửa màn hình điện thoại */
+    .tr-hex { flex: 0 1 6.2rem; min-width: 0; padding-inline: 0.5rem; }
     .tr-head { display: none; }
     .tr-row { grid-template-columns: 1fr 1fr; }
     .tr-badge, .tr-del { grid-column: 1 / -1; }
