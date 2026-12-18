@@ -3,6 +3,7 @@
 namespace App\Modules\Reports\Support;
 
 use App\Modules\Appointments\Services\AppointmentService;
+use App\Modules\Core\Support\Features;
 use App\Modules\Core\Support\Money;
 use App\Modules\Core\Support\Notifier;
 use App\Modules\Core\Support\NotifyChannels;
@@ -14,7 +15,7 @@ use Carbon\CarbonInterface;
 
 /**
  * Tổng kết cuối ngày (việc theo giờ, khai ở module.php `schedules`): doanh thu bán hàng trừ trả hàng,
- * số đơn, gói bán trong ngày, công nợ phát sinh và số lịch hẹn ngày mai. Mỗi ngày một tin.
+ * số đơn, gói bán trong ngày, công nợ phát sinh và số lịch hẹn ngày mai (bỏ phần của tính năng đang tắt). Mỗi ngày một tin.
  */
 final class DailySummary
 {
@@ -40,21 +41,22 @@ final class DailySummary
         $packages = app(PackageReport::class)->totals($from, $to);
         $revenue = $sales['total'] - $returns['amount'] + $packages['total'] - $packages['refunds'];
 
-        $tomorrow = collect(app(AppointmentService::class)->forDate($now->addDay()))
-            ->filter(fn (array $a) => ($a['status'] ?? '') !== 'cancelled')->count();
-
         $lines = [$sales['count'].' đơn: '.Money::format($sales['total'])];
         if ($returns['count'] > 0) {
             $lines[] = 'Trả hàng: '.Money::format($returns['amount']).' ('.$returns['count'].' phiếu)';
         }
-        if ($packages['count'] > 0) {
+        if ($packages['count'] > 0 && Features::on('packages')) {
             $lines[] = 'Gói bán riêng: '.$packages['count'].' gói, '.Money::format($packages['total']);
         }
         $debt = $sales['debt'] + $packages['debt'];
         if ($debt > 0) {
             $lines[] = 'Ghi nợ: '.Money::format($debt);
         }
-        $lines[] = 'Ngày mai: '.($tomorrow > 0 ? $tomorrow.' lịch hẹn' : 'chưa có lịch hẹn');
+        if (Features::on('appointments')) {
+            $tomorrow = collect(app(AppointmentService::class)->forDate($now->addDay()))
+                ->filter(fn (array $a) => ($a['status'] ?? '') !== 'cancelled')->count();
+            $lines[] = 'Ngày mai: '.($tomorrow > 0 ? $tomorrow.' lịch hẹn' : 'chưa có lịch hẹn');
+        }
 
         return ['Tổng kết '.$now->format('d/m').': '.Money::format($revenue), implode("\n", $lines)];
     }

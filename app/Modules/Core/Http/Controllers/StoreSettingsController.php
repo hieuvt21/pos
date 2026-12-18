@@ -5,6 +5,8 @@ namespace App\Modules\Core\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Core\Models\Setting;
 use App\Modules\Core\Support\DocumentNumber;
+use App\Modules\Core\Support\Features;
+use App\Modules\Core\Support\ModuleRegistry;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -15,7 +17,7 @@ use Inertia\Response;
 
 class StoreSettingsController extends Controller
 {
-    public function edit(): Response
+    public function edit(Request $request, ModuleRegistry $registry): Response
     {
         return Inertia::render('Store/Edit', [
             'store' => Setting::storeInfo(),
@@ -24,7 +26,39 @@ class StoreSettingsController extends Controller
                 ->map(fn (array $t, string $key) => ['key' => $key, 'label' => $t['label']])
                 ->values(),
             'counters' => DocumentNumber::counters(),
+            // Tab "Loại cửa hàng" chỉ dành cho quản trị viên
+            'features' => $request->user()->can('features.manage') ? [
+                'store_type' => Features::storeType(),
+                'types' => collect(Features::STORE_TYPES)
+                    ->map(fn (array $t, string $key) => [
+                        'key' => $key, 'label' => $t['label'], 'icon' => $t['icon'], 'hint' => $t['hint'],
+                        'flags' => $key === Features::CUSTOM ? null : Features::preset($key),
+                    ])->values(),
+                'items' => collect($registry->features())
+                    ->map(fn (array $f) => [
+                        'key' => $f['key'], 'label' => $f['label'], 'help' => $f['help'],
+                        'on' => Features::on($f['key']),
+                        'in_use' => collect(Features::inUse($f['key']))->map(fn (int $n, string $label) => ['label' => $label, 'count' => $n])->values(),
+                    ])->values(),
+            ] : null,
         ]);
+    }
+
+    /** Tab "Loại cửa hàng": chọn mẫu có sẵn hoặc tự bật / tắt từng tính năng. Tắt chỉ ẩn và chặn, không xóa dữ liệu. */
+    public function updateFeatures(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'store_type' => ['required', Rule::in(array_keys(Features::STORE_TYPES))],
+            'flags' => ['nullable', 'array'],
+            'flags.*' => ['boolean'],
+        ], [
+            'store_type.required' => 'Vui lòng chọn loại cửa hàng.',
+            'store_type.in' => 'Loại cửa hàng không hợp lệ.',
+        ]);
+
+        Features::save($data['store_type'], array_map('boolval', $data['flags'] ?? []));
+
+        return back()->with('success', 'Đã lưu loại cửa hàng.');
     }
 
     /** Tab "Cửa hàng". */

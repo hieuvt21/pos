@@ -5,6 +5,7 @@ namespace App\Modules\ServiceCatalog\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Core\Support\Commission;
 use App\Modules\Core\Support\DocumentNumber;
+use App\Modules\Core\Support\Features;
 use App\Modules\Core\Support\UniqueName;
 use App\Modules\Core\Support\UploadedImage;
 use App\Modules\ServiceCatalog\Models\Service;
@@ -156,7 +157,7 @@ class ServiceController extends Controller
                 if ($value > 100) {
                     $v->errors()->add('commission_value', 'Phần trăm hoa hồng không được vượt quá 100%.');
                 }
-            } elseif ($value > (float) $request->input('price')) {
+            } elseif (Features::on('commission') && $value > (float) $request->input('price')) { // tắt hoa hồng: ô này ẩn, không chặn việc đổi giá
                 $v->errors()->add('commission_value', 'Hoa hồng không được lớn hơn giá dịch vụ.');
             }
         });

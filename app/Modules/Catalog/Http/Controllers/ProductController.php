@@ -10,6 +10,7 @@ use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\Unit;
 use App\Modules\Core\Support\Commission;
 use App\Modules\Core\Support\DocumentNumber;
+use App\Modules\Core\Support\Features;
 use App\Modules\Core\Support\UniqueName;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -293,7 +294,7 @@ class ProductController extends Controller
                     if ((float) $quota > 100) {
                         $v->errors()->add('commission_value', 'Phần trăm hoa hồng không được vượt quá 100%.');
                     }
-                } else {
+                } elseif (Features::on('commission')) { // tắt hoa hồng: ô này ẩn, định mức cũ không được chặn việc đổi giá
                     $retail = 0.0;
                     foreach ($prices as $row) {
                         if ((int) ($row['price_list_id'] ?? 0) === $defaultId && is_numeric($row['price'] ?? null)) {

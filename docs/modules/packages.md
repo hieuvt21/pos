@@ -62,3 +62,6 @@ Xử lý công nợ khi hủy gói nếu cần; báo cáo hoa hồng bán và d�
 
 ## Xóa dữ liệu (18/12/2026, đợt 16)
 `Packages\Support\PackageWipe`: mục ẩn **Gói của khách**, xóa kèm khi xóa Khách hàng, Dịch vụ hoặc Bán hàng. Khai ở khóa `wipe` trong `module.php`, xem `docs/modules/core.md`.
+
+## Loại cửa hàng (18/12/2026, đợt 18)
+Cả module thuộc công tắc **Combo & liệu trình** (khóa `packages`): tắt thì ẩn trang, chặn đường dẫn, ngừng thông báo và nhắc hạn; gói của khách vẫn còn trong dữ liệu. `PackageAlerts::inUse()` đếm gói còn hiệu lực hoặc còn bảo hành để hỏi trước khi tắt.

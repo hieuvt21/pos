@@ -20,12 +20,14 @@ import { DEFAULT_FINANCE, formatMoney, roundMoney } from '@/utils/money';
 import { DATE_FORMATS, SEPARATORS, composeNumber } from '@/utils/numbering';
 import FieldLabel from '@/Components/FieldLabel.vue';
 import HelpTip from '@/Components/HelpTip.vue';
+import StoreType from './Partials/StoreType.vue';
 
 const props = defineProps({
     store: { type: Object, required: true },
     numbering: { type: Object, required: true },
     types: { type: Array, default: () => [] },
     counters: { type: Object, default: () => ({}) },
+    features: { type: Object, default: null }, // loại cửa hàng và công tắc tính năng (chỉ quản trị viên có)
 });
 
 const page = usePage();
@@ -155,6 +157,7 @@ const saveNumbering = () => numberingForm.put(route('store.numbering'), saveOpti
                     <Tab value="info">Cửa hàng</Tab>
                     <Tab value="finance">Tiền tệ &amp; thuế</Tab>
                     <Tab value="numbering">Đánh số chứng từ</Tab>
+                    <Tab v-if="features" value="features">Loại cửa hàng</Tab>
                 </TabList>
 
                 <TabPanels>
@@ -414,6 +417,11 @@ const saveNumbering = () => numberingForm.put(route('store.numbering'), saveOpti
                                 <Button type="submit" label="Lưu cách đánh số" icon="pi pi-check" :loading="numberingForm.processing" :disabled="numberingInvalid" />
                             </div>
                         </form>
+                    </TabPanel>
+
+                    <!-- ============ Loại cửa hàng (chỉ quản trị viên) ============ -->
+                    <TabPanel v-if="features" value="features">
+                        <StoreType :features="features" />
                     </TabPanel>
                 </TabPanels>
             </Tabs>

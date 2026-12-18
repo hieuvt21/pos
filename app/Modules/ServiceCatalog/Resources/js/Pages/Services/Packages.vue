@@ -23,6 +23,7 @@ import FieldLabel from '@/Components/FieldLabel.vue';
 import FieldStatus from '@/Components/FieldStatus.vue';
 import ImageInput from '@/Components/ImageInput.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useFeatures } from '@/composables/useFeatures';
 import { useMoney } from '@/composables/useMoney';
 import { usePermission } from '@/composables/usePermission';
 import { useUniqueCheck } from '@/composables/useUniqueCheck';
@@ -43,6 +44,7 @@ const props = defineProps({
 });
 
 const { can } = usePermission();
+const { on } = useFeatures();
 const { money, config } = useMoney();
 const confirm = useConfirm();
 
@@ -511,7 +513,8 @@ function remove(p) {
                     <FieldLabel for="pk-svc-0">{{ isCombo ? 'Dịch vụ' : 'Dịch vụ trong gói' }} <span class="app-req" aria-hidden="true">*</span>
                         <template #help>
                             {{ isCombo ? 'Combo gồm đúng một dịch vụ dùng nhiều lần.' : 'Liệu trình gồm từ 2 dịch vụ trở lên.' }}
-                            Để trống "Số lần" nếu không giới hạn số lần (chỉ được khi gói có hạn sử dụng). Hoa hồng mặc định lấy theo định mức của dịch vụ và tính trên giá lẻ của dịch vụ.
+                            Để trống "Số lần" nếu không giới hạn số lần (chỉ được khi gói có hạn sử dụng).
+                            <template v-if="on('commission')">Hoa hồng mặc định lấy theo định mức của dịch vụ và tính trên giá lẻ của dịch vụ.</template>
                         </template>
                     </FieldLabel>
                     <small v-if="typeof form.errors.items === 'string'" class="field-error">{{ form.errors.items }}</small>
@@ -569,7 +572,7 @@ function remove(p) {
                 </div>
 
                 <!-- Cách tính hoa hồng khi dùng dịch vụ (liệu trình) -->
-                <div v-if="!isCombo" class="field">
+                <div v-if="!isCombo && on('commission')" class="field">
                     <FieldLabel>Hoa hồng khi sử dụng
                         <template #help>Theo từng dịch vụ: mỗi dịch vụ một định mức riêng (mặc định theo dịch vụ). Hoa hồng chung: dùng dịch vụ nào cũng cùng một định mức.</template>
                     </FieldLabel>
@@ -647,7 +650,7 @@ function remove(p) {
                     </div>
                 </div>
 
-                <small class="pk-summary pk-before-cf">Hoa hồng cho người BÁN {{ noun }} (tính trên giá {{ noun }}):</small>
+                <small v-if="on('commission')" class="pk-summary pk-before-cf">Hoa hồng cho người BÁN {{ noun }} (tính trên giá {{ noun }}):</small>
                 <CommissionField
                     :type="form.sale_commission_type"
                     :value="form.sale_commission_value"

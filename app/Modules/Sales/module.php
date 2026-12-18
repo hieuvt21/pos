@@ -42,6 +42,11 @@ return [
         ],
     ],
 
+    // Phần của tính năng "Combo & liệu trình" (khai chính ở module Packages)
+    'features' => [
+        'packages' => ['routes' => ['pos.customer_packages']],
+    ],
+
     // Nút tắt trên thanh trên
     'shortcuts' => [
         ['label' => 'POS', 'icon' => 'pi pi-desktop', 'route' => 'pos.index', 'match' => 'pos.*', 'can' => 'sales.pos', 'order' => 10, 'dark' => true],

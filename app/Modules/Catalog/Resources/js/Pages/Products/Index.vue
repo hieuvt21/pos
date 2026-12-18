@@ -22,6 +22,7 @@ import FieldStatus from '@/Components/FieldStatus.vue';
 import ProductDetail from './Partials/ProductDetail.vue';
 import ImageInput from '@/Components/ImageInput.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useFeatures } from '@/composables/useFeatures';
 import { usePermission } from '@/composables/usePermission';
 import { useMoney } from '@/composables/useMoney';
 import { useUniqueCheck } from '@/composables/useUniqueCheck';
@@ -38,6 +39,7 @@ const props = defineProps({
 });
 
 const { can } = usePermission();
+const { on } = useFeatures();
 const { money, config } = useMoney();
 const confirm = useConfirm();
 
@@ -808,7 +810,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                 </section>
 
                 <!-- Hoa hồng nhân viên -->
-                <section class="pr-section" aria-labelledby="p-commission-title">
+                <section v-if="on('commission')" class="pr-section" aria-labelledby="p-commission-title">
                     <h3 id="p-commission-title" class="pr-section-title">
                         Hoa hồng nhân viên
                         <HelpTip>Hoa hồng hiển thị ở đây tính trên giá bán lẻ. Khi bán, hệ thống tính lại theo giá bán thực tế của từng dòng và không vượt quá giá đó.</HelpTip>

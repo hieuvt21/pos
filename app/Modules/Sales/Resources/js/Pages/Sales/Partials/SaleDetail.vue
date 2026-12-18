@@ -1,5 +1,6 @@
 <script setup>
 import { Link } from '@inertiajs/vue3';
+import { useFeatures } from '@/composables/useFeatures';
 import { useMoney } from '@/composables/useMoney';
 import { formatPhone } from '@/utils/phone';
 
@@ -10,6 +11,7 @@ defineProps({
     compact: { type: Boolean, default: false }, // panel hẹp: thông tin chung xếp 1 cột
 });
 
+const { on } = useFeatures();
 const { money } = useMoney();
 const nf = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
 const TYPE = { product: 'Sản phẩm', service: 'Dịch vụ', package: 'Gói' };
@@ -48,7 +50,7 @@ const discountText = (type, value) => (value > 0 ? (type === 'percent' ? `${nf.f
                         <small>
                             <span class="sd-type" :class="`is-${l.type}`">{{ TYPE[l.type] || l.type }}</span>
                             <template v-if="l.code"> {{ l.code }}</template>
-                            <template v-if="l.staff"> · {{ l.type === 'service' ? 'Thực hiện' : 'NV' }}: {{ l.staff }}</template>
+                            <template v-if="l.staff && on('commission')"> · {{ l.type === 'service' ? 'Thực hiện' : 'NV' }}: {{ l.staff }}</template>
                         </small>
                         <small>
                             {{ nf.format(l.quantity) }} {{ l.unit }} × {{ money(l.unit_price) }}

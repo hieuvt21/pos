@@ -14,6 +14,7 @@ import Textarea from 'primevue/textarea';
 import AppDialog from '@/Components/AppDialog.vue';
 import TierBadge from '@/Components/TierBadge.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useFeatures } from '@/composables/useFeatures';
 import { useMoney } from '@/composables/useMoney';
 import { formatYmd } from '@/utils/date';
 import { formatPhone } from '@/utils/phone';
@@ -40,6 +41,7 @@ const props = defineProps({
 });
 
 const toast = useToast();
+const { on } = useFeatures(); // loại cửa hàng: bán lẻ không có combo / liệu trình và không chọn nhân viên bán
 const { money, config } = useMoney();
 const decimals = computed(() => Number(config.value.decimals) || 0);
 
@@ -98,12 +100,13 @@ const kindOf = (item) => (item.type === 'package' ? item.kind || 'course' : item
 // Ảnh riêng của mặt hàng, không có thì ảnh mặc định của loại, không có nữa thì biểu tượng
 const imageOf = (item) => item.image_url || props.defaultImages?.[item.kind || kindOf(item)] || null;
 
-/* ---------- Nhân viên bán: một người cho cả đơn (nhớ lựa chọn lần cuối) ---------- */
+/* ---------- Nhân viên bán: một người cho cả đơn (nhớ lựa chọn lần cuối) ----------
+ * Tắt Hoa hồng nhân viên thì không có ô này: server ghi người đang đăng nhập là người bán. */
 const STAFF_KEY = 'pos.sales.staff';
 const staffOptions = computed(() => props.staff.map((s) => ({ value: s.id, label: s.name })));
 const validStaff = (id) => (props.staff.some((s) => s.id === id) ? id : null);
-const soldBy = ref(validStaff(readStore(STAFF_KEY, null)) ?? validStaff(props.defaultStaffId) ?? props.staff[0]?.id ?? null);
-watch(soldBy, (id) => id && writeStore(STAFF_KEY, id));
+const soldBy = ref(on('commission') ? (validStaff(readStore(STAFF_KEY, null)) ?? validStaff(props.defaultStaffId) ?? props.staff[0]?.id ?? null) : props.defaultStaffId);
+watch(soldBy, (id) => id && on('commission') && writeStore(STAFF_KEY, id));
 
 /* ---------- Đơn hàng ---------- */
 const cart = ref([]);
@@ -215,8 +218,7 @@ const TABS = [
     { value: 'all', label: 'Tất cả' },
     { value: 'product', label: 'Sản phẩm' },
     { value: 'service', label: 'Dịch vụ' },
-    { value: 'combo', label: 'Combo' },
-    { value: 'course', label: 'Liệu trình' },
+    ...(on('packages') ? [{ value: 'combo', label: 'Combo' }, { value: 'course', label: 'Liệu trình' }] : []),
 ];
 const showingRecent = computed(() => tab.value === 'all' && !query.value.trim());
 let searchSeq = 0;
@@ -683,8 +685,13 @@ function resumeHeld(h) {
     held.value = held.value.filter((x) => x.id !== h.id);
     saveHeld();
     const s = h.state;
+    // Đơn chờ lưu trước khi tắt Combo & liệu trình: bỏ các dòng gói vì không bán được nữa
+    const lines = s.cart.filter((l) => l.type !== 'package' || on('packages'));
+    if (lines.length < s.cart.length) {
+        toast.add({ severity: 'warn', summary: `Đã bỏ ${s.cart.length - lines.length} gói khỏi đơn vì cửa hàng đang tắt Combo & liệu trình.`, life: 4000 });
+    }
     // Đơn chờ lưu từ bản cũ có thể thiếu vài trường
-    cart.value = s.cart.map((l) => ({ prices: [], tiers: [], default_price_list_id: null, kind: l.type, image_url: null, ...l, staff_id: undefined }));
+    cart.value = lines.map((l) => ({ prices: [], tiers: [], default_price_list_id: null, kind: l.type, image_url: null, ...l, staff_id: undefined }));
     customer.value = s.customer;
     applyTier.value = s.applyTier;
     invDiscount.type = s.inv.type;
@@ -835,8 +842,8 @@ const fmtQty = (n) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 
                     <!-- Đơn hàng -->
                     <div class="pos-order">
                         <div class="pos-block">
-                            <div class="pos-row2">
-                                <label class="pos-field">
+                            <div class="pos-row2" :class="{ 'is-solo': !on('commission') }">
+                                <label v-if="on('commission')" class="pos-field">
                                     <span>Nhân viên bán <span class="app-req" aria-hidden="true">*</span></span>
                                     <Select v-model="soldBy" :options="staffOptions" optionLabel="label" optionValue="value" filter aria-label="Nhân viên bán" fluid />
                                 </label>

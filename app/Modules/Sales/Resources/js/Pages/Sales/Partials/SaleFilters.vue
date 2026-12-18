@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue';
 import AutoComplete from 'primevue/autocomplete';
 import Select from 'primevue/select';
+import { useFeatures } from '@/composables/useFeatures';
 import { formatPhone } from '@/utils/phone';
 
 /**
@@ -18,10 +19,11 @@ const props = defineProps({
 });
 const emit = defineEmits(['update:modelValue']);
 
+const { on } = useFeatures();
 const TYPES = [
     { value: 'product', label: 'Sản phẩm' },
     { value: 'service', label: 'Dịch vụ' },
-    { value: 'package', label: 'Combo / liệu trình' },
+    ...(on('packages') ? [{ value: 'package', label: 'Combo / liệu trình' }] : []),
 ];
 const STATUSES = [
     { value: 'debt', label: 'Có ghi nợ' },

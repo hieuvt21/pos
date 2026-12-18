@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Modules\Core\Models\Setting;
+use App\Modules\Core\Support\Features;
 use App\Modules\Core\Support\InstallableApps;
 use App\Modules\Core\Support\ModuleRegistry;
 use Illuminate\Http\Request;
@@ -38,11 +39,16 @@ class HandleInertiaRequests extends Middleware
                     'avatar_url' => $user->avatar_url,
                     'email' => $user->email,
                     'roles' => $user->getRoleNames(),
-                    'permissions' => $user->hasRole('admin')
+                    // Bỏ quyền của tính năng đang tắt (giống Gate), kể cả với quản trị viên
+                    'permissions' => ($user->hasRole('admin')
                         ? Permission::pluck('name')
-                        : $user->getAllPermissions()->pluck('name'),
+                        : $user->getAllPermissions()->pluck('name'))
+                        ->reject(fn (string $name) => Features::blocks($name))->values(),
                 ] : null,
+                'blocked' => $user ? Features::blockedGroups() : [], // nhóm quyền của tính năng đang tắt
             ],
+            // Công tắc tính năng theo loại cửa hàng: [khóa => đang bật] (composable useFeatures)
+            'features' => fn () => Features::all(),
             // Menu do các module tự khai báo (module.php), đã lọc theo quyền
             'navigation' => fn () => $user ? app(ModuleRegistry::class)->navigation($user) : [],
             // Nút tắt trên thanh trên (POS, Gói của khách, Lịch hẹn...), khai báo ở module.php

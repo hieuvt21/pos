@@ -29,6 +29,14 @@ return [
         'cashier' => ['services.view', 'service_packages.view'],
     ],
 
+    // Mẫu combo / liệu trình (nhãn và phần còn lại của tính năng khai ở module Packages)
+    'features' => [
+        'packages' => [
+            'permissions' => ['service_packages'],
+            'routes' => ['service_combos.*', 'service_courses.*', 'service_packages.*'],
+        ],
+    ],
+
     'navigation' => [
         [
             'group' => 'Dịch vụ',

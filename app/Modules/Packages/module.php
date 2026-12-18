@@ -30,7 +30,18 @@ return [
 
     // Việc theo giờ (Core\Support\NotifyScheduler gọi với thời điểm hiện tại)
     'schedules' => [
-        [PackageNotices::class, 'run'],
+        ['feature' => 'packages', 'task' => [PackageNotices::class, 'run']],
+    ],
+
+    // Bật / tắt ở Thiết lập cửa hàng > Loại cửa hàng (xem Core\Support\Features)
+    'features' => [
+        'packages' => [
+            'label' => 'Combo & liệu trình', 'order' => 10,
+            'help' => 'Mẫu combo và liệu trình, bán gói ở màn Bán hàng, trang Gói của khách (trừ buổi, gia hạn, bảo hành) và thông báo về gói.',
+            'permissions' => ['customer_packages'],
+            'routes' => ['customer_packages.*'],
+            'in_use' => [PackageAlerts::class, 'inUse'],
+        ],
     ],
 
     'default_roles' => [

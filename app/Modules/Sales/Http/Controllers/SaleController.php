@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Catalog\Services\CatalogService;
 use App\Modules\Core\Models\Setting;
 use App\Modules\Core\Support\CustomerTiers;
+use App\Modules\Core\Support\Features;
 use App\Modules\Core\Support\PaymentMethods;
 use App\Modules\Core\Support\Period;
 use App\Modules\Core\Support\StaffDirectory;
@@ -128,7 +129,7 @@ class SaleController extends Controller
     public function customerProfile(Customer $customer): JsonResponse
     {
         $tier = CustomerTiers::for((float) $customer->total_spent);
-        $packages = collect($this->packagesSvc->forCustomer($customer->id))
+        $packages = collect(Features::on('packages') ? $this->packagesSvc->forCustomer($customer->id) : [])
             ->filter(fn (array $p) => in_array($p['status'], ['active', 'warranty'], true))
             ->map(fn (array $p) => $this->packageBrief($p))
             ->values();
@@ -208,6 +209,7 @@ class SaleController extends Controller
     /** Tính tiền giỏ hàng ở server (không ghi gì), để màn POS hiện đúng số sẽ chốt. */
     public function quote(Request $request): JsonResponse
     {
+        $this->applySeller($request);
         $data = $request->validate($this->cartRules(), $this->messages());
 
         return response()->json($this->sales->quote($data, [
@@ -218,6 +220,7 @@ class SaleController extends Controller
     /** Thanh toán và lập hóa đơn. */
     public function store(Request $request): RedirectResponse
     {
+        $this->applySeller($request);
         $data = $request->validate($this->cartRules() + [
             'payments' => ['nullable', 'array', 'max:10'],
             'payments.*.method' => ['required', 'string', 'max:20'],
@@ -405,6 +408,14 @@ class SaleController extends Controller
         ];
     }
 
+    /** Cửa hàng không tính hoa hồng thì màn POS không có ô "Nhân viên bán": người bán là người đang đăng nhập. */
+    private function applySeller(Request $request): void
+    {
+        if (! Features::on('commission')) {
+            $request->merge(['sold_by' => $request->user()->id]);
+        }
+    }
+
     /** @return array<string, mixed> */
     private function cartRules(): array
     {
@@ -465,7 +476,7 @@ class SaleController extends Controller
             'course' => 'course',
             default => null,
         };
-        if (in_array($type, ['all', 'package', 'combo', 'course'], true)) {
+        if (Features::on('packages') && in_array($type, ['all', 'package', 'combo', 'course'], true)) {
             foreach ($this->services->searchPackages($term, $packageType, true, 20) as $p) {
                 $out[] = $this->packageRow($p);
             }
@@ -484,6 +495,7 @@ class SaleController extends Controller
         $rows = SaleLine::query()
             ->join('sales', 'sales.id', '=', 'sale_lines.sale_id')
             ->select('sale_lines.type', 'sale_lines.item_id', DB::raw('MAX(sales.sold_at) as last_at'), DB::raw('MAX(sale_lines.id) as last_id'))
+            ->when(! Features::on('packages'), fn ($q) => $q->where('sale_lines.type', '!=', SaleLine::PACKAGE))
             ->groupBy('sale_lines.type', 'sale_lines.item_id')
             ->orderByDesc('last_at')->orderByDesc('last_id')
             ->limit($limit * 2)

@@ -6,6 +6,7 @@ import Chart from 'primevue/chart';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import HelpTip from '@/Components/HelpTip.vue';
 import PeriodBar from '@/Components/PeriodBar.vue';
+import { useFeatures } from '@/composables/useFeatures';
 import { useMoney } from '@/composables/useMoney';
 import { usePermission } from '@/composables/usePermission';
 import { formatPhone } from '@/utils/phone';
@@ -26,6 +27,9 @@ const props = defineProps({
 
 const { money } = useMoney();
 const { user, can } = usePermission();
+const { on } = useFeatures();
+const hasPackages = on('packages'); // Combo & liệu trình
+const hasCommission = on('commission'); // Hoa hồng nhân viên
 const full = computed(() => props.mode === 'full');
 
 /* ---------------- Định dạng ---------------- */
@@ -86,11 +90,11 @@ const updatedAt = computed(() => (props.report?.generated_at ? timeOf(props.repo
 
 /* ---------------- Thẻ số liệu ---------------- */
 const KPI_DEFS = {
-    revenue: { label: 'Doanh thu thuần', icon: 'pi pi-wallet', type: 'money', help: 'Tiền bán (hóa đơn POS và gói bán ở trang Gói của khách) trừ hàng trả và tiền hoàn khi hủy gói, tính theo ngày phát sinh.' },
-    orders: { label: 'Số đơn bán', icon: 'pi pi-receipt', type: 'count', help: 'Số hóa đơn POS cộng số gói bán trực tiếp ở trang Gói của khách.' },
+    revenue: { label: 'Doanh thu thuần', icon: 'pi pi-wallet', type: 'money', help: hasPackages ? 'Tiền bán (hóa đơn POS và gói bán ở trang Gói của khách) trừ hàng trả và tiền hoàn khi hủy gói, tính theo ngày phát sinh.' : 'Tiền bán trên hóa đơn trừ hàng trả, tính theo ngày phát sinh.' },
+    orders: { label: 'Số đơn bán', icon: 'pi pi-receipt', type: 'count', help: hasPackages ? 'Số hóa đơn POS cộng số gói bán trực tiếp ở trang Gói của khách.' : 'Số hóa đơn đã lập trong kỳ.' },
     avg: { label: 'Trung bình mỗi đơn', icon: 'pi pi-calculator', type: 'money', help: 'Tiền bán chia cho số đơn (chưa trừ hàng trả).' },
-    profit: { label: 'Lãi gộp', icon: 'pi pi-chart-line', type: 'money', help: 'Doanh thu thuần trừ thuế và giá vốn hàng bán (giá vốn lúc bán, đã trừ phần hàng trả). Chưa trừ hoa hồng nhân viên và các chi phí khác. Dịch vụ và gói không có giá vốn.' },
-    returns: { label: 'Trả hàng & hoàn tiền', icon: 'pi pi-replay', type: 'money', inverse: true, help: 'Tiền hàng khách trả lại và tiền hoàn khi hủy gói trong kỳ (kể cả của hóa đơn kỳ trước).' },
+    profit: { label: 'Lãi gộp', icon: 'pi pi-chart-line', type: 'money', help: `Doanh thu thuần trừ thuế và giá vốn hàng bán (giá vốn lúc bán, đã trừ phần hàng trả). Chưa trừ ${hasCommission ? 'hoa hồng nhân viên và các chi phí khác' : 'các chi phí khác'}. ${hasPackages ? 'Dịch vụ và gói' : 'Dịch vụ'} không có giá vốn.` },
+    returns: { label: hasPackages ? 'Trả hàng & hoàn tiền' : 'Trả hàng', icon: 'pi pi-replay', type: 'money', inverse: true, help: hasPackages ? 'Tiền hàng khách trả lại và tiền hoàn khi hủy gói trong kỳ (kể cả của hóa đơn kỳ trước).' : 'Tiền hàng khách trả lại trong kỳ (kể cả của hóa đơn kỳ trước).' },
 };
 
 const kpis = computed(() =>
@@ -286,7 +290,7 @@ onBeforeUnmount(() => clearInterval(timer));
                 <section class="app-panel ch-card" aria-labelledby="ch-mix-title">
                     <header class="ch-card-head">
                         <h2 id="ch-mix-title">Doanh thu theo nhóm</h2>
-                        <HelpTip label="Cách tính doanh thu theo nhóm">Theo dòng hóa đơn, đã trừ hàng trả trong kỳ. Combo / liệu trình gồm cả gói bán ở trang Gói của khách, trừ tiền hoàn khi hủy gói. Có thể lệch vài đồng so với doanh thu thuần do làm tròn hóa đơn.</HelpTip>
+                        <HelpTip label="Cách tính doanh thu theo nhóm">Theo dòng hóa đơn, đã trừ hàng trả trong kỳ.<template v-if="hasPackages"> Combo / liệu trình gồm cả gói bán ở trang Gói của khách, trừ tiền hoàn khi hủy gói.</template> Có thể lệch vài đồng so với doanh thu thuần do làm tròn hóa đơn.</HelpTip>
                     </header>
                     <ul class="ch-meters">
                         <li v-for="m in mix" :key="m.key">
@@ -301,7 +305,7 @@ onBeforeUnmount(() => clearInterval(timer));
                 <section class="app-panel ch-card" aria-labelledby="ch-pay-title">
                     <header class="ch-card-head">
                         <h2 id="ch-pay-title">Thanh toán</h2>
-                        <HelpTip label="Cách tính thanh toán">Tiền đã thu theo phương thức (hóa đơn POS và gói bán trực tiếp). "Ghi nợ" là phần khách mua chịu trong kỳ.</HelpTip>
+                        <HelpTip label="Cách tính thanh toán">Tiền đã thu theo phương thức<template v-if="hasPackages"> (hóa đơn POS và gói bán trực tiếp)</template>. "Ghi nợ" là phần khách mua chịu trong kỳ.</HelpTip>
                     </header>
                     <ul v-if="payments.length" class="ch-meters">
                         <li v-for="m in payments" :key="m.key">
@@ -440,7 +444,7 @@ onBeforeUnmount(() => clearInterval(timer));
             <section class="app-panel ch-card ch-span2 ch-staff" aria-labelledby="ch-staff">
                 <header class="ch-card-head">
                     <h2 id="ch-staff">Nhân viên</h2>
-                    <HelpTip label="Cách tính theo nhân viên">Doanh số theo nhân viên của từng dòng hóa đơn (dòng chưa gán thì tính cho người bán), cộng gói bán trực tiếp; đã trừ hàng trả trong kỳ. "Buổi làm" là số buổi dịch vụ làm từ gói của khách. Bấm tên nhân viên để xem các mặt hàng người đó đã bán trong kỳ.</HelpTip>
+                    <HelpTip label="Cách tính theo nhân viên">Doanh số theo nhân viên của từng dòng hóa đơn (dòng chưa gán thì tính cho người bán)<template v-if="hasPackages">, cộng gói bán trực tiếp</template>; đã trừ hàng trả trong kỳ.<template v-if="hasPackages"> "Buổi làm" là số buổi dịch vụ làm từ gói của khách.</template> Bấm tên nhân viên để xem các mặt hàng người đó đã bán trong kỳ.</HelpTip>
                 </header>
                 <div v-if="report.staff.length" class="ch-table-wrap">
                     <table class="ch-table">
@@ -449,9 +453,9 @@ onBeforeUnmount(() => clearInterval(timer));
                                 <th scope="col">Nhân viên</th>
                                 <th scope="col" class="num">Doanh số</th>
                                 <th scope="col" class="num">Đơn</th>
-                                <th scope="col" class="num">HH bán</th>
-                                <th scope="col" class="num">Buổi làm</th>
-                                <th scope="col" class="num">HH làm gói</th>
+                                <th v-if="hasCommission" scope="col" class="num">HH bán</th>
+                                <th v-if="hasPackages" scope="col" class="num">Buổi làm</th>
+                                <th v-if="hasPackages && hasCommission" scope="col" class="num">HH làm gói</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -462,9 +466,9 @@ onBeforeUnmount(() => clearInterval(timer));
                                 </th>
                                 <td class="num"><strong>{{ money(s.revenue) }}</strong></td>
                                 <td class="num">{{ qty(s.orders) }}</td>
-                                <td class="num">{{ money(s.commission) }}</td>
-                                <td class="num">{{ qty(s.uses) }}</td>
-                                <td class="num">{{ money(s.use_commission) }}</td>
+                                <td v-if="hasCommission" class="num">{{ money(s.commission) }}</td>
+                                <td v-if="hasPackages" class="num">{{ qty(s.uses) }}</td>
+                                <td v-if="hasPackages && hasCommission" class="num">{{ money(s.use_commission) }}</td>
                             </tr>
                         </tbody>
                     </table>

@@ -7,6 +7,7 @@ import SelectButton from 'primevue/selectbutton';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import BrandMark from '@/Components/BrandMark.vue';
 import { applyTheme, isTooLight, useBranding } from '@/composables/useBranding';
+import { useFeatures } from '@/composables/useFeatures';
 import { usePermission } from '@/composables/usePermission';
 import { useUiSettings } from '@/composables/useUiSettings';
 import FieldLabel from '@/Components/FieldLabel.vue';
@@ -131,11 +132,12 @@ function save() {
 onBeforeUnmount(revokePreview);
 
 /* ---------- Ảnh mặc định mặt hàng (hiện khi mặt hàng chưa có ảnh riêng) ---------- */
+const { on } = useFeatures();
 const ITEM_KINDS = [
     { key: 'product', label: 'Sản phẩm' },
     { key: 'service', label: 'Dịch vụ' },
-    { key: 'combo', label: 'Combo' },
-    { key: 'course', label: 'Liệu trình' },
+    // Tắt Combo & liệu trình thì ẩn hai ô này (ảnh đã đặt vẫn giữ)
+    ...(on('packages') ? [{ key: 'combo', label: 'Combo' }, { key: 'course', label: 'Liệu trình' }] : []),
 ];
 const imgForm = useForm({
     product_file: null, remove_product: false,
@@ -285,7 +287,7 @@ function saveImages() {
                 <div class="app-toolbar">
                     <p class="app-toolbar-note">
                         <strong>Ảnh mặc định mặt hàng</strong> · áp dụng cho mọi tài khoản
-                        <HelpTip>Hiện trên thẻ ở màn Bán hàng khi sản phẩm, dịch vụ, combo hoặc liệu trình chưa có ảnh riêng. Chưa đặt thì hiện biểu tượng màu theo loại.</HelpTip>
+                        <HelpTip>Hiện trên thẻ ở màn Bán hàng khi {{ on('packages') ? 'sản phẩm, dịch vụ, combo hoặc liệu trình' : 'sản phẩm hoặc dịch vụ' }} chưa có ảnh riêng. Chưa đặt thì hiện biểu tượng màu theo loại.</HelpTip>
                     </p>
                 </div>
                 <form class="ap-body" @submit.prevent="saveImages">

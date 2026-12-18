@@ -1,4 +1,5 @@
 <script setup>
+import { useFeatures } from '@/composables/useFeatures';
 import HelpTip from './HelpTip.vue';
 
 /**
@@ -6,15 +7,18 @@ import HelpTip from './HelpTip.vue';
  * rê chuột (máy tính) hoặc chạm (máy tính bảng, điện thoại) vào icon mới hiện.
  *   <CommissionTip :rows="[{ label: 'Hoa hồng bán', value: '100.000 ₫', note: '5% giá gói' }]" />
  * Mỗi dòng: `label`, `value` (chữ đã định dạng), `note` (tùy chọn, dòng nhỏ dưới).
+ * Tự ẩn khi cửa hàng tắt Hoa hồng nhân viên.
  */
 defineProps({
     rows: { type: Array, required: true },
     title: { type: String, default: 'Hoa hồng nhân viên' },
 });
+
+const { on } = useFeatures();
 </script>
 
 <template>
-    <HelpTip label="Xem hoa hồng" icon="pi pi-info-circle" hover>
+    <HelpTip v-if="on('commission')" label="Xem hoa hồng" icon="pi pi-info-circle" hover>
         <strong class="cm-tip-title">{{ title }}</strong>
         <dl class="cm-tip">
             <div v-for="(r, i) in rows" :key="i">

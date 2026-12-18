@@ -24,7 +24,18 @@ return [
     ],
 
     'schedules' => [
-        [AppointmentNotices::class, 'run'],
+        ['feature' => 'appointments', 'task' => [AppointmentNotices::class, 'run']],
+    ],
+
+    // Bật / tắt ở Thiết lập cửa hàng > Loại cửa hàng (xem Core\Support\Features)
+    'features' => [
+        'appointments' => [
+            'label' => 'Lịch hẹn', 'order' => 20,
+            'help' => 'Đặt lịch cho khách, đánh dấu khách đã đến và tin nhắc lịch hẹn cho nhân viên.',
+            'permissions' => ['appointments'],
+            'routes' => ['appointments.*'],
+            'in_use' => [AppointmentCounter::class, 'inUse'],
+        ],
     ],
 
     'default_roles' => [

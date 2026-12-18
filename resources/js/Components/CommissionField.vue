@@ -4,6 +4,7 @@ import Button from 'primevue/button';
 import InputGroup from 'primevue/inputgroup';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
+import { useFeatures } from '@/composables/useFeatures';
 import { useMoney } from '@/composables/useMoney';
 import FieldLabel from '@/Components/FieldLabel.vue';
 
@@ -12,6 +13,7 @@ import FieldLabel from '@/Components/FieldLabel.vue';
  * - ₫: hoa hồng bằng đúng số tiền định mức. %: hoa hồng bằng % của giá bán (tối đa 100).
  * - Hoa hồng tính lại sau từng phím bấm; không bao giờ vượt giá. Quy tắc giống `Core\Support\Commission`.
  * Dùng chung cho Dịch vụ và Sản phẩm. Cha giữ `type`, `value` và truyền `price` (giá đang gõ ở form).
+ * Tự ẩn (và không báo lỗi vượt giá) khi cửa hàng tắt Hoa hồng nhân viên; định mức cũ giữ nguyên.
  */
 const props = defineProps({
     type: { type: String, default: 'amount' }, // 'amount' | 'percent'
@@ -23,6 +25,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['update:type', 'update:value', 'problem']);
 
+const { on } = useFeatures();
 const { money, config } = useMoney();
 const fractionDigits = computed(() => Number(config.value.decimals) || 0);
 const nf = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
@@ -53,6 +56,7 @@ const hint = computed(() => {
 
 // Báo ngay khi vượt giới hạn (server cũng kiểm tra lại khi lưu)
 const problem = computed(() => {
+    if (!on('commission')) return null;
     if (isPercent.value) return quota.value > 100 ? 'Phần trăm hoa hồng không được vượt quá 100%.' : null;
     return quota.value > basePrice.value ? `Hoa hồng không được lớn hơn ${props.priceLabel}.` : null;
 });
@@ -70,7 +74,7 @@ function setType(type) {
 </script>
 
 <template>
-    <div class="cf">
+    <div v-if="on('commission')" class="cf">
         <div class="cf-pair">
             <div class="field">
                 <FieldLabel :for="inputId">

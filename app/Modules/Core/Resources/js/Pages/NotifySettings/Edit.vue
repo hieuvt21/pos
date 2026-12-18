@@ -18,6 +18,7 @@ import HelpTip from '@/Components/HelpTip.vue';
 import InputNumber from 'primevue/inputnumber';
 import TimeSelect from '@/Components/TimeSelect.vue';
 import { postJson } from '@/utils/postJson';
+import { useFeatures } from '@/composables/useFeatures';
 import { useMoney } from '@/composables/useMoney';
 
 const props = defineProps({
@@ -60,6 +61,7 @@ const typeGroups = computed(() => {
 
 /* ============ Giờ gửi & tùy chọn ============ */
 const { money } = useMoney();
+const { on } = useFeatures();
 const optForm = useForm({ ...props.options });
 const saveOpts = () => optForm.put(route('notify-settings.options'), saveOptions);
 const copied = ref('');
@@ -427,8 +429,9 @@ const failedCount = computed(() => props.deliveries.filter((d) => d.status === '
                     <!-- ============ Giờ gửi & tùy chọn ============ -->
                     <TabPanel value="options">
                         <form class="st-form" novalidate @submit.prevent="saveOpts">
-                            <h3 class="set-title">Nhắc lịch hẹn</h3>
-                            <div class="st-row">
+                            <!-- Phần của tính năng đang tắt thì ẩn; giờ đã đặt vẫn giữ (form gửi lại giá trị cũ) -->
+                            <h3 v-if="on('appointments')" class="set-title">Nhắc lịch hẹn</h3>
+                            <div v-if="on('appointments')" class="st-row">
                                 <div class="field">
                                     <FieldLabel for="op-digest">Gửi danh sách lịch hẹn hôm nay lúc
                                         <template #help>Mỗi sáng một tin liệt kê các lịch hẹn còn lại trong ngày.</template>
@@ -445,8 +448,8 @@ const failedCount = computed(() => props.deliveries.filter((d) => d.status === '
                                 </div>
                             </div>
 
-                            <h3 class="set-title">Gói sắp hết hạn</h3>
-                            <div class="st-row">
+                            <h3 v-if="on('packages')" class="set-title">Gói sắp hết hạn</h3>
+                            <div v-if="on('packages')" class="st-row">
                                 <div class="field">
                                     <label for="op-pkg-time">Gửi lúc</label>
                                     <TimeSelect v-model="optForm.package_expiring_time" inputId="op-pkg-time" :start="0" :end="23" :step="30" placeholder="Chọn giờ" :invalid="!!optForm.errors.package_expiring_time" />
@@ -459,7 +462,7 @@ const failedCount = computed(() => props.deliveries.filter((d) => d.status === '
                                 </div>
                             </div>
 
-                            <h3 class="set-title">Khác</h3>
+                            <h3 class="set-title">{{ on('appointments') || on('packages') ? 'Khác' : 'Giờ gửi & ngưỡng' }}</h3>
                             <div class="st-row">
                                 <div class="field">
                                     <label for="op-summary">Tổng kết cuối ngày lúc</label>

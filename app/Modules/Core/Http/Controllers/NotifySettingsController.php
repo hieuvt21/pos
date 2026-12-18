@@ -109,7 +109,8 @@ class NotifySettingsController extends Controller
                 $types[$key][$channel] = (bool) ($data['types'][$key][$channel] ?? $current[$channel]);
             }
         }
-        $config['types'] = array_intersect_key($types, array_flip(array_column($registry->notificationTypes(), 'key')));
+        // Dọn loại không còn module nào khai; loại của tính năng đang tắt vẫn giữ cài cũ
+        $config['types'] = array_intersect_key($types, array_flip(array_column($registry->notificationTypes(true), 'key')));
         NotifyChannels::save($config);
 
         return back()->with('success', 'Đã lưu loại thông báo.');
