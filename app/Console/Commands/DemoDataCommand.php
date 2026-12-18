@@ -54,8 +54,6 @@ class DemoDataCommand extends Command
 
             return self::FAILURE;
         }
-        // Dữ liệu mẫu không gửi thông báo (hàng trăm hóa đơn, gói...)
-        Notifier::$muted = true;
         if (User::where('username', 'demo.quanly')->exists()) {
             $this->warn('Đã có dữ liệu mẫu (tài khoản demo.quanly). Bỏ qua.');
 
@@ -72,8 +70,15 @@ class DemoDataCommand extends Command
         $days = max(1, min(300, (int) $this->option('days')));
         $start = CarbonImmutable::now()->subDays($days)->startOfDay();
 
-        // Một transaction: lỗi giữa chừng thì không để lại dữ liệu dở
-        DB::transaction(fn () => $this->build($password, $start, $days));
+        // Dữ liệu mẫu không gửi thông báo (hàng trăm hóa đơn, gói...); xong hoặc lỗi đều trả lại như cũ
+        $muted = Notifier::$muted;
+        Notifier::$muted = true;
+        try {
+            // Một transaction: lỗi giữa chừng thì không để lại dữ liệu dở
+            DB::transaction(fn () => $this->build($password, $start, $days));
+        } finally {
+            Notifier::$muted = $muted;
+        }
 
         $this->newLine();
         $this->info("Xong: {$this->ok} hóa đơn, bỏ qua {$this->skipped} (hết hàng hoặc giờ ở tương lai).");
