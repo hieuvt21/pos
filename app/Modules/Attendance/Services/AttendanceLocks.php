@@ -191,7 +191,7 @@ class AttendanceLocks
      *
      * @return list<int>
      */
-    private static function trackedIds(string $until): array
+    public static function trackedIds(string $until): array
     {
         $untracked = StaffSetting::where('tracked', false)->pluck('user_id')->map(fn ($id) => (int) $id)->all();
         $ids = array_map('intval', array_diff(StaffDirectory::idsCan('attendance.checkin'), $untracked));

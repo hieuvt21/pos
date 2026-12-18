@@ -5,7 +5,7 @@ import { formatYmd } from '@/utils/date';
 import { PLACE_ICON, PLACE_LABEL, WEEKDAY_SHORT, duration, editText, mapUrl } from '../attendance';
 
 /**
- * Chi tiết một ô ngày trên Bảng công: giờ, nơi chấm từng lần bấm (địa chỉ, khoảng cách, bản đồ), trễ / về sớm, lý do sửa,
+ * Chi tiết một ô ngày trên Bảng công: giờ, nơi chấm từng lần bấm (địa chỉ, khoảng cách, bản đồ), muộn / về sớm, lý do sửa,
  * yêu cầu đang chờ, nút Chi tiết và Sửa. Dùng chung cho khung nổi (máy tính) và khung trượt (điện thoại, máy tính bảng).
  */
 const props = defineProps({
@@ -46,7 +46,7 @@ const tags = computed(() => {
                     <template v-if="x.mode === 'daily'">Chấm công lúc <strong>{{ x.in }}</strong></template>
                     <template v-else>Vào <strong>{{ x.in }}</strong> · Ra <strong>{{ x.out ?? '…' }}</strong></template>
                     <span v-if="x.rejected" class="is-bad"> (bị từ chối)</span>
-                    <span v-if="x.late" class="is-bad"> · trễ {{ duration(x.late) }}</span>
+                    <span v-if="x.late" class="is-bad"> · muộn {{ duration(x.late) }}</span>
                     <span v-if="x.early" class="is-bad"> · về sớm {{ duration(x.early) }}</span>
                 </p>
                 <ul v-if="x.points.length" class="cc-pop-points" aria-label="Nơi chấm công">

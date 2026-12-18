@@ -22,10 +22,11 @@ final class AttendanceSettings
         'allow_view_others' => false,
         'away_no_late' => false,     // công tác không tính muộn / về sớm (quyết định #94)
         'notify' => true,            // thông báo khi có người chấm công
+        'remind_before' => 15,       // nhắc chấm công trước giờ vào bao nhiêu phút (0 = không nhắc, quyết định #102)
         'address_source' => Geocoder::OSM, // tra địa chỉ khi chấm ngoài cửa hàng: osm (miễn phí) / google (cần mã) / off
     ];
 
-    /** @return array{lat: ?float, lng: ?float, radius: int, mode: string, start_time: string, grace_minutes: int, half_after: ?string, punch_from: ?string, punch_to: ?string, closed_weekdays: list<int>, allow_view_others: bool, away_no_late: bool, notify: bool, address_source: string} */
+    /** @return array{lat: ?float, lng: ?float, radius: int, mode: string, start_time: string, grace_minutes: int, half_after: ?string, punch_from: ?string, punch_to: ?string, closed_weekdays: list<int>, allow_view_others: bool, away_no_late: bool, notify: bool, remind_before: int, address_source: string} */
     public static function get(): array
     {
         $s = Setting::json('attendance', self::DEFAULTS);
@@ -44,6 +45,7 @@ final class AttendanceSettings
             'allow_view_others' => (bool) $s['allow_view_others'],
             'away_no_late' => (bool) $s['away_no_late'],
             'notify' => (bool) $s['notify'],
+            'remind_before' => max(0, min(120, (int) $s['remind_before'])),
             'address_source' => in_array($s['address_source'], Geocoder::SOURCES, true) ? $s['address_source'] : Geocoder::OSM,
         ];
     }

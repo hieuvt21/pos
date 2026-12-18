@@ -21,8 +21,11 @@ use Illuminate\Support\Collection;
  */
 class AttendanceReport
 {
-    /** Các cột số liệu của phần Tổng hợp, đúng thứ tự (quyết định #97). Nửa công đã cộng 0,5 vào Công nên không có cột riêng. */
-    public const COLUMNS = ['days', 'workdays', 'minutes', 'absent', 'late_count', 'away_days', 'early_count', 'missing_out', 'unknown', 'rejected'];
+    /**
+     * Các cột số liệu của phần Tổng hợp, đúng thứ tự (quyết định #105), dùng chung cho trang Bảng công và file Excel (TimesheetXlsx).
+     * Cột Nhân viên đứng trước, Chốt công đứng cuối. Nửa công đã cộng 0,5 vào Công nên không có cột riêng.
+     */
+    public const COLUMNS = ['days', 'workdays', 'away_days', 'minutes', 'absent', 'late_count', 'late_minutes', 'early_count', 'missing_out', 'unknown', 'rejected'];
 
     /** Cột luôn hiện (kể cả khi cả tháng bằng 0); cột khác không ai có số liệu thì ẩn. */
     private const COLUMNS_ALWAYS = ['days', 'workdays', 'absent', 'late_count'];
@@ -322,48 +325,6 @@ class AttendanceReport
             ->whereDate('work_date', '>=', $start->toDateString())->whereDate('work_date', '<=', $start->copy()->endOfMonth()->toDateString())
             ->orderBy('work_date')->orderBy('check_in_at')->get()
             ->map(fn (AttendanceRecord $r) => $this->attendance->present($r, $withHistory))->values()->all();
-    }
-
-    /**
-     * Dòng cho file Excel: mỗi nhân viên một dòng, cột ngày 1..31 rồi các cột tổng.
-     *
-     * @return array{rows: list<list<string|int|float|null>>, widths: list<float>, numbers: list<int>}
-     */
-    public function exportRows(string $ym): array
-    {
-        $data = $this->month($ym);
-        $head = ['Nhân viên', 'Kiểu chấm'];
-        foreach ($data['days'] as $d) {
-            $head[] = (string) $d['day'];
-        }
-        $head = [...$head, 'Ngày đi làm', 'Công', 'Giờ làm', 'Vắng (ngày)', 'Đi trễ (lần)', 'Đi trễ (phút)', 'Công tác (ngày)', 'Tại cửa hàng (lượt)', 'Về sớm (lần)', 'Quên chấm ra', 'Chưa rõ vị trí (lượt)', 'Bị từ chối', 'Chốt công', 'Diễn giải'];
-
-        $rows = [$head];
-        foreach ($data['rows'] as $r) {
-            $line = [$r['name'], AttendanceRecord::MODE_LABELS[$r['mode']] ?? $r['mode']];
-            foreach ($r['cells'] as $cell) {
-                $line[] = $cell ? $cell['value'] : null;
-            }
-            $s = $r['summary'];
-            $rows[] = [...$line, $s['days'], $s['workdays'], round($s['minutes'] / 60, 1), $s['absent'], $s['late_count'], $s['late_minutes'], $s['away_days'],
-                $s['office'], $s['early_count'], $s['missing_out'], $s['unknown'], $s['rejected'], $this->lockText($r['lock'] ?? null),
-                implode('; ', array_map(fn (array $n) => $n['days'].': '.$n['text'], $r['notes'])) ?: null];
-        }
-
-        $widths = [24, 16, ...array_fill(0, count($data['days']), 5), 11, 8, 9, 10, 11, 11, 13, 15, 11, 12, 16, 10, 30, 70];
-
-        return ['rows' => $rows, 'widths' => $widths, 'numbers' => []];
-    }
-
-    /** Cột "Chốt công" của file Excel. */
-    private function lockText(?array $lock): string
-    {
-        return match (true) {
-            $lock === null => 'Chưa chốt',
-            $lock['locked'] && $lock['auto'] => 'App tự chốt '.$lock['at'],
-            $lock['locked'] => 'Đã chốt '.$lock['at'].($lock['by'] ? ' ('.$lock['by'].')' : ''),
-            default => 'Đã mở chốt, chưa chốt lại',
-        };
     }
 
     /**

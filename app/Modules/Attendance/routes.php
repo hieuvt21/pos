@@ -48,11 +48,13 @@ Route::middleware('auth')->group(function () {
     Route::delete('/attendance/locks/{user}', [LockController::class, 'destroy'])
         ->whereNumber('user')->middleware(['can:attendance.manage', 'throttle:60,1'])->name('attendance.locks.destroy');
 
-    // Game nuôi thú: Vườn thú, chọn cây may mắn (cổng attendance.garden = game đang bật + có quyền chấm công)
+    // Game nuôi thú: Vườn thú, chọn thú tháng này, chọn cây may mắn (cổng attendance.garden = game đang bật + có quyền chấm công)
     Route::get('/attendance/garden', [PetController::class, 'garden'])
         ->middleware('can:attendance.garden')->name('attendance.garden');
     Route::post('/attendance/garden/tree', [PetController::class, 'pickTree'])
         ->middleware(['can:attendance.garden', 'throttle:20,1'])->name('attendance.garden.tree');
+    Route::post('/attendance/garden/species', [PetController::class, 'pickSpecies'])
+        ->middleware(['can:attendance.garden', 'throttle:20,1'])->name('attendance.garden.species');
 
     // Xem của mọi người (quyền xem, hoặc cài đặt cho phép nhân viên xem của nhau)
     Route::get('/attendance/board', [BoardController::class, 'index'])

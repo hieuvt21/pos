@@ -13,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Game nuôi thú chấm công: Vườn thú, chọn cây may mắn, cài đặt game. */
+/** Game nuôi thú chấm công: Vườn thú, chọn thú tháng này, chọn cây may mắn, cài đặt game. */
 class PetController extends Controller
 {
     public function __construct(private readonly PetGame $game) {}
@@ -36,6 +36,18 @@ class PetController extends Controller
         return back()->with('success', 'Đã chọn cây '.mb_strtolower(PetCatalog::treeName($data['tree'])).' cho năm '.now()->year.'.');
     }
 
+    /** Nhân viên tự chọn thú của tháng này (mỗi tháng một lần, quyết định #104). */
+    public function pickSpecies(Request $request): RedirectResponse
+    {
+        $data = $request->validate(
+            ['species' => ['required', Rule::in(array_keys(PetCatalog::SPECIES))]],
+            ['species.*' => 'Vui lòng chọn thú.'],
+        );
+        $this->game->pickSpecies($request->user(), $data['species']);
+
+        return back()->with('success', 'Đã chọn '.mb_strtolower(PetCatalog::speciesName($data['species'])).' '.PetCatalog::petName($data['species']).' cho tháng '.now()->month.'.');
+    }
+
     public function settings(): Response
     {
         return Inertia::render('Attendance/PetSettings', $this->game->settingsPage());
@@ -46,7 +58,7 @@ class PetController extends Controller
         $species = array_keys(PetCatalog::SPECIES);
         $data = $request->validate([
             'enabled' => ['required', 'boolean'],
-            'pick' => ['required', Rule::in([PetSettings::SCHEDULE, PetSettings::RANDOM])],
+            'pick' => ['required', Rule::in(PetSettings::PICKS)],
             'schedule' => ['array'],
             'schedule.*' => ['nullable', Rule::in($species)],
             'excluded' => ['array'],

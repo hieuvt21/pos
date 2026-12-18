@@ -3,6 +3,7 @@
 use App\Models\User;
 use App\Modules\Attendance\Models\AttendanceRecord;
 use App\Modules\Attendance\Models\PetMonth;
+use App\Modules\Attendance\Models\PetPick;
 use App\Modules\Attendance\Models\PetTree;
 use App\Modules\Attendance\Models\StaffSetting;
 use App\Modules\Attendance\Services\PetGame;
@@ -298,4 +299,61 @@ it('cây may mắn: tự chọn khi còn hạt giống, cả tiệm chung thì k
     PetSettings::save(['tree_mode' => 'shared']);
     $this->actingAs($this->other)->post(route('attendance.garden.tree'), ['tree' => 'dao'])->assertSessionHasErrors('tree');
     $this->actingAs($this->other)->get(route('attendance.index'))->assertInertia(fn ($page) => $page->where('pet.tree.tree', 'dao')->where('pet.tree.shared', true));
+});
+
+it('nhân viên tự chọn thú: mỗi tháng một lần, chỉ đổi loài, chưa chọn thì nuôi linh vật của tháng', function () {
+    PetSettings::save(['pick' => 'self']);
+    foreach (pgWorkdays(1, 19) as $d) {
+        pgDay($this->cashier, $d);
+    }
+    $card = fn (User $u) => $this->actingAs($u)->get(route('attendance.index'))->viewData('page')['props']['pet'];
+    $before = $card($this->cashier);
+    expect($before['species'])->toBe('meo')->and($before['pick']['options'])->toHaveCount(12)
+        ->and($before['pick']['options'][0])->toBe(['value' => 'meo', 'label' => 'Mèo', 'pet' => PetCatalog::petName('meo')]);
+
+    // Loài không có hoặc đang bỏ thì không chọn được
+    PetSettings::save(['excluded' => ['vit']]);
+    $pick = fn (User $u, string $species) => $this->actingAs($u)->from(route('attendance.index'))->post(route('attendance.garden.species'), ['species' => $species]);
+    $pick($this->cashier, 'khunglong')->assertSessionHasErrors('species');
+    $pick($this->cashier, 'vit')->assertSessionHasErrors(['species' => 'Loài này hiện không dùng, vui lòng chọn loài khác.']);
+
+    // Chọn giữa tháng: chỉ đổi loài, điểm giữ nguyên; chọn lần hai bị chặn
+    $pick($this->cashier, 'tho')->assertSessionHas('success');
+    $after = $card($this->cashier);
+    expect($after)->toMatchArray(['species' => 'tho', 'species_name' => 'Thỏ', 'pet_name' => PetCatalog::petName('tho'), 'pick' => null])
+        ->and(collect($after)->only(['hp', 'grow', 'stage', 'deaths'])->all())->toBe(collect($before)->only(['hp', 'grow', 'stage', 'deaths'])->all());
+    $pick($this->cashier, 'cao')->assertSessionHasErrors(['species' => 'Bạn đã chọn thú tháng này rồi, sang tháng mới chọn lại.']);
+    expect(PetPick::count())->toBe(1)->and($card($this->cashier)['species'])->toBe('tho');
+
+    // Người chưa chọn vẫn nuôi linh vật của tháng; Vườn thú có nhiều loài
+    $this->actingAs($this->other)->get(route('attendance.garden'))->assertInertia(fn ($page) => $page->where('month.self', true)
+        ->where('pets', fn ($pets) => collect($pets)->pluck('species', 'user_id')->only([$this->cashier->id, $this->other->id])->all() == [$this->cashier->id => 'tho', $this->other->id => 'meo']));
+
+    // Đổi cách chọn linh vật: ai đã chọn vẫn giữ tháng này, không ai chọn thêm được
+    PetSettings::save(['pick' => 'schedule']);
+    expect($card($this->cashier)['species'])->toBe('tho')->and($card($this->other)['pick'])->toBeNull();
+    $pick($this->other, 'cao')->assertSessionHasErrors(['species' => 'Cửa hàng đang chọn linh vật chung cho cả tiệm, không tự chọn được.']);
+
+    // Sang tháng mới được chọn lại; tháng cũ vẫn là thỏ
+    PetSettings::save(['pick' => 'self']);
+    $this->travelTo(now()->setDate(2027, 2, 2)->setTime(8, 0));
+    expect($card($this->cashier)['pick'])->not->toBeNull();
+    $pick($this->cashier, 'cao')->assertSessionHas('success');
+    expect($card($this->cashier)['species'])->toBe('cao');
+    $this->actingAs($this->cashier)->get(route('attendance.garden'))->assertInertia(fn ($page) => $page->where('collection.0.species', 'tho'));
+});
+
+it('nhân viên tự chọn thú: lưu được ở Cài đặt game; chưa tới ngày bắt đầu hoặc tắt game thì không chọn được', function () {
+    $this->actingAs($this->manager)->put(route('attendance.settings.pet.update'), [
+        'enabled' => true, 'pick' => 'self', 'schedule' => ['2027-02' => 'vit'], 'excluded' => [],
+        'level' => 'normal', 'free_absences' => 2, 'garden_public' => true, 'tree' => true, 'tree_mode' => 'own',
+    ])->assertSessionHas('success');
+    expect(PetSettings::get())->toMatchArray(['pick' => 'self', 'schedule' => ['2027-02' => 'vit']])
+        ->and(app(PetGame::class)->speciesFor('2027-02'))->toBe('vit'); // lịch dùng cho người chưa chọn
+
+    StaffSetting::create(['user_id' => $this->other->id, 'start_date' => '2027-02-01']);
+    $this->actingAs($this->other)->post(route('attendance.garden.species'), ['species' => 'tho'])->assertSessionHasErrors('species');
+    PetSettings::save(['enabled' => false]);
+    $this->actingAs($this->cashier)->post(route('attendance.garden.species'), ['species' => 'tho'])->assertForbidden();
+    expect(PetPick::count())->toBe(0);
 });

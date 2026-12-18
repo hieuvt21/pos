@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Attendance\Models\AttendanceRecord;
 use App\Modules\Attendance\Models\PetMark;
 use App\Modules\Attendance\Models\PetMonth;
+use App\Modules\Attendance\Models\PetPick;
 use App\Modules\Attendance\Models\PetTree;
 use App\Modules\Attendance\Models\StaffSetting;
 use App\Modules\Attendance\Support\AttendanceSettings;
@@ -25,6 +26,8 @@ use Illuminate\Validation\ValidationException;
  * và chưa chết lần nào thì được huy hiệu; nhiều tháng liền có khung tên. Lộc từ thú tháng nuôi cây may mắn cả năm (trước gọi là cây Tết, quyết định #91).
  * Mọi điểm tính khi đọc từ lượt chấm công hợp lệ (không lưu, không cron): sửa công thì thú tự tính lại.
  * Người tắt "Cần chấm công" vẫn nuôi thú: mỗi ngày tiệm mở thú tự lớn như đi làm đúng giờ, không ốm, không chết (quyết định #93).
+ * Cài đặt "Nhân viên tự chọn": mỗi người chọn thú của mình một lần mỗi tháng (bảng attendance_pet_picks), chỉ đổi hình và tên,
+ * điểm giữ nguyên; chưa chọn thì nuôi linh vật của tháng (quyết định #104).
  */
 class PetGame
 {
@@ -74,12 +77,12 @@ class PetGame
         });
     }
 
-    /** Loài dự kiến: theo lịch admin (tháng chưa đặt thì theo thứ tự gợi ý) hoặc bốc ngẫu nhiên không trùng. */
+    /** Loài dự kiến: theo lịch admin (tháng chưa đặt thì theo thứ tự gợi ý; cả khi nhân viên tự chọn) hoặc bốc ngẫu nhiên không trùng. */
     public function planned(string $ym, ?array $s = null): string
     {
         $s ??= PetSettings::get();
         $pool = PetSettings::pool($s);
-        if ($s['pick'] === PetSettings::SCHEDULE) {
+        if ($s['pick'] !== PetSettings::RANDOM) {
             return $s['schedule'][$ym] ?? $this->suggested($ym, $pool);
         }
 
@@ -126,6 +129,59 @@ class PetGame
         }
 
         return $left[random_int(0, count($left) - 1)];
+    }
+
+    /**
+     * Thú mọi người đã tự chọn trong các tháng [fromYm, toYm]. Đã chọn thì giữ cho tháng đó, kể cả khi sau này đổi cách chọn linh vật.
+     *
+     * @param  list<int>  $userIds
+     * @return array<int, array<string, string>> userId => ym => loài
+     */
+    private function picks(array $userIds, string $fromYm, string $toYm): array
+    {
+        $out = [];
+        foreach (PetPick::whereIn('user_id', $userIds)->where('month', '>=', $fromYm)->where('month', '<=', $toYm)->get(['user_id', 'month', 'species']) as $p) {
+            if (isset(PetCatalog::SPECIES[$p->species])) {
+                $out[(int) $p->user_id][$p->month] = $p->species;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Nút "Chọn thú tháng này" trên thẻ thú: null = không tự chọn được (cài đặt khác, hoặc tháng này đã chọn).
+     *
+     * @return array{options: list<array{value: string, label: string, pet: string}>}|null
+     */
+    private function pickOffer(int $userId, string $ym, array $s): ?array
+    {
+        if ($s['pick'] !== PetSettings::SELF || PetPick::where('user_id', $userId)->where('month', $ym)->exists()) {
+            return null;
+        }
+
+        return ['options' => array_map(fn (string $k) => ['value' => $k, 'label' => PetCatalog::speciesName($k), 'pet' => PetCatalog::petName($k)], PetSettings::pool($s))];
+    }
+
+    /** Nhân viên chọn thú của tháng này: một lần duy nhất, chỉ khi cài đặt "Nhân viên tự chọn". */
+    public function pickSpecies(User $user, string $species): void
+    {
+        $s = PetSettings::get();
+        $ym = now()->format('Y-m');
+        $fail = fn (string $msg) => throw ValidationException::withMessages(['species' => $msg]);
+        if ($s['pick'] !== PetSettings::SELF) {
+            $fail('Cửa hàng đang chọn linh vật chung cho cả tiệm, không tự chọn được.');
+        }
+        if (! in_array($species, PetSettings::pool($s), true)) {
+            $fail('Loài này hiện không dùng, vui lòng chọn loài khác.');
+        }
+        if (($this->months([$user->id], $ym, $ym)[$user->id][$ym] ?? null) === null) {
+            $fail('Bạn chưa bắt đầu nuôi thú trong tháng này.');
+        }
+        // Khóa duy nhất (người, tháng): bấm hai lần hoặc hai máy cùng lúc thì chỉ lần đầu được ghi
+        if (PetPick::query()->insertOrIgnore(['user_id' => $user->id, 'month' => $ym, 'species' => $species, 'created_at' => now(), 'updated_at' => now()]) === 0) {
+            $fail('Bạn đã chọn thú tháng này rồi, sang tháng mới chọn lại.');
+        }
     }
 
     /* ---------------------------------------------------------------- Tính điểm */
@@ -322,11 +378,12 @@ class PetGame
             }
         }
 
+        $picks = $this->picks($userIds, $fromYm, $toYm); // tự chọn thì dùng thú của người đó, không thì linh vật của tháng
         $out = [];
         foreach ($userIds as $uid) {
             foreach ($yms as $ym) {
                 $out[$uid][$ym] = isset($species[$ym])
-                    ? $this->evaluate($ym, $species[$ym], $recs[$uid] ?? [], $closed, max($gameStart, $starts[$uid] ?? ''), $s, $today, $flex[$uid], $auto[$uid])
+                    ? $this->evaluate($ym, $picks[$uid][$ym] ?? $species[$ym], $recs[$uid] ?? [], $closed, max($gameStart, $starts[$uid] ?? ''), $s, $today, $flex[$uid], $auto[$uid])
                     : null;
             }
         }
@@ -654,6 +711,7 @@ class PetGame
             'free_left' => max(0, $s['free_absences'] - $m['free_used']),
             'flex' => $m['flex'], // chấm theo ca / theo giờ: ngày không đi làm không bị trừ
             'auto' => $m['auto'], // tắt "Cần chấm công": thú tự lớn mỗi ngày tiệm mở, không ốm, không chết
+            'pick' => $this->pickOffer($user->id, $ym, $s), // nhân viên tự chọn thú, tháng này chưa chọn
             'tree' => $tree,
             'trees' => PetCatalog::treeOptions(),
         ];
@@ -723,6 +781,7 @@ class PetGame
                 'label' => 'Tháng '.now()->month.'/'.now()->year,
                 'species' => $this->speciesFor($ym),
                 'species_name' => PetCatalog::speciesName($this->speciesFor($ym)),
+                'self' => $s['pick'] === PetSettings::SELF, // mỗi người tự chọn thú
                 'left' => $this->workdaysLeft(),
             ],
             'pets' => $pets,

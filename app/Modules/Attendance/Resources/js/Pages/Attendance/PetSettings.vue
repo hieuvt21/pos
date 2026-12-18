@@ -12,7 +12,7 @@ import './attendance.css';
 import './pet/pet.css';
 
 /**
- * Cài đặt game nuôi thú: bật / tắt, chọn loài mỗi tháng (theo lịch hoặc bốc ngẫu nhiên không trùng), loài đang dùng,
+ * Cài đặt game nuôi thú: bật / tắt, chọn loài mỗi tháng (theo lịch, bốc ngẫu nhiên không trùng, hoặc nhân viên tự chọn), loài đang dùng,
  * cây may mắn cả năm (mỗi người tự chọn / cả tiệm chung một cây), độ khó, số ngày vắng được miễn, Vườn thú cho mọi người xem.
  */
 const props = defineProps({
@@ -62,7 +62,7 @@ const save = () => form.put(route('attendance.settings.pet.update'), { preserveS
                         <ToggleSwitch v-model="form.enabled" inputId="ps-enabled" />
                         <span>
                             <strong id="ps-on">Bật game nuôi thú</strong>
-                            <small>Chỉ nhân viên đang bật “Cần chấm công” mới có thú. Tắt thì ẩn thẻ thú và Vườn thú, điểm vẫn tính lại khi bật.</small>
+                            <small>Tắt thì ẩn thẻ thú và Vườn thú, điểm vẫn tính lại khi bật.</small>
                         </span>
                     </label>
                 </section>
@@ -84,8 +84,16 @@ const save = () => form.put(route('attendance.settings.pet.update'), { preserveS
                         </span>
                     </label>
 
-                    <template v-if="form.pick === 'schedule'">
-                        <h3 class="cc-h">Lịch 12 tháng tới</h3>
+                    <label class="ps-choice" :class="{ 'is-on': form.pick === 'self' }">
+                        <input v-model="form.pick" type="radio" name="ps-pick" value="self" />
+                        <span>
+                            <strong>Nhân viên tự chọn</strong>
+                            <small>Mỗi người chọn thú của mình trên thẻ thú, một lần mỗi tháng, chọn rồi không đổi. Ai chưa chọn thì nuôi linh vật của tháng theo lịch dưới đây.</small>
+                        </span>
+                    </label>
+
+                    <template v-if="form.pick !== 'random'">
+                        <h3 class="cc-h">{{ form.pick === 'self' ? 'Linh vật khi chưa chọn' : 'Lịch 12 tháng tới' }}</h3>
                         <ul class="ps-months">
                             <li v-for="m in months" :key="m.ym">
                                 <span class="ps-mlabel">Tháng {{ m.month }}<small>{{ m.year }}</small></span>

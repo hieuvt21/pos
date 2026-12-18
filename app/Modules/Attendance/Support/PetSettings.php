@@ -11,13 +11,18 @@ final class PetSettings
 
     public const RANDOM = 'random';
 
+    /** Nhân viên tự chọn (mỗi tháng một lần); chưa chọn thì nuôi linh vật của tháng theo lịch / thứ tự gợi ý (quyết định #104). */
+    public const SELF = 'self';
+
+    public const PICKS = [self::SCHEDULE, self::RANDOM, self::SELF];
+
     public const OWN = 'own';
 
     public const SHARED = 'shared';
 
     public const DEFAULTS = [
         'enabled' => true,
-        'pick' => self::SCHEDULE,  // chọn loài mỗi tháng: theo lịch admin / ngẫu nhiên không trùng
+        'pick' => self::SCHEDULE,  // chọn loài mỗi tháng: theo lịch admin / ngẫu nhiên không trùng / nhân viên tự chọn
         'schedule' => [],          // 'YYYY-MM' => loài; tháng chưa đặt thì theo thứ tự gợi ý
         'excluded' => [],          // loài admin bỏ khỏi vòng
         'level' => 'normal',       // độ khó: easy / normal / hard
@@ -41,7 +46,7 @@ final class PetSettings
 
         return [
             'enabled' => (bool) $s['enabled'],
-            'pick' => in_array($s['pick'], [self::SCHEDULE, self::RANDOM], true) ? $s['pick'] : self::SCHEDULE,
+            'pick' => in_array($s['pick'], self::PICKS, true) ? $s['pick'] : self::SCHEDULE,
             'schedule' => $schedule,
             'excluded' => array_values(array_intersect(array_keys(PetCatalog::SPECIES), is_array($s['excluded']) ? $s['excluded'] : [])),
             'level' => isset(PetCatalog::LEVELS[$s['level']]) ? $s['level'] : 'normal',

@@ -83,6 +83,7 @@ class AttendanceSettingsController extends Controller
             'allow_view_others' => ['boolean'],
             'away_no_late' => ['boolean'],
             'notify' => ['boolean'],
+            'remind_before' => ['nullable', 'integer', 'min:0', 'max:120'],
         ], [
             'lat.*' => 'Vĩ độ không hợp lệ.',
             'lng.*' => 'Kinh độ không hợp lệ.',
@@ -94,9 +95,11 @@ class AttendanceSettingsController extends Controller
             'punch_from.*' => 'Giờ bắt đầu cho chấm công không hợp lệ.',
             'punch_to.different' => 'Giờ kết thúc phải khác giờ bắt đầu.',
             'punch_to.*' => 'Giờ kết thúc cho chấm công không hợp lệ.',
+            'remind_before.*' => 'Số phút nhắc trước từ 0 (không nhắc) đến 120.',
         ]);
         $this->guardHalf($data['half_after'] ?? null, $data['start_time']);
-        $awayBefore = AttendanceSettings::get()['away_no_late'];
+        $before = AttendanceSettings::get();
+        $awayBefore = $before['away_no_late'];
         $awayNoLate = (bool) ($data['away_no_late'] ?? $awayBefore);
 
         AttendanceSettings::save([
@@ -112,6 +115,7 @@ class AttendanceSettingsController extends Controller
             'allow_view_others' => (bool) ($data['allow_view_others'] ?? false),
             'away_no_late' => $awayNoLate,
             'notify' => (bool) ($data['notify'] ?? false),
+            'remind_before' => array_key_exists('remind_before', $data) ? (int) $data['remind_before'] : $before['remind_before'],
         ]);
 
         // Bật / tắt "Công tác không tính muộn": tính lại các lượt công tác của những tháng chưa chốt công

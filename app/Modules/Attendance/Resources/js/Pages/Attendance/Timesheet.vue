@@ -18,8 +18,9 @@ import './attendance.css';
 
 /**
  * Bảng công tháng, một trang gồm 3 phần (quyết định #97), từ trên xuống:
- * 1. Tổng hợp: Nhân viên, Chốt công, Ngày đi làm, Công (nửa công đã cộng 0,5), Giờ làm, Vắng, Đi trễ, Công tác…; cột không ai có số liệu
- *    thì server đã bỏ (`data.columns`). Điện thoại: mỗi người một thẻ. Lọc Tất cả / Đã chốt / Chưa chốt áp dụng cho cả 3 phần.
+ * 1. Tổng hợp (quyết định #105): Nhân viên, Ngày đi làm, Công (nửa công đã cộng 0,5), Công tác, Giờ làm, Vắng, Muộn, Thời gian muộn…,
+ *    cuối cùng là Chốt công; ô chỉ ghi số. Cột không ai có số liệu thì server đã bỏ (`data.columns`). Điện thoại: mỗi người một thẻ.
+ *    Lọc Tất cả / Đã chốt / Chưa chốt áp dụng cho cả 3 phần. File Excel (TimesheetXlsx) dùng đúng các cột và màu này.
  * 2. Chi tiết theo ngày: lưới giờ vào / ra 1..31, ngày công tác nền xanh dương. Rê chuột (máy tính) hoặc bấm vào ô: giờ, nơi chấm, địa chỉ,
  *    bản đồ, lý do sửa; "Sửa" để quản lý sửa ngay hoặc nhân viên gửi yêu cầu sửa.
  * 3. Diễn giải: app tự ghi công tác ở đâu, yêu cầu sửa, quản lý sửa (server tạo, `row.notes`).
@@ -68,14 +69,15 @@ const isAbsent = (r, i) => absentSet.value.get(r)?.has(props.data.days[i].day) ?
 const COLS = {
     days: { label: 'Ngày đi làm', text: (x) => x.days },
     workdays: { label: 'Công', text: (x) => num(x.workdays), strong: true },
+    away_days: { label: 'Công tác', text: (x) => x.away_days, cls: 'is-trip' },
     minutes: { label: 'Giờ làm', text: (x) => duration(x.minutes) },
-    absent: { label: 'Vắng', text: (x) => `${x.absent} ngày`, cls: 'is-bad' },
-    late_count: { label: 'Đi trễ', text: (x) => `${x.late_count} lần · ${duration(x.late_minutes)}`, cls: 'is-warn' },
-    away_days: { label: 'Công tác', text: (x) => `${x.away_days} ngày`, cls: 'is-trip' },
-    early_count: { label: 'Về sớm', text: (x) => `${x.early_count} lần`, cls: 'is-warn' },
-    missing_out: { label: 'Quên chấm ra', text: (x) => `${x.missing_out} lần`, cls: 'is-bad' },
-    unknown: { label: 'Chưa rõ vị trí', text: (x) => `${x.unknown} lượt` },
-    rejected: { label: 'Bị từ chối', text: (x) => `${x.rejected} lượt`, cls: 'is-bad' },
+    absent: { label: 'Vắng', text: (x) => x.absent, cls: 'is-bad' },
+    late_count: { label: 'Muộn', text: (x) => x.late_count, cls: 'is-warn' },
+    late_minutes: { label: 'Thời gian muộn', text: (x) => duration(x.late_minutes), cls: 'is-warn' },
+    early_count: { label: 'Về sớm', text: (x) => x.early_count, cls: 'is-warn' },
+    missing_out: { label: 'Quên chấm ra', text: (x) => x.missing_out, cls: 'is-bad' },
+    unknown: { label: 'Chưa rõ vị trí', text: (x) => x.unknown },
+    rejected: { label: 'Bị từ chối', text: (x) => x.rejected, cls: 'is-bad' },
 };
 const cols = computed(() => props.data.columns.map((key) => ({ key, ...COLS[key] })));
 
@@ -103,7 +105,7 @@ const cellTitle = (r, d, c, absent) => {
     if (c?.half) bits.push('nửa công');
     if (c?.away) bits.push('công tác');
     if (c?.unknown) bits.push('chưa rõ vị trí');
-    if (c?.late) bits.push('đi trễ');
+    if (c?.late) bits.push('muộn');
     if (c?.missing_out) bits.push('quên chấm ra');
     if (c?.rejected) bits.push('bị từ chối');
     const lines = [bits.join(', ')];
@@ -338,8 +340,8 @@ const dayInfo = (ymd) => props.data.days.find((d) => d.date === ymd);
                             <thead>
                                 <tr>
                                     <th scope="col" class="cc-sticky">Nhân viên</th>
-                                    <th scope="col">Chốt công</th>
                                     <th v-for="c in cols" :key="c.key" scope="col">{{ c.label }}</th>
+                                    <th scope="col">Chốt công</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -353,6 +355,14 @@ const dayInfo = (ymd) => props.data.days.find((d) => d.date === ymd);
                                             </span>
                                         </button>
                                     </th>
+                                    <td
+                                        v-for="c in cols"
+                                        :key="c.key"
+                                        :data-label="c.label"
+                                        :class="[r.summary[c.key] ? c.cls : 'is-zero', { 'is-main': c.strong }]"
+                                    >
+                                        {{ r.summary[c.key] ? c.text(r.summary) : '–' }}
+                                    </td>
                                     <td class="cc-sum-lock">
                                         <span v-if="lockState(r) === 'locked'" class="cc-lockbadge is-locked" :title="r.lock.text">
                                             <i class="pi pi-lock" aria-hidden="true" /> Đã chốt<span class="cc-sr">. {{ r.lock.text }}</span>
@@ -361,14 +371,6 @@ const dayInfo = (ymd) => props.data.days.find((d) => d.date === ymd);
                                             <i class="pi pi-lock-open" aria-hidden="true" /> Chưa chốt
                                         </span>
                                         <template v-else>–</template>
-                                    </td>
-                                    <td
-                                        v-for="c in cols"
-                                        :key="c.key"
-                                        :data-label="c.label"
-                                        :class="[r.summary[c.key] ? c.cls : 'is-zero', { 'is-main': c.strong }]"
-                                    >
-                                        {{ r.summary[c.key] ? c.text(r.summary) : '–' }}
                                     </td>
                                 </tr>
                             </tbody>
@@ -456,7 +458,7 @@ const dayInfo = (ymd) => props.data.days.find((d) => d.date === ymd);
                 <ul class="cc-legend" aria-label="Chú thích">
                     <li><span class="cc-sw">8:05</span> Giờ vào (giờ ra ở dòng dưới)</li>
                     <li><span class="cc-sw is-away" /> Công tác</li>
-                    <li><span class="cc-sw is-late" /> Đi trễ</li>
+                    <li><span class="cc-sw is-late" /> Muộn</li>
                     <li><span class="cc-sw is-absent">V</span> Vắng</li>
                     <li><span class="cc-sw is-edited" /> Đã sửa / thêm công</li>
                     <li><span class="cc-sw is-pending" /> Đang chờ duyệt</li>
@@ -526,8 +528,9 @@ const dayInfo = (ymd) => props.data.days.find((d) => d.date === ymd);
                     <div><dt>Ngày đi làm</dt><dd>{{ detail.row.summary.days }}</dd></div>
                     <div v-if="detail.row.summary.workdays"><dt>Công</dt><dd>{{ num(detail.row.summary.workdays) }}</dd></div>
                     <div v-if="detail.row.summary.minutes"><dt>Giờ làm</dt><dd>{{ duration(detail.row.summary.minutes) }}</dd></div>
-                    <div><dt>Đi trễ</dt><dd>{{ detail.row.summary.late_count }} lần</dd></div>
-                    <div><dt>Vắng</dt><dd :class="{ 'is-bad': detail.row.summary.absent }">{{ detail.row.summary.absent }} ngày</dd></div>
+                    <div><dt>Vắng</dt><dd :class="{ 'is-bad': detail.row.summary.absent }">{{ detail.row.summary.absent }}</dd></div>
+                    <div><dt>Muộn</dt><dd>{{ detail.row.summary.late_count }}</dd></div>
+                    <div v-if="detail.row.summary.late_minutes"><dt>Thời gian muộn</dt><dd>{{ duration(detail.row.summary.late_minutes) }}</dd></div>
                 </dl>
 
                 <div v-if="detail.row.lock?.locked || (canManage && detail.row.tracked && data.canClose)" class="cc-lockbar" :class="{ 'is-locked': detail.row.lock?.locked }">

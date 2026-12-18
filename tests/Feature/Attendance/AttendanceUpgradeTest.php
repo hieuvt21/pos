@@ -138,11 +138,9 @@ it('vắng: tính từ ngày 1 của tháng; không tính ngày đóng cửa, ng
     // Tháng trước khi cửa hàng bắt đầu dùng chấm công (11/2026) không tính vắng
     expect(cuRow('Thu ngân Lan', '2026-11')['summary']['absent'])->toBe(0);
 
-    // Trang Chấm công của nhân viên và file Excel có số ngày vắng
+    // Trang Chấm công của nhân viên có số ngày vắng
     $this->actingAs($this->cashier)->get(route('attendance.index'))
         ->assertInertia(fn ($page) => $page->where('month.summary.absent', 12));
-    $rows = app(AttendanceReport::class)->exportRows('2026-12')['rows'];
-    expect($rows[0])->toContain('Vắng (ngày)');
 });
 
 it('ngày nghỉ: điền ngày lễ Việt Nam không trùng, thêm / sửa / xóa tay', function () {

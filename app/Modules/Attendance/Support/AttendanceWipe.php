@@ -22,7 +22,7 @@ class AttendanceWipe implements WipesData
     {
         foreach ([
             'attendance_requests', 'attendance_records', 'attendance_locks',
-            'attendance_pet_marks', 'attendance_pet_trees', 'attendance_pet_months',
+            'attendance_pet_marks', 'attendance_pet_picks', 'attendance_pet_trees', 'attendance_pet_months',
         ] as $table) {
             DB::table($table)->delete();
         }

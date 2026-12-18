@@ -5,7 +5,7 @@ import { formatYmd } from '@/utils/date';
 import { PLACE_ICON, PLACE_SEVERITY, duration, mapUrl, meters, num } from '../attendance';
 
 /**
- * Một lượt chấm công: giờ vào → ra, nơi bấm (địa chỉ + link bản đồ), trễ / về sớm / giờ làm, nửa công, trạng thái.
+ * Một lượt chấm công: giờ vào → ra, nơi bấm (địa chỉ + link bản đồ), muộn / về sớm / giờ làm, nửa công, trạng thái.
  * Dùng ở trang Chấm công, Theo ngày, Bảng công.
  */
 const props = defineProps({
@@ -65,7 +65,7 @@ const SOURCE_TAG = { manual: 'Quản lý thêm', request: 'Theo yêu cầu sửa
                 <Tag v-if="rejected" severity="danger" value="Bị từ chối" />
                 <Tag v-else-if="r.state === 'missing_out'" severity="danger" value="Quên chấm ra" />
                 <Tag v-else-if="r.state === 'open'" severity="info" value="Đang trong ca" />
-                <Tag v-if="r.late_minutes > 0" severity="warn" :value="`Trễ ${duration(r.late_minutes)}`" />
+                <Tag v-if="r.late_minutes > 0" severity="warn" :value="`Muộn ${duration(r.late_minutes)}`" />
                 <Tag v-if="r.half && !rejected" severity="warn" value="Nửa công" />
                 <Tag v-if="r.early_minutes > 0" severity="warn" :value="`Về sớm ${duration(r.early_minutes)}`" />
                 <Tag v-if="SOURCE_TAG[r.source]" severity="secondary" :value="SOURCE_TAG[r.source]" />

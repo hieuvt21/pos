@@ -40,7 +40,7 @@ const confirm = useConfirm();
 const toast = useToast();
 
 const MODE_HELP = {
-    daily: 'Bấm “Chấm công” một lần mỗi ngày là có 1 công. Đi trễ tính theo giờ vào.',
+    daily: 'Bấm “Chấm công” một lần mỗi ngày là có 1 công. Muộn tính theo giờ vào.',
     shift: 'Bấm Vào ca / Ra ca theo từng ca đã khai báo bên dưới. Mỗi ca có số công riêng (ví dụ 0,5).',
     hours: 'Bấm Vào ca / Ra ca, một ngày được nhiều lượt. Tính tổng giờ làm mỗi ngày.',
 };
@@ -59,6 +59,7 @@ const form = useForm({
     allow_view_others: props.settings.allow_view_others,
     away_no_late: props.settings.away_no_late,
     notify: props.settings.notify,
+    remind_before: props.settings.remind_before,
 });
 
 /** "10.7769, 106.7009" (dán từ Google Maps) -> {lat, lng}; trống -> null; sai -> false. */
@@ -105,6 +106,7 @@ function save() {
         allow_view_others: d.allow_view_others,
         away_no_late: d.away_no_late,
         notify: d.notify,
+        remind_before: d.remind_before ?? 0,
     })).put(route('attendance.settings.update'), { preserveScroll: true });
 }
 
@@ -323,7 +325,7 @@ function removeKey() {
                         <div v-if="form.mode !== 'shift'" class="field">
                             <FieldLabel for="st-start">
                                 Giờ vào<span class="app-req" aria-hidden="true">*</span>
-                                <template #help>Dùng để tính đi trễ. Từng nhân viên có thể có giờ vào riêng ở bảng dưới cùng.</template>
+                                <template #help>Dùng để tính đi muộn. Từng nhân viên có thể có giờ vào riêng ở bảng dưới cùng.</template>
                             </FieldLabel>
                             <TimeSelect v-model="form.start_time" inputId="st-start" :start="4" :end="23" :step="5" placeholder="Chọn giờ" :invalid="!!form.errors.start_time" />
                             <small v-if="form.errors.start_time" class="field-error">{{ form.errors.start_time }}</small>
@@ -331,7 +333,7 @@ function removeKey() {
                         <div class="field">
                             <FieldLabel for="st-grace">
                                 Cho phép trễ (phút)
-                                <template #help>Trễ không quá số phút này thì không tính là đi trễ. Áp dụng cả cho về sớm ở kiểu theo ca.</template>
+                                <template #help>Trễ không quá số phút này thì không tính là muộn. Áp dụng cả cho về sớm ở kiểu theo ca.</template>
                             </FieldLabel>
                             <InputNumber inputId="st-grace" v-model="form.grace_minutes" :min="0" :max="180" showButtons fluid :invalid="!!form.errors.grace_minutes" />
                             <small v-if="form.errors.grace_minutes" class="field-error">{{ form.errors.grace_minutes }}</small>
@@ -390,6 +392,17 @@ function removeKey() {
                             <small>Gửi tới người có quyền xem chấm công (chuông trên thanh trên và thông báo đẩy trên máy đã bật).</small>
                         </span>
                     </label>
+                    <div class="field cc-remind">
+                        <FieldLabel for="st-remind">
+                            Nhắc chấm công trước giờ vào (phút)
+                            <template #help>
+                                Chỉ nhắc người chưa chấm công hôm nay, mỗi ngày một lần, cho kiểu Chấm 1 lần/ngày; ngày cửa hàng nghỉ thì không nhắc.
+                                Để 0 nếu không nhắc. Muốn nhắc đúng giờ, hosting cần bật Cron Jobs (hướng dẫn ở Cài đặt &gt; Thông báo).
+                            </template>
+                        </FieldLabel>
+                        <InputNumber inputId="st-remind" v-model="form.remind_before" :min="0" :max="120" :step="5" showButtons fluid :invalid="!!form.errors.remind_before" />
+                        <small v-if="form.errors.remind_before" class="field-error">{{ form.errors.remind_before }}</small>
+                    </div>
 
                     <div class="cc-sec-foot">
                         <Button type="submit" label="Lưu cài đặt" icon="pi pi-check" :loading="form.processing" />

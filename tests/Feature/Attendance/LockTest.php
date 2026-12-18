@@ -8,6 +8,7 @@ use App\Modules\Attendance\Models\StaffSetting;
 use App\Modules\Attendance\Services\AttendanceLocks;
 use App\Modules\Attendance\Services\AttendanceReport;
 use App\Modules\Attendance\Support\AttendanceSettings;
+use App\Modules\Attendance\Support\TimesheetXlsx;
 use App\Modules\Core\Models\AppNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
@@ -204,9 +205,8 @@ it('quản lý Chốt tất cả: bỏ qua người còn yêu cầu chờ; chưa
     expect($data['canClose'])->toBeTrue()
         ->and($lan['lock'])->toMatchArray(['locked' => true, 'auto' => false, 'by' => 'Quản lý Hà'])
         ->and(collect($data['rows'])->firstWhere('name', 'Thu ngân Mai')['lock'])->toBeNull();
-    $rows = app(AttendanceReport::class)->exportRows('2026-12')['rows'];
-    expect(array_slice($rows[0], -2))->toBe(['Chốt công', 'Diễn giải'])
-        ->and(collect($rows)->first(fn ($r) => $r[0] === 'Thu ngân Lan'))->toContain('Đã chốt 02/01/2027 09:00 (Quản lý Hà)')
+    $rows = TimesheetXlsx::build($data)->getActiveSheet()->toArray(); // cột Chốt công của file Excel
+    expect(collect($rows)->first(fn ($r) => $r[0] === 'Thu ngân Lan'))->toContain('Đã chốt')
         ->and(collect($rows)->first(fn ($r) => $r[0] === 'Thu ngân Mai'))->toContain('Chưa chốt');
 
     $this->actingAs($this->manager)->get(route('attendance.timesheet', ['month' => '2026-12']))

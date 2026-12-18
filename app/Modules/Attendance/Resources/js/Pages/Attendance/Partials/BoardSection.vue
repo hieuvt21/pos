@@ -36,7 +36,7 @@ const FILTERS = computed(() => [
     { key: 'present', label: 'Có mặt', n: b.value.day.counts.present },
     { key: 'absent', label: 'Chưa chấm', n: b.value.day.counts.absent },
     { key: 'away', label: 'Công tác', n: b.value.day.counts.away },
-    { key: 'late', label: 'Đi trễ', n: b.value.day.counts.late },
+    { key: 'late', label: 'Muộn', n: b.value.day.counts.late },
 ]);
 const rows = computed(() =>
     b.value.day.rows.filter((r) => {

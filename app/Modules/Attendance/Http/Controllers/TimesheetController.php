@@ -8,7 +8,7 @@ use App\Modules\Attendance\Models\AttendanceRecord;
 use App\Modules\Attendance\Models\Shift;
 use App\Modules\Attendance\Services\AttendanceReport;
 use App\Modules\Attendance\Services\AttendanceService;
-use App\Modules\Core\Support\Xlsx;
+use App\Modules\Attendance\Support\TimesheetXlsx;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -59,14 +59,15 @@ class TimesheetController extends Controller
         ]);
     }
 
+    /** File Excel giống trang Bảng công (Tổng hợp, Chi tiết theo ngày, Diễn giải), in vừa khổ A4 ngang. */
     public function export(Request $request): BinaryFileResponse
     {
         $month = $this->month($request);
-        $data = $this->report->exportRows($month);
-        $path = tempnam(sys_get_temp_dir(), 'bc').'.xlsx';
-        Xlsx::write($path, $data['rows'], $data['widths'], $data['numbers'], 'Bảng công '.$month);
+        $path = tempnam(sys_get_temp_dir(), 'bc');
+        TimesheetXlsx::save($this->report->month($month), $path);
 
-        return response()->download($path, 'bang-cong-'.$month.'.xlsx')->deleteFileAfterSend();
+        return response()->download($path, 'bang-cong-'.$month.'.xlsx', ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+            ->deleteFileAfterSend();
     }
 
     private function month(Request $request): string

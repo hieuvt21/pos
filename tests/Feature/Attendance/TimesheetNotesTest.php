@@ -7,8 +7,11 @@ use App\Modules\Attendance\Models\StaffSetting;
 use App\Modules\Attendance\Services\AttendanceReport;
 use App\Modules\Attendance\Support\AttendanceSettings;
 use App\Modules\Attendance\Support\PlaceName;
+use App\Modules\Attendance\Support\TimesheetXlsx;
+use App\Modules\Core\Models\Setting;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 /*
  * Đợt 15: Bảng công gộp một trang (quyết định #97): cột Tổng hợp, chi tiết nơi chấm, Diễn giải tự động, quyền xem, Excel.
@@ -149,7 +152,7 @@ it('Tổng hợp: nửa công cộng vào Công, cột không ai có số liệu
         ->and(tsRow('Thu ngân Lan')['summary']['workdays'])->toEqual(1.5);
 
     $away = tsAway($this->cashier, 3, TS_PHUTHO, ['check_in_at' => '2026-12-03 08:40:00', 'late_minutes' => 40]);
-    expect(app(AttendanceReport::class)->month('2026-12')['columns'])->toBe(['days', 'workdays', 'absent', 'late_count', 'away_days']);
+    expect(app(AttendanceReport::class)->month('2026-12')['columns'])->toBe(['days', 'workdays', 'away_days', 'absent', 'late_count', 'late_minutes']);
 
     $cell = tsRow('Thu ngân Lan')['cells'][2];
     expect($cell['away'])->toBeTrue()->and($cell['late'])->toBeTrue()
@@ -184,22 +187,72 @@ it('quyền xem: tắt "xem chấm công của nhau" thì nhân viên chỉ th�
     $this->actingAs($this->cashier)->put(route('attendance.records.update', $rec), ['check_in' => '07:55', 'reason' => 'Sửa'])->assertForbidden();
 });
 
-it('Excel: thứ tự cột như Bảng công, không còn cột Nửa công, có cột Diễn giải', function () {
+it('Excel giống trang Bảng công: một sheet có Tổng hợp, Chi tiết theo ngày tô màu, Diễn giải, Chú giải; in A4 ngang vừa một trang ngang', function () {
     tsAway($this->cashier, 1, TS_PHUTHO);
-    tsAway($this->cashier, 2, TS_PHUTHO);
-    tsDay($this->cashier, 3, ['workday' => 0.5]);
-    CorrectionRequest::create(['user_id' => $this->cashier->id, 'user_name' => 'Thu ngân Lan', 'work_date' => '2026-12-04', 'check_in' => '08:00', 'reason' => 'hết pin', 'status' => 'pending']);
+    tsAway($this->cashier, 2, TS_PHUTHO, ['check_in_at' => '2026-12-02 08:45:00', 'late_minutes' => 45]);
+    tsDay($this->cashier, 3, ['workday' => 0.5, 'check_in_at' => '2026-12-03 13:00:00']);
+    tsDay($this->cashier, 4, ['check_in_at' => '2026-12-04 08:40:00', 'late_minutes' => 40]);
+    tsDay($this->cashier, 5, ['mode' => 'hours', 'workday' => null, 'check_out_at' => '2026-12-05 17:30:00', 'worked_minutes' => 570]);
+    CorrectionRequest::create(['user_id' => $this->cashier->id, 'user_name' => 'Thu ngân Lan', 'work_date' => '2026-12-07', 'check_in' => '08:00', 'reason' => '=1+1', 'status' => 'pending']);
+    Setting::putJson('store_info', ['name' => 'Tạp hóa Hà']);
 
-    $rows = app(AttendanceReport::class)->exportRows('2026-12')['rows'];
-    $head = $rows[0];
-    $at = fn (string $label) => array_search($label, $head, true);
-    expect($head)->not->toContain('Nửa công (ngày)')
-        ->and(end($head))->toBe('Diễn giải')
-        ->and($at('Công') < $at('Vắng (ngày)') && $at('Vắng (ngày)') < $at('Đi trễ (lần)') && $at('Đi trễ (phút)') < $at('Công tác (ngày)'))->toBeTrue();
-    $lan = collect($rows)->first(fn ($r) => $r[0] === 'Thu ngân Lan');
-    expect(count($lan))->toBe(count($head))
-        ->and($lan[$at('Công')])->toEqual(2.5)
-        ->and($lan[$at('Công tác (ngày)')])->toBe(2)
-        ->and($lan[$at('Diễn giải')])->toBe('01 - 02: Công tác tại Phường Việt Trì, Phú Thọ; 04: Xin thêm công vào 08:00, lý do: hết pin (chờ duyệt)');
-    $this->actingAs($this->manager)->get(route('attendance.timesheet.export', ['month' => '2026-12']))->assertOk();
+    // Tải qua trang rồi đọc lại file thật
+    $file = $this->actingAs($this->manager)->get(route('attendance.timesheet.export', ['month' => '2026-12']))->assertOk()
+        ->assertDownload('bang-cong-2026-12.xlsx')->baseResponse->getFile();
+    $book = IOFactory::createReader('Xlsx')->load($file->getPathname());
+    $sheet = $book->getActiveSheet();
+    $rows = $sheet->toArray(null, false, false);
+    $find = fn (string $name) => collect($rows)->keys()->filter(fn ($i) => str_starts_with((string) $rows[$i][0], $name))->map(fn ($i) => $i + 1)->values()->all();
+    $at = fn (string $label) => $find($label)[0];
+
+    expect($book->getSheetCount())->toBe(1)
+        ->and($rows[0][0])->toBe('Bảng công tháng 12/2026 – Tạp hóa Hà')
+        ->and([$at('Tổng hợp'), $at('Chi tiết theo ngày'), $at('Diễn giải'), $at('Chú giải')])->toBe(collect([$at('Tổng hợp'), $at('Chi tiết theo ngày'), $at('Diễn giải'), $at('Chú giải')])->sort()->values()->all());
+
+    // 1. Tổng hợp: đúng cột, đúng thứ tự như trên trang, chỉ ghi số
+    [$sum, $grid, $note] = $find('Thu ngân Lan');
+    $head = array_values(array_filter($rows[$at('Tổng hợp')], fn ($v) => $v !== null));
+    expect($head)->toBe(['Nhân viên', 'Ngày đi làm', 'Công', 'Công tác', 'Giờ làm', 'Vắng', 'Muộn', 'Thời gian muộn', 'Chốt công'])
+        ->and(array_values(array_filter($rows[$sum - 1], fn ($v) => $v !== null)))->toEqual(['Thu ngân Lan', 5, 3.5, 2, '9 giờ 30 phút', 7, 2, '1 giờ 25 phút', 'Chưa chốt']);
+
+    // 2. Chi tiết theo ngày: 31 cột ngày có thứ; giờ vào / giờ ra; màu như trên trang
+    $cell = fn (int $day, ?int $row = null) => $sheet->getCell([$day + 1, $row ?? $grid]);
+    $fill = fn (int $day) => $sheet->getStyle($cell($day)->getCoordinate())->getFill()->getStartColor()->getRGB();
+    $dayRow = $at('Chi tiết theo ngày') + 1;
+    expect($cell(1, $dayRow)->getValue())->toBe("1\nT3")->and($cell(31, $dayRow)->getValue())->toBe("31\nT5")
+        ->and($cell(1)->getValue())->toBe('08:00')->and($fill(1))->toBe('DBEAFE')           // công tác
+        ->and($sheet->getStyle($cell(2)->getCoordinate())->getFont()->getColor()->getRGB())->toBe('DC2626') // công tác mà muộn
+        ->and($cell(3)->getValue())->toBe("13:00\n½ công")->and($fill(3))->toBe('DCFCE7')
+        ->and($fill(4))->toBe('FBE8C8')                                                      // muộn
+        ->and($cell(5)->getValue())->toBe("08:00\n17:30")
+        ->and($cell(6)->getValue())->toBeNull()->and($fill(6))->toBe('E5E7EB')              // Chủ nhật nghỉ
+        ->and($cell(8)->getValue())->toBe('Vắng')->and($fill(8))->toBe('FEE2E2')
+        ->and($cell(20)->getValue())->toBeNull();
+
+    // 3. Diễn giải: mỗi người một dòng; chữ người dùng nhập không thành công thức
+    expect($rows[$note - 1][1])->toBe('01 - 02: Công tác tại Phường Việt Trì, Phú Thọ; 07: Xin thêm công vào 08:00, lý do: =1+1 (chờ duyệt)')
+        ->and($cell(1, $note)->isFormula())->toBeFalse();
+
+    // Khổ in
+    $page = $sheet->getPageSetup();
+    expect($page->getOrientation())->toBe('landscape')->and($page->getPaperSize())->toBe(9)
+        ->and($page->getFitToPage())->toBeTrue()->and($page->getFitToWidth())->toBe(1)->and($page->getFitToHeight())->toBe(0)
+        ->and($page->getRowsToRepeatAtTop())->toBe([$dayRow, $dayRow])
+        ->and($sheet->getFreezePane())->toBe('B1');
+    $width = collect(range(1, 32))->sum(fn ($i) => $sheet->getColumnDimensionByColumn($i)->getWidth()) * 7 / 96; // inch
+    expect($width)->toBeLessThan(11.69 * 1.05); // gần đúng khổ giấy: chữ không bị thu nhỏ khi in
+});
+
+it('Excel: tên có dấu = đầu dòng vẫn là chữ; tháng 2 đủ mọi cột vẫn chia vừa 28 cột ngày', function () {
+    $this->cashier->update(['name' => '=HYPERLINK("http://x")']);
+    $sheet = TimesheetXlsx::build(app(AttendanceReport::class)->month('2026-12'))->getActiveSheet();
+    $cells = collect($sheet->getCoordinates())->map(fn ($c) => $sheet->getCell($c));
+    expect($cells->contains(fn ($c) => $c->getValue() === '=HYPERLINK("http://x")'))->toBeTrue()
+        ->and($cells->contains(fn ($c) => $c->isFormula()))->toBeFalse();
+
+    foreach ([28, 29, 30, 31] as $n) {
+        $spans = TimesheetXlsx::spans(array_keys(TimesheetXlsx::COLS), $n);
+        expect(array_sum($spans))->toBe($n)->and(min($spans))->toBeGreaterThanOrEqual(2);
+    }
+    expect(TimesheetXlsx::duration(25))->toBe('25 phút')->and(TimesheetXlsx::duration(85))->toBe('1 giờ 25 phút')->and(TimesheetXlsx::duration(120))->toBe('2 giờ');
 });

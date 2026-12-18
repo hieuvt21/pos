@@ -13,7 +13,7 @@ import './pet/pet.css';
  * chú giải khung viền, link Cài đặt game.
  */
 const props = defineProps({
-    month: { type: Object, required: true }, // { ym, label, species, species_name, left }
+    month: { type: Object, required: true }, // { ym, label, species, species_name, self, left }
     pets: { type: Array, default: () => [] },
     trees: { type: Array, default: () => [] },
     treeYear: { type: Number, required: true },
@@ -41,12 +41,14 @@ const BADGE_TEXT = { missed: 'Chưa đạt', now: 'Đang nuôi', future: '?', no
         <div class="cc-page vt-page">
             <section class="app-panel cc-sec vt-scene" aria-labelledby="vt-title">
                 <h2 id="vt-title" class="vt-line">
-                    <span>{{ month.label }}</span> · <span>Linh vật của tháng: <strong>{{ month.species_name }}</strong></span> ·
+                    <span>{{ month.label }}</span> ·
+                    <span v-if="month.self">Mỗi người tự chọn thú</span>
+                    <span v-else>Linh vật của tháng: <strong>{{ month.species_name }}</strong></span> ·
                     <span>còn {{ month.left }} ngày làm việc</span>
                 </h2>
                 <ZooScene :pets="pets" :trees="trees" :treeOn="treeOn" :treeYear="treeYear" :sharedTree="sharedTree" />
                 <p class="cc-muted vt-hint">
-                    {{ pets.length }} bạn đang nuôi<template v-if="pets.length">. Chạm vào {{ trees.length ? 'thú hoặc cây' : 'thú' }} để xem chi tiết</template>.
+                    {{ pets.length }} bạn đang nuôi<template v-if="pets.length">. Chạm vào {{ trees.length ? 'thú hoặc cây' : 'thú' }} để xem chi tiết, chạm vào đồ chơi để gọi thú của bạn ra chơi</template>.
                     <template v-if="treeOn && trees.length"> Mốc lộc của cây: {{ stepText }}.</template>
                     <template v-if="!all"> Cửa hàng chỉ cho mỗi người xem thú của mình.</template>
                 </p>
