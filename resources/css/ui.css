@@ -183,7 +183,7 @@ body { background: transparent; color: var(--app-text); }
 .app-sc-dark.is-active { background: var(--app-primary); color: #fff; }
 .app-sc-badge { min-width: 1.3rem; padding: 0.05rem 0.4rem; border-radius: 999px; background: #dc2626; color: #fff; font-size: 0.72rem; font-weight: 700; line-height: 1.35; text-align: center; font-variant-numeric: tabular-nums; }
 .app-sc:focus-visible { outline: 2px solid var(--app-primary); outline-offset: 2px; }
-/* Nút gom lối tắt: chỉ hiện trên điện thoại khi có từ 2 nút tắt (AppLayout, cuối file) */
+/* Nút gom lối tắt: chỉ hiện dưới 1024px (điện thoại, máy tính bảng dọc) khi có từ 2 nút tắt (AppLayout, cuối file) */
 .app-sc-more { display: none; font-family: inherit; cursor: pointer; }
 .app-sc-menu .p-menu-item-link { gap: 0.65rem; min-height: 2.75rem; }
 .app-sc-menu .p-menu-item-link.is-active { color: var(--app-primary); font-weight: 600; }
@@ -383,18 +383,21 @@ body { background: transparent; color: var(--app-text); }
 }
 @media (max-width: 1023px) {
     .app-sc { min-height: 2.75rem; }
+    /* Dưới 1024px (điện thoại, máy tính bảng dọc), từ 2 nút tắt: gom vào một nút để tên trang đủ chỗ;
+       tên dài xuống tối đa 2 dòng thay vì bị cắt */
+    .app-shortcuts.has-many { display: none; }
+    .app-sc-more { display: inline-flex; padding: 0.45rem 0.7rem; }
+    .app-sc-more .app-sc-badge { position: absolute; top: -0.35rem; right: -0.35rem; }
+    .app-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 }
 @media (max-width: 767px) {
-    /* Nút tắt chỉ còn biểu tượng (và số) cho vừa thanh trên */
+    /* Chỉ có 1 nút tắt: còn biểu tượng (và số) cho vừa thanh trên */
     .app-shortcuts { gap: 0.3rem; }
     .app-sc { padding: 0.45rem 0.7rem; }
     .app-sc-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .app-sc-badge { position: absolute; top: -0.35rem; right: -0.35rem; }
     .app-top { gap: 0.5rem; }
-    /* Từ 2 nút tắt: gom vào một nút để tên trang đủ chỗ; tên dài xuống tối đa 2 dòng thay vì bị cắt */
-    .app-shortcuts.has-many { display: none; }
-    .app-sc-more { display: inline-flex; }
-    .app-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-size: 1rem; line-height: 1.25; }
+    .app-title { font-size: 1rem; }
 }
 @media (max-width: 767px) {
     /* Toast vừa màn hình điện thoại (mặc định rộng 25rem nên bị tràn mép trái) */
