@@ -282,252 +282,255 @@ function removeKey() {
                 </span>
                 <i class="pi pi-chevron-right" aria-hidden="true" />
             </Link>
-            <form class="app-panel cc-sec" @submit.prevent="save">
-                <h2 class="cc-h"><i class="pi pi-map-marker" aria-hidden="true" /> Vị trí cửa hàng</h2>
-                <div class="field">
-                    <FieldLabel for="st-coords">
-                        Tọa độ
-                        <template #help>
-                            Đứng tại cửa hàng rồi bấm “Dùng vị trí hiện tại”, hoặc mở Google Maps, nhấn giữ vào cửa hàng, chép dòng số dạng “10.7769, 106.7009” rồi dán vào đây.
-                            Để trống thì mọi lần chấm ghi là “Chưa rõ vị trí”.
-                        </template>
-                    </FieldLabel>
-                    <div class="cc-coords">
-                        <InputText id="st-coords" v-model="form.coords" placeholder="10.7769, 106.7009" inputmode="decimal" data-nocap fluid :invalid="!!coordError" />
-                        <Button type="button" :label="locating ? 'Đang lấy…' : 'Dùng vị trí hiện tại'" icon="pi pi-compass" outlined :loading="locating" @click="useHere" />
-                    </div>
-                    <small v-if="coordError" class="field-error">{{ coordError }}</small>
-                    <small v-else-if="geo.status === 'error' && geo.error" class="field-error">{{ geo.error }}</small>
-                    <small v-else-if="locating && geo.coords" class="cc-muted">Sai số hiện tại {{ meters(geo.coords.accuracy) }}, đang chờ chính xác hơn…</small>
-                    <a v-if="parsed" :href="mapUrl(parsed.lat, parsed.lng)" target="_blank" rel="noopener" class="cc-map"><i class="pi pi-map" aria-hidden="true" /> Xem trên bản đồ</a>
-                </div>
-                <div class="field cc-narrow">
-                    <FieldLabel for="st-radius">
-                        Bán kính (mét)<span class="app-req" aria-hidden="true">*</span>
-                        <template #help>Chấm công trong bán kính này được tính là tại cửa hàng. GPS trong nhà thường sai 20–50 m, nên để 100–150 m.</template>
-                    </FieldLabel>
-                    <InputNumber inputId="st-radius" v-model="form.radius" :min="20" :max="5000" :step="10" showButtons fluid :invalid="!!form.errors.radius" />
-                    <small v-if="form.errors.radius" class="field-error">{{ form.errors.radius }}</small>
-                </div>
-
-                <h2 class="cc-h"><i class="pi pi-clock" aria-hidden="true" /> Kiểu chấm công mặc định</h2>
-                <div class="cc-modes" role="radiogroup" aria-label="Kiểu chấm công mặc định">
-                    <label v-for="m in modes" :key="m.value" class="cc-mode-opt" :class="{ 'is-active': form.mode === m.value }">
-                        <input v-model="form.mode" type="radio" name="mode" :value="m.value" />
-                        <strong>{{ m.label }}</strong>
-                        <small>{{ MODE_HELP[m.value] }}</small>
-                    </label>
-                </div>
-                <div class="cc-form-row">
-                    <div v-if="form.mode !== 'shift'" class="field">
-                        <FieldLabel for="st-start">
-                            Giờ vào<span class="app-req" aria-hidden="true">*</span>
-                            <template #help>Dùng để tính đi trễ. Từng nhân viên có thể có giờ vào riêng ở bảng dưới cùng.</template>
-                        </FieldLabel>
-                        <TimeSelect v-model="form.start_time" inputId="st-start" :start="4" :end="23" :step="5" placeholder="Chọn giờ" :invalid="!!form.errors.start_time" />
-                        <small v-if="form.errors.start_time" class="field-error">{{ form.errors.start_time }}</small>
-                    </div>
+            <div class="cc-col">
+                <form class="app-panel cc-sec" @submit.prevent="save">
+                    <h2 class="cc-h"><i class="pi pi-map-marker" aria-hidden="true" /> Vị trí cửa hàng</h2>
                     <div class="field">
-                        <FieldLabel for="st-grace">
-                            Cho phép trễ (phút)
-                            <template #help>Trễ không quá số phút này thì không tính là đi trễ. Áp dụng cả cho về sớm ở kiểu theo ca.</template>
-                        </FieldLabel>
-                        <InputNumber inputId="st-grace" v-model="form.grace_minutes" :min="0" :max="180" showButtons fluid :invalid="!!form.errors.grace_minutes" />
-                        <small v-if="form.errors.grace_minutes" class="field-error">{{ form.errors.grace_minutes }}</small>
-                    </div>
-                    <div v-if="usesDaily" class="field">
-                        <FieldLabel for="st-half">
-                            Giờ trừ nửa công
+                        <FieldLabel for="st-coords">
+                            Tọa độ
                             <template #help>
-                                Chỉ cho kiểu Chấm 1 lần/ngày: chấm công sau giờ này chỉ được tính 0,5 công. Ví dụ để 12:00 thì ai chấm lúc 12:05 được nửa công.
-                                Để trống nếu không trừ. Từng nhân viên có thể đặt giờ riêng ở bảng dưới cùng.
-                            </template>
-                        </FieldLabel>
-                        <TimeSelect v-model="form.half_after" inputId="st-half" :start="6" :end="23" :step="15" placeholder="Không trừ" :invalid="!!form.errors.half_after" />
-                        <small v-if="form.errors.half_after" class="field-error">{{ form.errors.half_after }}</small>
-                    </div>
-                </div>
-                <div class="cc-form-row">
-                    <div class="field">
-                        <FieldLabel for="st-pfrom">
-                            Cho chấm công từ
-                            <template #help>
-                                Ngoài khoảng giờ này nhân viên không bấm chấm công được (cả vào và ra). Để trống cả hai ô nếu không giới hạn.
-                                Nhân viên vẫn gửi được yêu cầu sửa giờ.
-                            </template>
-                        </FieldLabel>
-                        <TimeSelect v-model="form.punch_from" inputId="st-pfrom" :start="0" :end="23" :step="15" placeholder="Không đặt" :invalid="!!form.errors.punch_from" />
-                        <small v-if="form.errors.punch_from" class="field-error">{{ form.errors.punch_from }}</small>
-                    </div>
-                    <div class="field">
-                        <label for="st-pto">Đến</label>
-                        <TimeSelect v-model="form.punch_to" inputId="st-pto" :start="0" :end="23" :step="15" placeholder="Không đặt" :invalid="!!form.errors.punch_to" />
-                        <small v-if="form.errors.punch_to" class="field-error">{{ form.errors.punch_to }}</small>
-                    </div>
-                </div>
-
-                <label class="cc-switch">
-                    <ToggleSwitch v-model="form.away_no_late" inputId="st-away-late" />
-                    <span>
-                        <strong>Công tác không tính muộn</strong>
-                        <small>Đi công tác mà chấm công quá giờ cũng không bị tính đi muộn, về sớm. Đổi cài đặt này thì các tháng chưa chốt công được tính lại.</small>
-                    </span>
-                </label>
-
-                <h2 class="cc-h"><i class="pi pi-bell" aria-hidden="true" /> Xem và thông báo</h2>
-                <label class="cc-switch">
-                    <ToggleSwitch v-model="form.allow_view_others" inputId="st-others" />
-                    <span>
-                        <strong>Cho phép nhân viên xem chấm công của nhau</strong>
-                        <small>Nhân viên xem được trang Theo ngày và Bảng công (không sửa được) và cũng nhận thông báo khi có người chấm công.</small>
-                    </span>
-                </label>
-                <label class="cc-switch">
-                    <ToggleSwitch v-model="form.notify" inputId="st-notify" />
-                    <span>
-                        <strong>Thông báo khi có người chấm công</strong>
-                        <small>Gửi tới người có quyền xem chấm công (chuông trên thanh trên và thông báo đẩy trên máy đã bật).</small>
-                    </span>
-                </label>
-
-                <div class="cc-sec-foot">
-                    <Button type="submit" label="Lưu cài đặt" icon="pi pi-check" :loading="form.processing" />
-                </div>
-            </form>
-
-            <section class="app-panel cc-sec" aria-labelledby="st-shifts">
-                <div class="cc-sec-head">
-                    <h2 id="st-shifts" class="cc-h"><i class="pi pi-calendar-clock" aria-hidden="true" /> Ca làm việc</h2>
-                    <Button label="Thêm ca" icon="pi pi-plus" size="small" @click="openShift()" />
-                </div>
-                <p class="cc-muted">Dùng cho nhân viên chấm theo ca. Khi bấm Vào ca, app tự nhận ca theo giờ bấm.</p>
-                <p v-if="!shifts.length" class="cc-empty">Chưa có ca nào.</p>
-                <ul v-else class="cc-shiftlist">
-                    <li v-for="s in shifts" :key="s.id">
-                        <div>
-                            <strong>{{ s.name }}</strong> <Tag v-if="!s.is_active" value="Ngừng dùng" severity="secondary" />
-                            <small>{{ s.start }} – {{ s.end }} · {{ num(s.workday) }} công</small>
-                        </div>
-                        <Button icon="pi pi-pencil" text rounded severity="secondary" :aria-label="`Sửa ${s.name}`" @click="openShift(s)" />
-                        <Button icon="pi pi-trash" text rounded severity="danger" :aria-label="`Xóa ${s.name}`" @click="removeShift(s)" />
-                    </li>
-                </ul>
-            </section>
-
-            <section class="app-panel cc-sec" aria-labelledby="st-off">
-                <h2 id="st-off" class="cc-h"><i class="pi pi-calendar-times" aria-hidden="true" /> Ngày nghỉ của cửa hàng</h2>
-                <p class="cc-muted">Những ngày này không chấm công thì không tính là vắng. Ai vẫn đi làm thì vẫn được tính công như thường.</p>
-                <div class="field">
-                    <span id="st-week-l" class="cc-label">Đóng cửa hằng tuần (bấm để chọn, lưu ngay)</span>
-                    <div class="app-chips cc-weekdays" role="group" aria-labelledby="st-week-l">
-                        <button
-                            v-for="d in WEEKDAYS"
-                            :key="d.value"
-                            type="button"
-                            class="app-chip"
-                            :class="{ 'is-on': closed.includes(d.value) }"
-                            :aria-pressed="closed.includes(d.value)"
-                            @click="toggleWeekday(d.value)"
-                        >
-                            {{ d.label }}
-                        </button>
-                    </div>
-                </div>
-
-                <div class="cc-sec-head cc-hol-head">
-                    <h3 class="cc-h3">Ngày lễ</h3>
-                    <div class="cc-yearnav">
-                        <Button icon="pi pi-chevron-left" text rounded size="small" aria-label="Năm trước" :disabled="year <= thisYear - 1" @click="year--" />
-                        <strong>{{ year }}</strong>
-                        <Button icon="pi pi-chevron-right" text rounded size="small" aria-label="Năm sau" :disabled="year >= thisYear + 2" @click="year++" />
-                    </div>
-                </div>
-                <p v-if="!yearHolidays.length" class="cc-empty">Chưa có ngày lễ nào năm {{ year }}.</p>
-                <ul v-else class="cc-shiftlist">
-                    <li v-for="h in yearHolidays" :key="h.id">
-                        <div>
-                            <strong>{{ h.name }}</strong>
-                            <small>{{ rangeText(h) }}</small>
-                        </div>
-                        <Button icon="pi pi-pencil" text rounded severity="secondary" :aria-label="`Sửa ${h.name}`" @click="openHoliday(h)" />
-                        <Button icon="pi pi-trash" text rounded severity="danger" :aria-label="`Xóa ${h.name}`" @click="removeHoliday(h)" />
-                    </li>
-                </ul>
-                <div class="cc-btnrow">
-                    <Button :label="`Điền ngày lễ Việt Nam ${year}`" icon="pi pi-calendar-plus" outlined :loading="filling" @click="fillYear" />
-                    <Button label="Thêm ngày nghỉ" icon="pi pi-plus" @click="openHoliday()" />
-                </div>
-                <p class="cc-muted cc-note">Điền sẵn theo luật (Tết Nguyên đán 5 ngày tính từ 30 Tết, Quốc khánh 2 ngày). Nhà nước có thể hoán đổi ngày nghỉ: bấm biểu tượng bút để sửa cho đúng.</p>
-            </section>
-
-            <section class="app-panel cc-sec" aria-labelledby="st-geo">
-                <h2 id="st-geo" class="cc-h"><i class="pi pi-map" aria-hidden="true" /> Địa chỉ nơi chấm công</h2>
-                <p class="cc-muted">
-                    Mỗi lần chấm công (tại cửa hàng hay đi công tác) đều ghi địa chỉ nơi đứng, tra theo nguồn dưới đây.
-                    Không tra được thì chấm tại cửa hàng hiện địa chỉ cửa hàng<template v-if="storeAddress"> “{{ storeAddress }}”</template>.
-                </p>
-                <div class="field">
-                    <FieldLabel for="st-geo-src">
-                        Nguồn tra địa chỉ
-                        <template #help>
-                            OpenStreetMap: miễn phí, không cần mã. Mỗi lần tra mất 1–8 giây, chạy sau khi chấm xong nên nhân viên không phải chờ.
-                            Google Maps: địa chỉ có số nhà chính xác hơn, nhưng cần mã API và gắn thẻ thanh toán.
-                            Tắt: chỉ ghi khoảng cách và vị trí trên bản đồ.
-                        </template>
-                    </FieldLabel>
-                    <Select
-                        v-model="geoSource"
-                        inputId="st-geo-src"
-                        ariaLabel="Nguồn tra địa chỉ"
-                        :options="geocode.sources"
-                        optionLabel="label"
-                        optionValue="value"
-                        class="cc-geo-src"
-                        @change="saveSource($event.value)"
-                    />
-                </div>
-                <p v-if="geoSource === 'osm'" class="cc-muted cc-note">
-                    Sau khi đưa app lên hosting, bấm “Thử tra địa chỉ” một lần để chắc mạng của hosting gọi được OpenStreetMap.
-                </p>
-                <!-- Ghi nguồn: điều kiện dùng miễn phí OpenStreetMap; chỉ để ở trang cài đặt này -->
-                <p v-if="geoSource === 'osm'" class="cc-credit">Dữ liệu địa chỉ © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
-                <template v-if="geoSource === 'google'">
-                    <p class="cc-geo-state">
-                        <Tag v-if="geocode.has_key" severity="success" value="Đã cài mã Google Maps" icon="pi pi-check" />
-                        <Tag v-else severity="secondary" value="Chưa có mã: chấm ở ngoài chỉ ghi khoảng cách" />
-                    </p>
-                    <div class="field">
-                        <FieldLabel for="st-gkey">
-                            Mã API Google Maps
-                            <template #help>
-                                1. Vào console.cloud.google.com, đăng nhập Gmail, tạo dự án mới.
-                                2. Mục “APIs &amp; Services” → “Library”, tìm và bật “Geocoding API”.
-                                3. Gắn thẻ thanh toán cho dự án (Google miễn phí 10.000 lượt/tháng; cửa hàng nhỏ thường không mất tiền).
-                                4. Mục “Credentials” → “Create credentials” → “API key”, chép mã (bắt đầu bằng AIza) dán vào đây.
-                                Nên giới hạn mã chỉ dùng cho Geocoding API. Mã được lưu mã hóa, không hiện lại.
+                                Đứng tại cửa hàng rồi bấm “Dùng vị trí hiện tại”, hoặc mở Google Maps, nhấn giữ vào cửa hàng, chép dòng số dạng “10.7769, 106.7009” rồi dán vào đây.
+                                Để trống thì mọi lần chấm ghi là “Chưa rõ vị trí”.
                             </template>
                         </FieldLabel>
                         <div class="cc-coords">
-                            <InputText
-                                id="st-gkey"
-                                v-model="geoKey"
-                                type="password"
-                                autocomplete="off"
-                                data-nocap
-                                :placeholder="geocode.has_key ? 'Đã lưu. Dán mã mới để thay' : 'AIza…'"
-                                fluid
-                            />
-                            <Button type="button" label="Lưu mã" icon="pi pi-check" :disabled="!geoKey" @click="saveKey" />
+                            <InputText id="st-coords" v-model="form.coords" placeholder="10.7769, 106.7009" inputmode="decimal" data-nocap fluid :invalid="!!coordError" />
+                            <Button type="button" :label="locating ? 'Đang lấy…' : 'Dùng vị trí hiện tại'" icon="pi pi-compass" outlined :loading="locating" @click="useHere" />
+                        </div>
+                        <small v-if="coordError" class="field-error">{{ coordError }}</small>
+                        <small v-else-if="geo.status === 'error' && geo.error" class="field-error">{{ geo.error }}</small>
+                        <small v-else-if="locating && geo.coords" class="cc-muted">Sai số hiện tại {{ meters(geo.coords.accuracy) }}, đang chờ chính xác hơn…</small>
+                        <a v-if="parsed" :href="mapUrl(parsed.lat, parsed.lng)" target="_blank" rel="noopener" class="cc-map"><i class="pi pi-map" aria-hidden="true" /> Xem trên bản đồ</a>
+                    </div>
+                    <div class="field cc-narrow">
+                        <FieldLabel for="st-radius">
+                            Bán kính (mét)<span class="app-req" aria-hidden="true">*</span>
+                            <template #help>Chấm công trong bán kính này được tính là tại cửa hàng. GPS trong nhà thường sai 20–50 m, nên để 100–150 m.</template>
+                        </FieldLabel>
+                        <InputNumber inputId="st-radius" v-model="form.radius" :min="20" :max="5000" :step="10" showButtons fluid :invalid="!!form.errors.radius" />
+                        <small v-if="form.errors.radius" class="field-error">{{ form.errors.radius }}</small>
+                    </div>
+
+                    <h2 class="cc-h"><i class="pi pi-clock" aria-hidden="true" /> Kiểu chấm công mặc định</h2>
+                    <div class="cc-modes" role="radiogroup" aria-label="Kiểu chấm công mặc định">
+                        <label v-for="m in modes" :key="m.value" class="cc-mode-opt" :class="{ 'is-active': form.mode === m.value }">
+                            <input v-model="form.mode" type="radio" name="mode" :value="m.value" />
+                            <strong>{{ m.label }}</strong>
+                            <small>{{ MODE_HELP[m.value] }}</small>
+                        </label>
+                    </div>
+                    <div class="cc-form-row">
+                        <div v-if="form.mode !== 'shift'" class="field">
+                            <FieldLabel for="st-start">
+                                Giờ vào<span class="app-req" aria-hidden="true">*</span>
+                                <template #help>Dùng để tính đi trễ. Từng nhân viên có thể có giờ vào riêng ở bảng dưới cùng.</template>
+                            </FieldLabel>
+                            <TimeSelect v-model="form.start_time" inputId="st-start" :start="4" :end="23" :step="5" placeholder="Chọn giờ" :invalid="!!form.errors.start_time" />
+                            <small v-if="form.errors.start_time" class="field-error">{{ form.errors.start_time }}</small>
+                        </div>
+                        <div class="field">
+                            <FieldLabel for="st-grace">
+                                Cho phép trễ (phút)
+                                <template #help>Trễ không quá số phút này thì không tính là đi trễ. Áp dụng cả cho về sớm ở kiểu theo ca.</template>
+                            </FieldLabel>
+                            <InputNumber inputId="st-grace" v-model="form.grace_minutes" :min="0" :max="180" showButtons fluid :invalid="!!form.errors.grace_minutes" />
+                            <small v-if="form.errors.grace_minutes" class="field-error">{{ form.errors.grace_minutes }}</small>
+                        </div>
+                        <div v-if="usesDaily" class="field">
+                            <FieldLabel for="st-half">
+                                Giờ trừ nửa công
+                                <template #help>
+                                    Chỉ cho kiểu Chấm 1 lần/ngày: chấm công sau giờ này chỉ được tính 0,5 công. Ví dụ để 12:00 thì ai chấm lúc 12:05 được nửa công.
+                                    Để trống nếu không trừ. Từng nhân viên có thể đặt giờ riêng ở bảng dưới cùng.
+                                </template>
+                            </FieldLabel>
+                            <TimeSelect v-model="form.half_after" inputId="st-half" :start="6" :end="23" :step="15" placeholder="Không trừ" :invalid="!!form.errors.half_after" />
+                            <small v-if="form.errors.half_after" class="field-error">{{ form.errors.half_after }}</small>
                         </div>
                     </div>
-                </template>
-                <div v-if="geoSource !== 'off'" class="cc-btnrow">
-                    <Button label="Thử tra địa chỉ" icon="pi pi-search" outlined :loading="geoTest.busy" :disabled="!canTest" @click="testKey" />
-                    <Button v-if="geoSource === 'google' && geocode.has_key" label="Xóa mã" icon="pi pi-trash" text severity="danger" @click="removeKey" />
-                </div>
-                <p v-if="geoTest.message" :class="geoTest.ok ? 'cc-ok' : 'field-error'" role="status">{{ geoTest.message }}</p>
-            </section>
+                    <div class="cc-form-row">
+                        <div class="field">
+                            <FieldLabel for="st-pfrom">
+                                Cho chấm công từ
+                                <template #help>
+                                    Ngoài khoảng giờ này nhân viên không bấm chấm công được (cả vào và ra). Để trống cả hai ô nếu không giới hạn.
+                                    Nhân viên vẫn gửi được yêu cầu sửa giờ.
+                                </template>
+                            </FieldLabel>
+                            <TimeSelect v-model="form.punch_from" inputId="st-pfrom" :start="0" :end="23" :step="15" placeholder="Không đặt" :invalid="!!form.errors.punch_from" />
+                            <small v-if="form.errors.punch_from" class="field-error">{{ form.errors.punch_from }}</small>
+                        </div>
+                        <div class="field">
+                            <label for="st-pto">Đến</label>
+                            <TimeSelect v-model="form.punch_to" inputId="st-pto" :start="0" :end="23" :step="15" placeholder="Không đặt" :invalid="!!form.errors.punch_to" />
+                            <small v-if="form.errors.punch_to" class="field-error">{{ form.errors.punch_to }}</small>
+                        </div>
+                    </div>
 
+                    <label class="cc-switch">
+                        <ToggleSwitch v-model="form.away_no_late" inputId="st-away-late" />
+                        <span>
+                            <strong>Công tác không tính muộn</strong>
+                            <small>Đi công tác mà chấm công quá giờ cũng không bị tính đi muộn, về sớm. Đổi cài đặt này thì các tháng chưa chốt công được tính lại.</small>
+                        </span>
+                    </label>
+
+                    <h2 class="cc-h"><i class="pi pi-bell" aria-hidden="true" /> Xem và thông báo</h2>
+                    <label class="cc-switch">
+                        <ToggleSwitch v-model="form.allow_view_others" inputId="st-others" />
+                        <span>
+                            <strong>Cho phép nhân viên xem chấm công của nhau</strong>
+                            <small>Nhân viên xem được trang Theo ngày và Bảng công (không sửa được) và cũng nhận thông báo khi có người chấm công.</small>
+                        </span>
+                    </label>
+                    <label class="cc-switch">
+                        <ToggleSwitch v-model="form.notify" inputId="st-notify" />
+                        <span>
+                            <strong>Thông báo khi có người chấm công</strong>
+                            <small>Gửi tới người có quyền xem chấm công (chuông trên thanh trên và thông báo đẩy trên máy đã bật).</small>
+                        </span>
+                    </label>
+
+                    <div class="cc-sec-foot">
+                        <Button type="submit" label="Lưu cài đặt" icon="pi pi-check" :loading="form.processing" />
+                    </div>
+                </form>
+            </div>
+
+            <div class="cc-col">
+                <section class="app-panel cc-sec" aria-labelledby="st-shifts">
+                    <div class="cc-sec-head">
+                        <h2 id="st-shifts" class="cc-h"><i class="pi pi-calendar-clock" aria-hidden="true" /> Ca làm việc</h2>
+                        <Button label="Thêm ca" icon="pi pi-plus" size="small" @click="openShift()" />
+                    </div>
+                    <p class="cc-muted">Dùng cho nhân viên chấm theo ca. Khi bấm Vào ca, app tự nhận ca theo giờ bấm.</p>
+                    <p v-if="!shifts.length" class="cc-empty">Chưa có ca nào.</p>
+                    <ul v-else class="cc-shiftlist">
+                        <li v-for="s in shifts" :key="s.id">
+                            <div>
+                                <strong>{{ s.name }}</strong> <Tag v-if="!s.is_active" value="Ngừng dùng" severity="secondary" />
+                                <small>{{ s.start }} – {{ s.end }} · {{ num(s.workday) }} công</small>
+                            </div>
+                            <Button icon="pi pi-pencil" text rounded severity="secondary" :aria-label="`Sửa ${s.name}`" @click="openShift(s)" />
+                            <Button icon="pi pi-trash" text rounded severity="danger" :aria-label="`Xóa ${s.name}`" @click="removeShift(s)" />
+                        </li>
+                    </ul>
+                </section>
+
+                <section class="app-panel cc-sec" aria-labelledby="st-off">
+                    <h2 id="st-off" class="cc-h"><i class="pi pi-calendar-times" aria-hidden="true" /> Ngày nghỉ của cửa hàng</h2>
+                    <p class="cc-muted">Những ngày này không chấm công thì không tính là vắng. Ai vẫn đi làm thì vẫn được tính công như thường.</p>
+                    <div class="field">
+                        <span id="st-week-l" class="cc-label">Đóng cửa hằng tuần (bấm để chọn, lưu ngay)</span>
+                        <div class="app-chips cc-weekdays" role="group" aria-labelledby="st-week-l">
+                            <button
+                                v-for="d in WEEKDAYS"
+                                :key="d.value"
+                                type="button"
+                                class="app-chip"
+                                :class="{ 'is-on': closed.includes(d.value) }"
+                                :aria-pressed="closed.includes(d.value)"
+                                @click="toggleWeekday(d.value)"
+                            >
+                                {{ d.label }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="cc-sec-head cc-hol-head">
+                        <h3 class="cc-h3">Ngày lễ</h3>
+                        <div class="cc-yearnav">
+                            <Button icon="pi pi-chevron-left" text rounded size="small" aria-label="Năm trước" :disabled="year <= thisYear - 1" @click="year--" />
+                            <strong>{{ year }}</strong>
+                            <Button icon="pi pi-chevron-right" text rounded size="small" aria-label="Năm sau" :disabled="year >= thisYear + 2" @click="year++" />
+                        </div>
+                    </div>
+                    <p v-if="!yearHolidays.length" class="cc-empty">Chưa có ngày lễ nào năm {{ year }}.</p>
+                    <ul v-else class="cc-shiftlist">
+                        <li v-for="h in yearHolidays" :key="h.id">
+                            <div>
+                                <strong>{{ h.name }}</strong>
+                                <small>{{ rangeText(h) }}</small>
+                            </div>
+                            <Button icon="pi pi-pencil" text rounded severity="secondary" :aria-label="`Sửa ${h.name}`" @click="openHoliday(h)" />
+                            <Button icon="pi pi-trash" text rounded severity="danger" :aria-label="`Xóa ${h.name}`" @click="removeHoliday(h)" />
+                        </li>
+                    </ul>
+                    <div class="cc-btnrow">
+                        <Button :label="`Điền ngày lễ Việt Nam ${year}`" icon="pi pi-calendar-plus" outlined :loading="filling" @click="fillYear" />
+                        <Button label="Thêm ngày nghỉ" icon="pi pi-plus" @click="openHoliday()" />
+                    </div>
+                    <p class="cc-muted cc-note">Điền sẵn theo luật (Tết Nguyên đán 5 ngày tính từ 30 Tết, Quốc khánh 2 ngày). Nhà nước có thể hoán đổi ngày nghỉ: bấm biểu tượng bút để sửa cho đúng.</p>
+                </section>
+
+                <section class="app-panel cc-sec" aria-labelledby="st-geo">
+                    <h2 id="st-geo" class="cc-h"><i class="pi pi-map" aria-hidden="true" /> Địa chỉ nơi chấm công</h2>
+                    <p class="cc-muted">
+                        Mỗi lần chấm công (tại cửa hàng hay đi công tác) đều ghi địa chỉ nơi đứng, tra theo nguồn dưới đây.
+                        Không tra được thì chấm tại cửa hàng hiện địa chỉ cửa hàng<template v-if="storeAddress"> “{{ storeAddress }}”</template>.
+                    </p>
+                    <div class="field">
+                        <FieldLabel for="st-geo-src">
+                            Nguồn tra địa chỉ
+                            <template #help>
+                                OpenStreetMap: miễn phí, không cần mã. Mỗi lần tra mất 1–8 giây, chạy sau khi chấm xong nên nhân viên không phải chờ.
+                                Google Maps: địa chỉ có số nhà chính xác hơn, nhưng cần mã API và gắn thẻ thanh toán.
+                                Tắt: chỉ ghi khoảng cách và vị trí trên bản đồ.
+                            </template>
+                        </FieldLabel>
+                        <Select
+                            v-model="geoSource"
+                            inputId="st-geo-src"
+                            ariaLabel="Nguồn tra địa chỉ"
+                            :options="geocode.sources"
+                            optionLabel="label"
+                            optionValue="value"
+                            class="cc-geo-src"
+                            @change="saveSource($event.value)"
+                        />
+                    </div>
+                    <p v-if="geoSource === 'osm'" class="cc-muted cc-note">
+                        Sau khi đưa app lên hosting, bấm “Thử tra địa chỉ” một lần để chắc mạng của hosting gọi được OpenStreetMap.
+                    </p>
+                    <!-- Ghi nguồn: điều kiện dùng miễn phí OpenStreetMap; chỉ để ở trang cài đặt này -->
+                    <p v-if="geoSource === 'osm'" class="cc-credit">Dữ liệu địa chỉ © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></p>
+                    <template v-if="geoSource === 'google'">
+                        <p class="cc-geo-state">
+                            <Tag v-if="geocode.has_key" severity="success" value="Đã cài mã Google Maps" icon="pi pi-check" />
+                            <Tag v-else severity="secondary" value="Chưa có mã: chấm ở ngoài chỉ ghi khoảng cách" />
+                        </p>
+                        <div class="field">
+                            <FieldLabel for="st-gkey">
+                                Mã API Google Maps
+                                <template #help>
+                                    1. Vào console.cloud.google.com, đăng nhập Gmail, tạo dự án mới.
+                                    2. Mục “APIs &amp; Services” → “Library”, tìm và bật “Geocoding API”.
+                                    3. Gắn thẻ thanh toán cho dự án (Google miễn phí 10.000 lượt/tháng; cửa hàng nhỏ thường không mất tiền).
+                                    4. Mục “Credentials” → “Create credentials” → “API key”, chép mã (bắt đầu bằng AIza) dán vào đây.
+                                    Nên giới hạn mã chỉ dùng cho Geocoding API. Mã được lưu mã hóa, không hiện lại.
+                                </template>
+                            </FieldLabel>
+                            <div class="cc-coords">
+                                <InputText
+                                    id="st-gkey"
+                                    v-model="geoKey"
+                                    type="password"
+                                    autocomplete="off"
+                                    data-nocap
+                                    :placeholder="geocode.has_key ? 'Đã lưu. Dán mã mới để thay' : 'AIza…'"
+                                    fluid
+                                />
+                                <Button type="button" label="Lưu mã" icon="pi pi-check" :disabled="!geoKey" @click="saveKey" />
+                            </div>
+                        </div>
+                    </template>
+                    <div v-if="geoSource !== 'off'" class="cc-btnrow">
+                        <Button label="Thử tra địa chỉ" icon="pi pi-search" outlined :loading="geoTest.busy" :disabled="!canTest" @click="testKey" />
+                        <Button v-if="geoSource === 'google' && geocode.has_key" label="Xóa mã" icon="pi pi-trash" text severity="danger" @click="removeKey" />
+                    </div>
+                    <p v-if="geoTest.message" :class="geoTest.ok ? 'cc-ok' : 'field-error'" role="status">{{ geoTest.message }}</p>
+                </section>
+            </div>
             <section class="app-panel cc-sec" aria-labelledby="st-staff">
                 <h2 id="st-staff" class="cc-h"><i class="pi pi-users" aria-hidden="true" /> Cài đặt riêng từng nhân viên</h2>
                 <p class="cc-muted">

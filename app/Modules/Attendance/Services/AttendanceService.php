@@ -577,6 +577,33 @@ class AttendanceService
         ];
     }
 
+    /**
+     * Nơi chấm của từng lần bấm (vào, ra), dạng gọn cho khung chi tiết trên Bảng công; lần bấm không có vị trí thì bỏ.
+     *
+     * @return list<array{kind: string, at: string, place: ?string, address: ?string, distance: ?string, lat: ?float, lng: ?float}>
+     */
+    public function points(AttendanceRecord $r): array
+    {
+        $out = [];
+        foreach (['in' => $r->check_in_at, 'out' => $r->check_out_at] as $p => $at) {
+            $place = $r->{$p.'_place'};
+            if (! $at || ! $place || ($r->{$p.'_lat'} === null && $place === AttendanceRecord::UNKNOWN)) {
+                continue;
+            }
+            $out[] = [
+                'kind' => $p,
+                'at' => $at->format('H:i'),
+                'place' => $place,
+                'address' => $r->{$p.'_address'} ?? ($place === AttendanceRecord::OFFICE ? $this->storeAddress() : null),
+                'distance' => Geo::label($r->{$p.'_distance'}),
+                'lat' => $r->{$p.'_lat'},
+                'lng' => $r->{$p.'_lng'},
+            ];
+        }
+
+        return $out;
+    }
+
     /* ---------- Nội bộ ---------- */
 
     /**
@@ -749,7 +776,7 @@ class AttendanceService
 
     private function storeAddress(): ?string
     {
-        return trim((string) (Setting::storeInfo()['address'] ?? '')) ?: null;
+        return once(fn () => trim((string) (Setting::storeInfo()['address'] ?? '')) ?: null); // gọi cho từng lượt trên Bảng công: đọc một lần
     }
 
     /** "Vào 08:00" / "Ca sáng, 08:00 → 12:00". */

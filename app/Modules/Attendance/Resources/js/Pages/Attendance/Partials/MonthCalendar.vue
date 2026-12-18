@@ -1,10 +1,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import { useToast } from 'primevue/usetoast';
 import Button from 'primevue/button';
 import Drawer from 'primevue/drawer';
-import AppDialog from '@/Components/AppDialog.vue';
 import { longDate } from '@/utils/date';
 import { WEEKDAY_SHORT, addMonth, duration, monthLabel, num, toRec } from '../attendance';
 import CalendarDayInfo from './CalendarDayInfo.vue';
@@ -13,11 +11,12 @@ import DayEditDialog from './DayEditDialog.vue';
 /**
  * Lịch tháng của tôi trên trang Chấm công (thay cho "Hôm nay" + "Lịch sử tháng", 17/12/2026).
  * Trên cùng: Công / Muộn / Vắng của tháng. Mỗi ô ngày: giờ vào, giờ ra; màu theo trạng thái server tính
- * (xanh đúng giờ, vàng muộn / về sớm, đỏ vắng, xám nghỉ), "CT" công tác, "Lễ" ngày lễ, chấm vàng = đã sửa,
+ * (xanh đúng giờ, vàng muộn / về sớm, đỏ vắng, xám nghỉ). Ngày công tác nền xanh dương như Bảng công (quyết định #98), ghi "CT",
+ * công tác mà muộn / về sớm thì thêm chấm đỏ. "Lễ" ngày lễ, chấm vàng = đã sửa,
  * viền nét đứt = đang chờ duyệt yêu cầu sửa.
  * Máy tính (có chuột): rê chuột vào ngày hiện khung chi tiết, bấm để giữ khung. Điện thoại, máy tính bảng: chạm mở khung trượt từ dưới lên.
- * Chốt công (quyết định #95): từ ngày làm việc cuối tháng tới hết ngày 5 tháng sau, đầu thẻ có nút "Chốt công tháng M"
- * (hộp xác nhận ghi Công / Muộn / Vắng). Tháng đã chốt: ổ khóa + "Đã chốt lúc …", không còn Sửa / Xin sửa.
+ * Chốt công (quyết định #95): ngày làm việc cuối tháng, đầu thẻ có nút "Chốt công tháng M" (mở hộp xác nhận ở LockDialog);
+ * từ hôm sau nút nằm ở dải vàng đầu trang (quyết định #96). Tháng đã chốt: ổ khóa + "Đã chốt lúc …", không còn Sửa / Xin sửa.
  */
 const props = defineProps({
     month: { type: Object, required: true }, // { value, current, summary, days, records, requests }
@@ -25,9 +24,9 @@ const props = defineProps({
     shifts: { type: Array, default: () => [] },
     canManage: { type: Boolean, default: false },
     requestFrom: { type: String, default: '' }, // nhân viên chỉ xin sửa từ ngày này
-    lockOffer: { type: Object, default: null }, // { month, label, deadline, summary, pending }: tháng tự chốt được lúc này
+    lockOffer: { type: Object, default: null }, // { month, label, deadline, summary, pending, remind }: tháng tự chốt được lúc này
 });
-const toast = useToast();
+const emit = defineEmits(['lock']); // mở hộp xác nhận chốt công (LockDialog ở trang)
 
 /* ---------- Số liệu tháng ---------- */
 const s = computed(() => props.month.summary ?? {});
@@ -78,7 +77,7 @@ const cellLabel = (d) =>
         `${longDate(d.date)}: ${d.label}`,
         d.in && (d.out ? `vào ${d.in}, ra ${d.out}` : `chấm ${d.in}`),
         d.more && `thêm ${d.more} lượt`,
-        d.away && 'công tác',
+        d.away && (d.late ? 'công tác, đi muộn hoặc về sớm' : 'công tác'),
         d.holiday && `lễ ${d.holiday}`,
         d.edits.length && 'đã sửa',
         d.pending && 'đang chờ duyệt yêu cầu sửa',
@@ -193,29 +192,6 @@ onBeforeUnmount(() => {
     clearTimeout(hideTimer);
 });
 
-/* ---------- Chốt công ---------- */
-const lockOpen = ref(false);
-const lockBusy = ref(false);
-const offerMonth = computed(() => (props.lockOffer ? Number(props.lockOffer.month.slice(5)) : 0));
-const offerStats = computed(() => {
-    const x = props.lockOffer?.summary ?? {};
-    return [
-        props.me.mode === 'hours' ? { label: 'Giờ làm', value: `${num(Math.round((x.minutes ?? 0) / 6) / 10)}h` } : { label: 'Công', value: num(x.workdays ?? 0) },
-        { label: 'Muộn', value: x.late_count ?? 0 },
-        { label: 'Vắng', value: x.absent ?? 0, bad: !!x.absent },
-    ];
-});
-function lockMonth() {
-    if (lockBusy.value || props.lockOffer?.pending) return;
-    lockBusy.value = true;
-    router.post(route('attendance.lock'), { month: props.lockOffer.month }, {
-        preserveScroll: true,
-        onSuccess: () => (lockOpen.value = false),
-        onError: (e) => toast.add({ severity: 'error', summary: e.month ?? Object.values(e)[0] ?? 'Không chốt được.', life: 6000 }),
-        onFinish: () => (lockBusy.value = false),
-    });
-}
-
 /* ---------- Sửa / Xin sửa một ngày ---------- */
 const edit = ref({ open: false, date: '', records: [] });
 function openEdit(d) {
@@ -227,12 +203,12 @@ function openEdit(d) {
 
 <template>
     <section class="cc-card cc-cal" aria-labelledby="cc-cal-title">
-        <div v-if="lockOffer" class="cc-lock-offer">
+        <div v-if="lockOffer && !lockOffer.remind" class="cc-lock-offer">
             <p>
-                <strong>Đến lúc chốt công tháng {{ offerMonth }}</strong>
+                <strong>Đến lúc chốt công tháng {{ Number(lockOffer.month.slice(5)) }}</strong>
                 <small>Chốt trước hết ngày {{ lockOffer.deadline }}, sau đó app tự chốt.</small>
             </p>
-            <Button :label="`Chốt công tháng ${offerMonth}`" icon="pi pi-lock" @click="lockOpen = true" />
+            <Button :label="`Chốt công tháng ${Number(lockOffer.month.slice(5))}`" icon="pi pi-lock" @click="emit('lock')" />
         </div>
         <header class="cc-month-head">
             <h2 id="cc-cal-title">
@@ -265,7 +241,7 @@ function openEdit(d) {
                         v-else
                         type="button"
                         class="cc-cal-day"
-                        :class="[`is-${d.state}`, { 'is-today': d.today, 'is-pending': d.pending, 'is-sel': selDate === d.date || sheetDate === d.date }]"
+                        :class="[`is-${d.state}`, { 'is-away': d.away, 'is-today': d.today, 'is-pending': d.pending, 'is-sel': selDate === d.date || sheetDate === d.date }]"
                         :aria-label="cellLabel(d)"
                         :aria-expanded="fine ? selDate === d.date && pinned : undefined"
                         @mouseenter="hoverIn(d, $event)"
@@ -273,7 +249,7 @@ function openEdit(d) {
                         @click="tap(d, $event)"
                     >
                         <span class="cc-cal-top">
-                            <span class="cc-cal-n">{{ d.day }}</span>
+                            <span class="cc-cal-n">{{ d.day }}<i v-if="d.away && d.late" class="cc-cal-late" aria-hidden="true" /></span>
                             <span v-if="tagOf(d) || d.more" class="cc-cal-tag">{{ tagOf(d) }}<template v-if="d.more">+{{ d.more }}</template></span>
                         </span>
                         <span v-if="d.in" class="cc-cal-t">{{ d.in }}</span>
@@ -314,7 +290,8 @@ function openEdit(d) {
             <li><i class="is-late" aria-hidden="true" />Muộn, về sớm</li>
             <li><i class="is-absent" aria-hidden="true" />Vắng</li>
             <li><i class="is-off" aria-hidden="true" />Nghỉ, lễ</li>
-            <li><b>CT</b>Công tác</li>
+            <li><i class="is-away" aria-hidden="true" />Công tác (CT)</li>
+            <li><i class="cc-cal-late" aria-hidden="true" />Công tác mà muộn</li>
             <li><i class="cc-cal-dot" aria-hidden="true" />Đã sửa</li>
             <li><i class="is-pending" aria-hidden="true" />Chờ duyệt</li>
         </ul>
@@ -343,31 +320,6 @@ function openEdit(d) {
                 @edit="openEdit(sheetDay)"
             />
         </Drawer>
-
-        <!-- Hộp xác nhận chốt công -->
-        <AppDialog
-            v-model:visible="lockOpen"
-            :header="lockOffer ? `Chốt công ${lockOffer.label.toLowerCase()}` : ''"
-            class="cc-cal-sheet cc-lock-dialog"
-            :style="{ width: '26rem' }"
-        >
-            <template v-if="lockOffer">
-                <dl class="cc-nums">
-                    <div v-for="x in offerStats" :key="x.label"><dt>{{ x.label }}</dt><dd :class="{ 'is-bad': x.bad }">{{ x.value }}</dd></div>
-                </dl>
-                <p v-if="lockOffer.pending" class="cc-lock-warn" role="alert">
-                    <i class="pi pi-exclamation-triangle" aria-hidden="true" />
-                    Còn {{ lockOffer.pending }} yêu cầu sửa đang chờ duyệt. Chờ quản lý duyệt hoặc hủy yêu cầu rồi mới chốt được.
-                </p>
-                <p class="cc-lock-text"><i class="pi pi-lock" aria-hidden="true" /> Sau khi chốt không xin sửa được nữa.</p>
-            </template>
-            <template #footer>
-                <div class="dialog-actions">
-                    <Button label="Hủy" severity="secondary" text @click="lockOpen = false" />
-                    <Button label="Chốt" icon="pi pi-lock" :loading="lockBusy" :disabled="!!lockOffer?.pending" @click="lockMonth" />
-                </div>
-            </template>
-        </AppDialog>
 
         <DayEditDialog
             v-model:visible="edit.open"

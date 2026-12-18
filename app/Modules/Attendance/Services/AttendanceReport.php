@@ -7,6 +7,8 @@ use App\Modules\Attendance\Models\CorrectionRequest;
 use App\Modules\Attendance\Models\Shift;
 use App\Modules\Attendance\Models\StaffSetting;
 use App\Modules\Attendance\Support\ClosedDays;
+use App\Modules\Attendance\Support\Geo;
+use App\Modules\Attendance\Support\PlaceName;
 use App\Modules\Core\Support\StaffDirectory;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -19,6 +21,12 @@ use Illuminate\Support\Collection;
  */
 class AttendanceReport
 {
+    /** Các cột số liệu của phần Tổng hợp, đúng thứ tự (quyết định #97). Nửa công đã cộng 0,5 vào Công nên không có cột riêng. */
+    public const COLUMNS = ['days', 'workdays', 'minutes', 'absent', 'late_count', 'away_days', 'early_count', 'missing_out', 'unknown', 'rejected'];
+
+    /** Cột luôn hiện (kể cả khi cả tháng bằng 0); cột khác không ai có số liệu thì ẩn. */
+    private const COLUMNS_ALWAYS = ['days', 'workdays', 'absent', 'late_count'];
+
     public function __construct(private readonly AttendanceService $attendance, private readonly AttendanceLocks $locks) {}
 
     /**
@@ -125,7 +133,7 @@ class AttendanceReport
     }
 
     /**
-     * Bảng công tháng: tổng hợp từng nhân viên và ô từng ngày.
+     * Bảng công tháng: tổng hợp từng nhân viên, ô từng ngày và diễn giải tự động.
      *
      * @param  array<int>|null  $onlyUserIds  null = mọi người
      */
@@ -139,7 +147,7 @@ class AttendanceReport
             ->whereDate('work_date', '>=', $start->toDateString())->whereDate('work_date', '<=', $end->toDateString())
             ->when($onlyUserIds !== null, fn ($q) => $q->whereIn('user_id', $onlyUserIds))
             ->orderBy('check_in_at')->get();
-        $pending = CorrectionRequest::where('status', CorrectionRequest::PENDING)
+        $requests = CorrectionRequest::with('shift')->where('status', '!=', CorrectionRequest::CANCELLED)
             ->whereDate('work_date', '>=', $start->toDateString())->whereDate('work_date', '<=', $end->toDateString())
             ->when($onlyUserIds !== null, fn ($q) => $q->whereIn('user_id', $onlyUserIds))
             ->orderBy('id')->get()->groupBy('user_id');
@@ -176,23 +184,27 @@ class AttendanceReport
         $yesterday = now()->subDay()->toDateString();
 
         $locks = $this->locks->forMonth($ym, array_column($staff, 'id'));
+        $shop = $records->contains(fn (AttendanceRecord $r) => $r->place === AttendanceRecord::AWAY) ? PlaceName::shopProvince() : null;
 
         $rows = [];
         foreach ($staff as $s) {
             $from = max($start->toDateString(), $usedFrom, substr((string) $startDates->get($s['id'], ''), 0, 10));
             $absentFrom = $s['tracked'] ? $from : '9999-12-31';
-            $rows[] = $this->summarize($s, $byUser->get($s['id'], collect()), $pending->get($s['id'], collect()), $dayList, $absentFrom, $yesterday)
-                + ['lock' => $locks->get($s['id'])?->present()]; // chốt công: null = chưa từng chốt
+            $mine = $byUser->get($s['id'], collect());
+            $asks = $requests->get($s['id'], collect());
+            $rows[] = $this->summarize($s, $mine, $asks->filter(fn (CorrectionRequest $q) => $q->isPending()), $dayList, $absentFrom, $yesterday)
+                + ['lock' => $locks->get($s['id'])?->present(), 'notes' => $this->notes($mine, $asks, $dayList, $shop)]; // chốt công: null = chưa từng chốt
         }
         foreach ($records->whereNull('user_id')->groupBy('user_name') as $name => $list) {
             $rows[] = $this->summarize(['id' => null, 'name' => (string) $name, 'avatar_url' => null, 'mode' => $list->first()->mode, 'tracked' => false], $list, collect(), $dayList, '9999-12-31', $yesterday)
-                + ['lock' => null];
+                + ['lock' => null, 'notes' => $this->notes($list, collect(), $dayList, $shop)];
         }
 
         return [
             'month' => $ym,
             'days' => $dayList,
             'rows' => $rows,
+            'columns' => self::columns($rows),
             'canClose' => AttendanceLocks::canClose($ym), // đã tới ngày làm việc cuối cùng của tháng: chốt được
             'lastWorkday' => AttendanceLocks::lastWorkday($ym),
         ];
@@ -249,7 +261,8 @@ class AttendanceReport
                 'in' => $worked ? $c['in'] : null,
                 'out' => $worked ? $c['out'] : null,
                 'more' => $worked ? $c['count'] - 1 : 0, // theo ca / theo giờ: số lượt thêm ngoài lượt đầu
-                'away' => $worked && $c['away'], // có lượt công tác: ô ghi "CT"
+                'away' => $worked && $c['away'], // có lượt công tác: ô nền xanh dương, ghi "CT"
+                'late' => $worked && ($c['late'] || $c['early']), // ngày công tác mà muộn / về sớm: thêm chấm đỏ
                 'rejected' => (bool) ($c['rejected'] ?? false),
                 'edits' => $c['edits'] ?? [], // đã sửa / đã duyệt: chấm vàng nhỏ ở góc
                 'pending' => ($c['pending'] ?? null) !== null, // đang chờ duyệt yêu cầu sửa: viền nét đứt
@@ -323,7 +336,7 @@ class AttendanceReport
         foreach ($data['days'] as $d) {
             $head[] = (string) $d['day'];
         }
-        $head = [...$head, 'Ngày đi làm', 'Công', 'Giờ làm', 'Vắng (ngày)', 'Nửa công (ngày)', 'Tại cửa hàng (lượt)', 'Công tác (ngày)', 'Chưa rõ vị trí (lượt)', 'Đi trễ (lần)', 'Đi trễ (phút)', 'Về sớm (lần)', 'Quên chấm ra', 'Bị từ chối', 'Chốt công'];
+        $head = [...$head, 'Ngày đi làm', 'Công', 'Giờ làm', 'Vắng (ngày)', 'Đi trễ (lần)', 'Đi trễ (phút)', 'Công tác (ngày)', 'Tại cửa hàng (lượt)', 'Về sớm (lần)', 'Quên chấm ra', 'Chưa rõ vị trí (lượt)', 'Bị từ chối', 'Chốt công', 'Diễn giải'];
 
         $rows = [$head];
         foreach ($data['rows'] as $r) {
@@ -332,11 +345,12 @@ class AttendanceReport
                 $line[] = $cell ? $cell['value'] : null;
             }
             $s = $r['summary'];
-            $rows[] = [...$line, $s['days'], $s['workdays'], round($s['minutes'] / 60, 1), $s['absent'], $s['half_days'], $s['office'], $s['away_days'], $s['unknown'],
-                $s['late_count'], $s['late_minutes'], $s['early_count'], $s['missing_out'], $s['rejected'], $this->lockText($r['lock'] ?? null)];
+            $rows[] = [...$line, $s['days'], $s['workdays'], round($s['minutes'] / 60, 1), $s['absent'], $s['late_count'], $s['late_minutes'], $s['away_days'],
+                $s['office'], $s['early_count'], $s['missing_out'], $s['unknown'], $s['rejected'], $this->lockText($r['lock'] ?? null),
+                implode('; ', array_map(fn (array $n) => $n['days'].': '.$n['text'], $r['notes'])) ?: null];
         }
 
-        $widths = [24, 16, ...array_fill(0, count($data['days']), 5), 11, 8, 9, 10, 13, 13, 13, 15, 11, 11, 11, 12, 10, 30];
+        $widths = [24, 16, ...array_fill(0, count($data['days']), 5), 11, 8, 9, 10, 11, 11, 13, 15, 11, 12, 16, 10, 30, 70];
 
         return ['rows' => $rows, 'widths' => $widths, 'numbers' => []];
     }
@@ -349,6 +363,129 @@ class AttendanceReport
             $lock['locked'] && $lock['auto'] => 'App tự chốt '.$lock['at'],
             $lock['locked'] => 'Đã chốt '.$lock['at'].($lock['by'] ? ' ('.$lock['by'].')' : ''),
             default => 'Đã mở chốt, chưa chốt lại',
+        };
+    }
+
+    /**
+     * Cột số liệu cần hiện ở phần Tổng hợp: cột cả tháng không ai có số liệu thì ẩn (Công chỉ ẩn khi cả cửa hàng chấm theo giờ).
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<string>
+     */
+    private static function columns(array $rows): array
+    {
+        $has = fn (string $k) => array_filter($rows, fn (array $r) => $r['summary'][$k] > 0) !== [];
+        $hide = $has('minutes') && ! $has('workdays') ? ['workdays'] : [];
+
+        return array_values(array_filter(self::COLUMNS, fn (string $k) => ! in_array($k, $hide, true) && (in_array($k, self::COLUMNS_ALWAYS, true) || $has($k))));
+    }
+
+    /**
+     * Diễn giải tự động của một nhân viên trong tháng (quyết định #97), theo ngày:
+     * - công tác ở đâu (các ngày liền nhau cùng một nơi gộp "01 - 03", ngày cửa hàng nghỉ xen giữa vẫn coi là liền);
+     * - yêu cầu sửa giờ của nhân viên (chờ duyệt, đã duyệt, không duyệt) kèm lý do;
+     * - quản lý sửa giờ, thêm công, đổi nơi làm việc kèm lý do.
+     *
+     * @param  Collection<int, AttendanceRecord>  $records
+     * @param  Collection<int, CorrectionRequest>  $requests  không gồm yêu cầu đã hủy
+     * @param  list<array{day: int, date: string, closed: bool}>  $days
+     * @return list<array{days: string, from: int, to: int, kind: string, status: ?string, text: string}>
+     */
+    private function notes(Collection $records, Collection $requests, array $days, ?string $shop): array
+    {
+        $valid = $records->reject(fn (AttendanceRecord $r) => $r->isRejected());
+        $byDay = $valid->groupBy(fn (AttendanceRecord $r) => $r->work_date->day);
+        $out = [];
+        $add = function (int $from, int $to, string $kind, string $text, ?string $status = null) use (&$out) {
+            $out[] = ['days' => sprintf('%02d', $from).($to > $from ? sprintf(' - %02d', $to) : ''), 'from' => $from, 'to' => $to, 'kind' => $kind, 'status' => $status, 'text' => $text];
+        };
+
+        $run = null; // đợt công tác đang gộp: [từ ngày, đến ngày, nội dung]
+        foreach ($days as $d) {
+            $list = $byDay->get($d['day'], collect());
+            $text = $this->awayText($list->where('place', AttendanceRecord::AWAY), $shop);
+            if ($text !== null && $run !== null && $run[2] === $text) {
+                $run[1] = $d['day'];
+
+                continue;
+            }
+            if ($text === null && $d['closed'] && $list->isEmpty()) {
+                continue; // ngày nghỉ xen giữa: chưa ngắt đợt
+            }
+            if ($run !== null) {
+                $add($run[0], $run[1], 'away', $run[2]);
+            }
+            $run = $text !== null ? [$d['day'], $d['day'], $text] : null;
+        }
+        if ($run !== null) {
+            $add($run[0], $run[1], 'away', $run[2]);
+        }
+
+        $why = fn (?string $reason) => ($reason = trim((string) $reason)) !== '' ? ', lý do: '.$reason : '';
+        foreach ($requests as $q) {
+            $new = ! $q->record_id || $records->firstWhere('id', $q->record_id)?->source === 'request'; // xin thêm công (quên chấm)
+            $add($q->work_date->day, $q->work_date->day, 'request',
+                ($new ? 'Xin thêm công' : 'Xin sửa giờ').($q->shift ? ' '.$q->shift->name : '')
+                    .($q->outLabel() ? ' '.$q->inLabel().' → '.$q->outLabel() : ' vào '.$q->inLabel()).$why($q->reason)
+                    .' ('.match ($q->status) {
+                        CorrectionRequest::APPROVED => 'đã duyệt',
+                        CorrectionRequest::REJECTED => 'không duyệt'.($q->review_note ? ': '.$q->review_note : ''),
+                        default => 'chờ duyệt',
+                    }.')',
+                $q->status);
+        }
+
+        foreach ($valid as $r) {
+            foreach ($r->history ?? [] as $h) {
+                $change = fn (string $k) => ($h['changes'][$k] ?? null) !== null ? ($h['changes'][$k][0] ?? 'trống').' → '.($h['changes'][$k][1] ?? 'trống') : null;
+                $text = match ($h['action'] ?? null) {
+                    'manual' => 'Quản lý thêm công',
+                    'edit' => 'Quản lý sửa giờ'.implode(',', array_filter([
+                        $change('in') ? ' vào '.$change('in') : null,
+                        $change('out') ? ' ra '.$change('out') : null,
+                    ])),
+                    'place' => 'Quản lý đổi nơi làm việc thành '.mb_strtolower(AttendanceRecord::PLACE_LABELS[$h['changes']['place'][1] ?? ''] ?? 'nơi khác'),
+                    default => null,
+                };
+                if ($text !== null && ($h['action'] !== 'place' || trim((string) ($h['note'] ?? '')) !== '')) {
+                    $add($r->work_date->day, $r->work_date->day, $h['action'], $text.$why($h['note'] ?? null));
+                }
+            }
+        }
+
+        usort($out, fn (array $a, array $b) => $a['from'] <=> $b['from']); // usort giữ thứ tự khi bằng nhau: công tác, yêu cầu, quản lý sửa
+
+        return $out;
+    }
+
+    /**
+     * "Công tác tại Phú Thọ" từ các lượt công tác của một ngày; không có địa chỉ thì "Công tác, cách cửa hàng 12 km"; null = không công tác.
+     *
+     * @param  Collection<int, AttendanceRecord>  $away
+     */
+    private function awayText(Collection $away, ?string $shop): ?string
+    {
+        if ($away->isEmpty()) {
+            return null;
+        }
+        $names = [];
+        $far = null;
+        foreach ($away as $r) {
+            foreach (['in', 'out'] as $p) {
+                if ($r->{$p.'_place'} !== AttendanceRecord::AWAY) {
+                    continue;
+                }
+                $names[] = PlaceName::short($r->{$p.'_address'}, $shop);
+                $far = max($far, $r->{$p.'_distance'});
+            }
+        }
+        $names = array_unique(array_filter($names));
+
+        return match (true) {
+            $names !== [] => 'Công tác tại '.implode(', ', $names),
+            // Làm tròn km để các ngày cùng chỗ gộp được với nhau
+            $far !== null => 'Công tác, cách cửa hàng '.($far >= 1000 ? round($far / 1000).' km' : Geo::label((int) $far)),
+            default => 'Công tác',
         };
     }
 
@@ -430,9 +567,9 @@ class AttendanceReport
     }
 
     /**
-     * Một lượt trong ô bảng công (để mở khung Sửa ngay trên bảng).
+     * Một lượt trong ô bảng công: giờ (mở khung Sửa ngay trên bảng), nơi chấm từng lần bấm (khung chi tiết khi rê chuột / bấm).
      *
-     * @return array{id: int, mode: string, shift_id: ?int, shift_name: ?string, in: string, out: ?string, rejected: bool}
+     * @return array<string, mixed>
      */
     private function recLine(AttendanceRecord $r): array
     {
@@ -444,6 +581,10 @@ class AttendanceReport
             'in' => $r->check_in_at->format('H:i'),
             'out' => $r->check_out_at?->format('H:i'),
             'rejected' => $r->isRejected(),
+            'late' => (int) $r->late_minutes,
+            'early' => (int) $r->early_minutes,
+            'place' => $r->place, // nơi đã gộp vào + ra, hoặc quản lý đã đổi
+            'points' => $this->attendance->points($r),
         ];
     }
 

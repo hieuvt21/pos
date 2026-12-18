@@ -7,6 +7,7 @@ use App\Modules\Attendance\Models\AttendanceLock;
 use App\Modules\Attendance\Models\CorrectionRequest;
 use App\Modules\Attendance\Models\StaffSetting;
 use App\Modules\Attendance\Support\ClosedDays;
+use App\Modules\Core\Support\Notifier;
 use App\Modules\Core\Support\NotifyScheduler;
 use App\Modules\Core\Support\StaffDirectory;
 use Carbon\Carbon;
@@ -22,6 +23,8 @@ use Illuminate\Validation\ValidationException;
  *   (người đã được Mở chốt thì không tự chốt lại).
  * - Đã chốt: không gửi yêu cầu sửa được; quản lý sửa giờ, thêm công, đổi nơi, từ chối, duyệt yêu cầu bị chặn cho tới khi Mở chốt.
  *   Chấm công vào / ra vẫn bình thường.
+ * - Nhắc chốt (quyết định #96): 16:00 ngày làm việc cuối tháng báo người chưa chốt; từ hôm sau tới hết ngày 5, mỗi lần chấm công xong
+ *   trang Chấm công hiện hộp nhắc, chuông báo mỗi ngày một lần. Chốt rồi thì thôi.
  */
 class AttendanceLocks
 {
@@ -33,6 +36,12 @@ class AttendanceLocks
 
     /** Giờ app tự chốt mỗi ngày (việc theo giờ). */
     public const TIME = '07:00';
+
+    /** Giờ nhắc chốt công vào ngày làm việc cuối tháng (việc theo giờ). */
+    public const REMIND_TIME = '16:00';
+
+    /** Loại thông báo nhắc chốt công (khai ở module.php, chỉ gửi cho chính nhân viên). */
+    public const REMIND_TYPE = 'attendance.lock_reminder';
 
     /** "Tháng 12/2026". */
     public static function label(string $ym): string
@@ -121,13 +130,74 @@ class AttendanceLocks
     public function offer(int $userId): ?string
     {
         $today = now()->toDateString();
+        // Người mới (bắt đầu làm / tạo tài khoản sau tháng đó) thì không phải chốt tháng đó
+        $joined = max(
+            substr((string) StaffSetting::where('user_id', $userId)->first()?->start_date?->toDateString(), 0, 7),
+            (string) User::find($userId)?->created_at?->format('Y-m'),
+        );
         foreach ([now()->copy()->subMonthNoOverflow()->format('Y-m'), now()->format('Y-m')] as $ym) {
-            if ($today >= self::lastWorkday($ym) && $today <= self::deadline($ym) && ! $this->isLocked($userId, $ym)) {
+            if ($today >= self::lastWorkday($ym) && $today <= self::deadline($ym) && $ym >= $joined && ! $this->isLocked($userId, $ym)) {
                 return $ym;
             }
         }
 
         return null;
+    }
+
+    /** Đã qua ngày làm việc cuối của tháng cần chốt: chấm công xong thì nhắc (trước đó chỉ hiện nút ở đầu lịch). */
+    public static function overdue(string $ym): bool
+    {
+        return now()->toDateString() > self::lastWorkday($ym);
+    }
+
+    /** Sau khi chấm công: tháng trước chưa chốt thì báo chuông, mỗi ngày một lần (hộp nhắc trên trang do prop `lockOffer.remind`). */
+    public function remindAfterPunch(int $userId): void
+    {
+        $ym = $this->offer($userId);
+        if ($ym === null || ! self::overdue($ym) || StaffSetting::where('user_id', $userId)->where('tracked', false)->exists()) {
+            return;
+        }
+        if (NotifyScheduler::once(self::REMIND_TYPE.':'.$userId.':'.now()->toDateString())) {
+            $this->notifyRemind($userId, $ym, 'Bạn chưa chốt công '.mb_strtolower(self::label($ym)), 'Chốt trước hết ngày '.date('d/m', strtotime(self::deadline($ym))).', sau đó app tự chốt.');
+        }
+    }
+
+    /** Việc theo giờ (khai ở module.php `schedules`): 16:00 ngày làm việc cuối tháng, nhắc người Cần chấm công chưa chốt. */
+    public static function remind(CarbonInterface $now): void
+    {
+        $ym = $now->format('Y-m');
+        $today = $now->toDateString();
+        if (! NotifyScheduler::due(self::REMIND_TIME, $now) || $today !== self::lastWorkday($ym) || ! NotifyScheduler::once(self::REMIND_TYPE.':'.$today)) {
+            return;
+        }
+        $self = app(self::class);
+        $ids = self::trackedIds($today);
+        $locked = $self->forMonth($ym, $ids)->filter(fn (AttendanceLock $l) => $l->isLocked())->keys()->all();
+        foreach (array_diff($ids, $locked) as $id) {
+            $self->notifyRemind($id, $ym, 'Nhớ chốt công '.mb_strtolower(self::label($ym)), 'Hôm nay là ngày làm việc cuối tháng '.(int) substr($ym, 5, 2).', nhớ chốt công.');
+        }
+    }
+
+    private function notifyRemind(int $userId, string $ym, string $title, string $body): void
+    {
+        if ($n = $this->pendingCount($userId, $ym)) {
+            $body = 'Bạn còn '.$n.' yêu cầu sửa chờ duyệt, duyệt xong mới chốt được. '.$body;
+        }
+        Notifier::send([$userId], self::REMIND_TYPE, $title, $body, route('attendance.index', [], false), ['month' => $ym]);
+    }
+
+    /**
+     * Người Cần chấm công, đã bắt đầu làm tới ngày này.
+     *
+     * @return list<int>
+     */
+    private static function trackedIds(string $until): array
+    {
+        $untracked = StaffSetting::where('tracked', false)->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        $ids = array_map('intval', array_diff(StaffDirectory::idsCan('attendance.checkin'), $untracked));
+        $starts = StaffSetting::whereIn('user_id', $ids)->whereNotNull('start_date')->pluck('start_date', 'user_id');
+
+        return array_values(array_filter($ids, fn (int $id) => substr((string) $starts->get($id, ''), 0, 10) <= $until));
     }
 
     /** Chốt công một người một tháng. Còn yêu cầu chờ duyệt thì báo lỗi, không chốt. */
@@ -215,15 +285,11 @@ class AttendanceLocks
      */
     public function autoLock(string $ym): int
     {
-        $untracked = StaffSetting::where('tracked', false)->pluck('user_id')->map(fn ($id) => (int) $id)->all();
         $has = AttendanceLock::where('month', $ym)->pluck('user_id')->map(fn ($id) => (int) $id)->all();
-        $ids = array_values(array_diff(StaffDirectory::idsCan('attendance.checkin'), $untracked, $has));
-        $monthEnd = Carbon::parse($ym.'-01')->endOfMonth()->toDateString();
-        $starts = StaffSetting::whereIn('user_id', $ids)->whereNotNull('start_date')->pluck('start_date', 'user_id');
 
         $n = 0;
-        foreach ($ids as $id) {
-            if (substr((string) $starts->get($id, ''), 0, 10) > $monthEnd || $this->pendingCount($id, $ym)) {
+        foreach (array_diff(self::trackedIds(Carbon::parse($ym.'-01')->endOfMonth()->toDateString()), $has) as $id) {
+            if ($this->pendingCount($id, $ym)) {
                 continue;
             }
             $this->lock($id, $ym, null, true);

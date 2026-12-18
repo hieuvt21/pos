@@ -121,6 +121,7 @@ class AttendanceController extends Controller
                 'deadline' => date('d/m', strtotime(AttendanceLocks::deadline($offer))),
                 'summary' => $offer === $month ? $calendar['summary'] : $this->report->calendar($offer, $user->id)['summary'],
                 'pending' => $this->locks->pendingCount($user->id, $offer),
+                'remind' => AttendanceLocks::overdue($offer), // đã qua ngày làm việc cuối tháng: dải vàng đầu trang, hộp nhắc sau khi chấm
             ] : null,
             'requests' => $tracked ? $this->report->requests($user->id, limit: 10) : [],
             'requestFrom' => now()->subDays(AttendanceService::REQUEST_DAYS)->toDateString(), // nhân viên chỉ xin sửa trong khoảng này
@@ -172,6 +173,7 @@ class AttendanceController extends Controller
 
         // Thú nở / lớn sau lượt chấm: báo một lần (sau khi đã trả trang)
         $userId = $request->user()->id;
+        $this->locks->remindAfterPunch($userId); // chưa chốt công tháng trước: chuông nhắc mỗi ngày một lần (quyết định #96)
         defer(fn () => $this->pet->check($userId));
 
         return redirect()->route('attendance.index')->with('success', $msg);

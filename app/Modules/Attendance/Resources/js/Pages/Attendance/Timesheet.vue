@@ -1,14 +1,14 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { useToast } from 'primevue/usetoast';
 import Button from 'primevue/button';
 import Drawer from 'primevue/drawer';
-import Popover from 'primevue/popover';
 import AppDialog from '@/Components/AppDialog.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import { formatYmd } from '@/utils/date';
+import CellInfo from './Partials/CellInfo.vue';
 import DayEditDialog from './Partials/DayEditDialog.vue';
 import RecordActions from './Partials/RecordActions.vue';
 import RecordLine from './Partials/RecordLine.vue';
@@ -17,15 +17,19 @@ import { WEEKDAY_SHORT, addMonth, duration, editText, monthLabel, num, toRec } f
 import './attendance.css';
 
 /**
- * Bảng công tháng: tab Theo ngày (lưới giờ chấm công 1..31, mặc định) và tab Tổng hợp.
- * Bấm một ngày: xem giờ, lý do sửa (chấm vàng), yêu cầu đang chờ; bấm "Sửa" để quản lý sửa ngay
- * hoặc nhân viên gửi yêu cầu sửa. Nhân viên không có quyền xem của mọi người chỉ thấy dòng của mình.
- * Chốt công (quyết định #95): ổ khóa cạnh tên người đã chốt; quản lý Mở chốt / Chốt lại trong khung chi tiết, "Chốt tất cả" trên thanh công cụ.
+ * Bảng công tháng, một trang gồm 3 phần (quyết định #97), từ trên xuống:
+ * 1. Tổng hợp: Nhân viên, Chốt công, Ngày đi làm, Công (nửa công đã cộng 0,5), Giờ làm, Vắng, Đi trễ, Công tác…; cột không ai có số liệu
+ *    thì server đã bỏ (`data.columns`). Điện thoại: mỗi người một thẻ. Lọc Tất cả / Đã chốt / Chưa chốt áp dụng cho cả 3 phần.
+ * 2. Chi tiết theo ngày: lưới giờ vào / ra 1..31, ngày công tác nền xanh dương. Rê chuột (máy tính) hoặc bấm vào ô: giờ, nơi chấm, địa chỉ,
+ *    bản đồ, lý do sửa; "Sửa" để quản lý sửa ngay hoặc nhân viên gửi yêu cầu sửa.
+ * 3. Diễn giải: app tự ghi công tác ở đâu, yêu cầu sửa, quản lý sửa (server tạo, `row.notes`).
+ * Nhân viên không có quyền xem của mọi người chỉ thấy dòng của mình ở cả 3 phần.
+ * Chốt công (quyết định #95): quản lý Mở chốt / Chốt lại trong khung chi tiết (bấm tên), "Chốt tất cả" trên thanh công cụ.
  */
 const props = defineProps({
     month: { type: String, required: true },
     current: { type: String, required: true },
-    data: { type: Object, required: true }, // { days: [{day,date,weekday,future,closed,holiday}], rows: [...] }
+    data: { type: Object, required: true }, // { days: [{day,date,weekday,future,closed,holiday}], rows: [...], columns: [...], canClose }
     me: { type: Object, required: true }, // { id, mode }
     canBoard: { type: Boolean, default: false },
     canManage: { type: Boolean, default: false },
@@ -35,7 +39,6 @@ const props = defineProps({
 });
 
 const toast = useToast();
-const tab = ref('grid');
 const gridWrap = ref(null);
 const todayYmd = (() => {
     const d = new Date();
@@ -43,14 +46,12 @@ const todayYmd = (() => {
 })();
 // Cuộn ngang tới cột hôm nay (điện thoại không phải kéo từ ngày 1)
 async function scrollToday() {
-    if (tab.value !== 'grid') return;
     await nextTick();
     const wrap = gridWrap.value;
     const th = wrap?.querySelector('th.is-today');
     if (wrap && th) wrap.scrollLeft = Math.max(0, th.offsetLeft - wrap.clientWidth / 2);
 }
 onMounted(scrollToday);
-watch(tab, scrollToday);
 const isNarrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
 
 function goMonth(n) {
@@ -62,6 +63,33 @@ const pendingTotal = computed(() => props.data.rows.reduce((t, r) => t + (r.summ
 const workText = (r) => (r.mode === 'hours' ? `${num(Math.round(r.summary.minutes / 6) / 10)}h` : num(r.summary.workdays));
 const absentSet = computed(() => new Map(props.data.rows.map((r) => [r, new Set(r.absent ?? [])])));
 const isAbsent = (r, i) => absentSet.value.get(r)?.has(props.data.days[i].day) ?? false;
+
+/* ---------- Tổng hợp ---------- */
+const COLS = {
+    days: { label: 'Ngày đi làm', text: (x) => x.days },
+    workdays: { label: 'Công', text: (x) => num(x.workdays), strong: true },
+    minutes: { label: 'Giờ làm', text: (x) => duration(x.minutes) },
+    absent: { label: 'Vắng', text: (x) => `${x.absent} ngày`, cls: 'is-bad' },
+    late_count: { label: 'Đi trễ', text: (x) => `${x.late_count} lần · ${duration(x.late_minutes)}`, cls: 'is-warn' },
+    away_days: { label: 'Công tác', text: (x) => `${x.away_days} ngày`, cls: 'is-trip' },
+    early_count: { label: 'Về sớm', text: (x) => `${x.early_count} lần`, cls: 'is-warn' },
+    missing_out: { label: 'Quên chấm ra', text: (x) => `${x.missing_out} lần`, cls: 'is-bad' },
+    unknown: { label: 'Chưa rõ vị trí', text: (x) => `${x.unknown} lượt` },
+    rejected: { label: 'Bị từ chối', text: (x) => `${x.rejected} lượt`, cls: 'is-bad' },
+};
+const cols = computed(() => props.data.columns.map((key) => ({ key, ...COLS[key] })));
+
+/* Lọc theo chốt công (áp dụng cho cả 3 phần). Người không cần chấm công / đã xóa tài khoản: không có trạng thái chốt */
+const lockState = (r) => (r.lock?.locked ? 'locked' : r.id && r.tracked ? 'open' : null);
+const filter = ref('all');
+const FILTERS = [
+    { key: 'all', label: 'Tất cả' },
+    { key: 'locked', label: 'Đã chốt' },
+    { key: 'open', label: 'Chưa chốt' },
+];
+const countOf = (key) => (key === 'all' ? props.data.rows.length : props.data.rows.filter((r) => lockState(r) === key).length);
+const shown = computed(() => (filter.value === 'all' ? props.data.rows : props.data.rows.filter((r) => lockState(r) === filter.value)));
+const noted = computed(() => shown.value.filter((r) => r.notes.length));
 
 /** Được sửa ngày này không: quản lý sửa mọi người; nhân viên xin sửa ngày của mình trong khoảng cho phép. Tháng đã chốt: không. */
 const canEdit = (r, d) => !!r.id && !d.future && !r.lock?.locked && (props.canManage || (r.id === props.me.id && d.date >= props.requestFrom));
@@ -109,40 +137,104 @@ function lockAll() {
     router.post(route('attendance.locks.all'), { month: props.month }, lockOpts(() => (allOpen.value = false)));
 }
 
-/* ---------- Bấm một ngày: khung nhỏ ---------- */
-const pop = ref();
-const popOpen = ref(false);
+/* ---------- Chi tiết một ô ngày: rê chuột hiện khung nổi, bấm giữ khung; màn chạm mở khung trượt từ dưới ---------- */
+const PANEL_W = 352;
+const fine = ref(false); // có chuột
 const sel = ref(null); // { row, i, day, cell, absent }
-function openCell(ev, row, i) {
-    const target = ev.currentTarget;
-    const same = popOpen.value && sel.value?.row === row && sel.value?.i === i;
-    pop.value?.hide();
-    if (same) return; // bấm lại ô đang mở: đóng
-    sel.value = { row, i, day: props.data.days[i], cell: row.cells[i], absent: isAbsent(row, i) };
-    setTimeout(() => pop.value?.show(ev, target), 0);
+const pinned = ref(false);
+const pos = ref({});
+const panelEl = ref();
+let showTimer = null;
+let hideTimer = null;
+let lastCell = null;
+const isSel = (r, i) => sel.value?.row === r && sel.value?.i === i;
+const pick = (row, i) => ({ row, i, day: props.data.days[i], cell: row.cells[i], absent: isAbsent(row, i) });
+function place(el) {
+    const b = el.getBoundingClientRect();
+    const left = Math.max(8, Math.min(b.left + b.width / 2 - PANEL_W / 2, window.innerWidth - PANEL_W - 8));
+    const above = b.bottom > window.innerHeight * 0.55;
+    pos.value = above
+        ? { left: `${left}px`, bottom: `${window.innerHeight - b.top + 6}px`, maxHeight: `${b.top - 16}px` }
+        : { left: `${left}px`, top: `${b.bottom + 6}px`, maxHeight: `${window.innerHeight - b.bottom - 16}px` };
 }
-const selTags = computed(() => {
-    const c = sel.value?.cell;
-    if (!c) return [];
-    return [
-        c.late && 'Đi trễ',
-        c.half && 'Nửa công',
-        c.away && 'Công tác',
-        c.unknown && 'Chưa rõ vị trí',
-        c.missing_out && 'Quên chấm ra',
-        c.open && 'Đang trong ca',
-        c.rejected && 'Bị từ chối',
-    ].filter(Boolean);
+function hoverIn(row, i, ev) {
+    if (!fine.value || pinned.value) return;
+    clearTimeout(hideTimer);
+    clearTimeout(showTimer);
+    const el = ev.currentTarget;
+    showTimer = setTimeout(
+        () => {
+            place(el);
+            sel.value = pick(row, i);
+        },
+        sel.value ? 0 : 150,
+    );
+}
+function hoverOut() {
+    clearTimeout(showTimer);
+    if (fine.value && !pinned.value) hideTimer = setTimeout(closeCell, 180);
+}
+const panelIn = () => clearTimeout(hideTimer);
+function tap(row, i, ev) {
+    clearTimeout(showTimer);
+    clearTimeout(hideTimer);
+    if (pinned.value && isSel(row, i)) return closeCell(); // bấm lại ô đang mở: đóng
+    lastCell = ev.currentTarget;
+    if (fine.value) place(lastCell);
+    sel.value = pick(row, i);
+    pinned.value = true;
+    if (fine.value && ev.detail === 0) nextTick(() => panelEl.value?.focus()); // mở bằng bàn phím
+}
+function closeCell(returnFocus = false) {
+    clearTimeout(showTimer);
+    clearTimeout(hideTimer);
+    sel.value = null;
+    pinned.value = false;
+    if (returnFocus === true) lastCell?.focus();
+}
+const onDocDown = (e) => {
+    if (fine.value && pinned.value && !panelEl.value?.contains(e.target) && !e.target.closest?.('.cc-cell')) closeCell();
+};
+const onKey = (e) => e.key === 'Escape' && fine.value && sel.value && closeCell(true);
+const onScroll = (e) => fine.value && sel.value && !panelEl.value?.contains(e.target) && closeCell(); // khung nổi không cuộn theo ô
+let mq = null;
+const onMq = () => {
+    fine.value = mq.matches;
+    closeCell();
+};
+onMounted(() => {
+    mq = window.matchMedia('(hover: hover) and (pointer: fine)');
+    fine.value = mq.matches;
+    mq.addEventListener('change', onMq);
+    document.addEventListener('pointerdown', onDocDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', closeCell);
 });
-function detailFromPop() {
-    const s = sel.value;
-    pop.value?.hide();
-    if (s) openDetail(s.row, s.day.date);
+onBeforeUnmount(() => {
+    mq?.removeEventListener('change', onMq);
+    document.removeEventListener('pointerdown', onDocDown);
+    document.removeEventListener('keydown', onKey);
+    window.removeEventListener('scroll', onScroll, true);
+    window.removeEventListener('resize', closeCell);
+    clearTimeout(showTimer);
+    clearTimeout(hideTimer);
+});
+const selEditLabel = computed(() => {
+    const x = sel.value;
+    if (!x || !canEdit(x.row, x.day)) return '';
+    if (props.canManage) return x.cell?.recs?.length ? 'Sửa' : 'Thêm công';
+    return x.cell?.pending ? 'Gửi lại yêu cầu' : 'Sửa';
+});
+function detailFromCell() {
+    const x = sel.value;
+    closeCell();
+    if (x) openDetail(x.row, x.day.date);
 }
-function editFromPop() {
-    const s = sel.value;
-    pop.value?.hide();
-    if (s) openEdit(s.row, s.day.date, s.cell?.recs ?? []);
+function editFromCell() {
+    const x = sel.value;
+    closeCell();
+    if (x) openEdit(x.row, x.day.date, x.cell?.recs ?? []);
 }
 
 /* ---------- Sửa công một ngày ---------- */
@@ -179,7 +271,7 @@ async function loadDetail() {
 watch(
     () => props.data,
     () => {
-        pop.value?.hide();
+        closeCell();
         if (!detail.value) return;
         detail.value.row = props.data.rows.find((r) => r.id === detail.value.row.id) ?? detail.value.row;
         loadDetail();
@@ -201,17 +293,26 @@ const dayInfo = (ymd) => props.data.days.find((d) => d.date === ymd);
 <template>
     <Head title="Bảng công" />
     <AppLayout title="Bảng công">
-        <div class="cc-page cc-wide">
-            <section class="app-panel app-fill">
+        <div class="cc-page">
+            <section class="app-panel" aria-labelledby="ts-sum">
                 <div class="app-toolbar cc-toolbar">
                     <div class="cc-datenav">
                         <Button icon="pi pi-chevron-left" text rounded aria-label="Tháng trước" @click="goMonth(-1)" />
                         <strong class="cc-datenav-label">{{ monthLabel(month) }}</strong>
                         <Button icon="pi pi-chevron-right" text rounded aria-label="Tháng sau" :disabled="month >= current" @click="goMonth(1)" />
                     </div>
-                    <div class="app-chips" role="tablist" aria-label="Cách xem">
-                        <button type="button" role="tab" class="app-chip" :class="{ 'is-on': tab === 'grid' }" :aria-selected="tab === 'grid'" @click="tab = 'grid'">Theo ngày</button>
-                        <button type="button" role="tab" class="app-chip" :class="{ 'is-on': tab === 'summary' }" :aria-selected="tab === 'summary'" @click="tab = 'summary'">Tổng hợp</button>
+                    <div v-if="data.rows.length > 1" class="app-chips" role="group" aria-label="Lọc theo chốt công">
+                        <button
+                            v-for="f in FILTERS"
+                            :key="f.key"
+                            type="button"
+                            class="app-chip"
+                            :class="{ 'is-on': filter === f.key }"
+                            :aria-pressed="filter === f.key"
+                            @click="filter = f.key"
+                        >
+                            {{ f.label }} <span class="cc-chip-n">{{ countOf(f.key) }}</span>
+                        </button>
                     </div>
                     <div class="cc-toolbar-end">
                         <Link v-if="canManage && pendingTotal" :href="`${route('attendance.index')}#yeu-cau`" class="cc-link cc-link-warn">
@@ -227,190 +328,190 @@ const dayInfo = (ymd) => props.data.days.find((d) => d.date === ymd);
                 </div>
 
                 <p v-if="!data.rows.length" class="cc-empty">Chưa có nhân viên nào chấm công.</p>
+                <p v-else-if="!shown.length" class="cc-empty">{{ filter === 'locked' ? 'Chưa có ai chốt công tháng này.' : 'Mọi người đã chốt công tháng này.' }}</p>
 
-                <!-- Theo ngày -->
-                <template v-else-if="tab === 'grid'">
-                    <p class="cc-muted cc-grid-hint">
-                        <i class="pi pi-hand-pointer" aria-hidden="true" />
-                        {{ canManage ? 'Bấm vào một ngày để xem lý do sửa, sửa giờ hoặc thêm công.' : 'Bấm vào một ngày để xem chi tiết hoặc xin sửa giờ (quên chấm công, quên điện thoại…).' }}
-                    </p>
-                    <div ref="gridWrap" class="cc-tablewrap">
-                        <table class="cc-table cc-grid">
+                <!-- 1. Tổng hợp -->
+                <template v-else>
+                    <h2 id="ts-sum" class="cc-h cc-ts-h"><i class="pi pi-chart-bar" aria-hidden="true" /> Tổng hợp</h2>
+                    <div class="cc-tablewrap">
+                        <table class="cc-table cc-sum">
                             <thead>
                                 <tr>
                                     <th scope="col" class="cc-sticky">Nhân viên</th>
-                                    <th
-                                        v-for="d in data.days"
-                                        :key="d.day"
-                                        scope="col"
-                                        :class="{ 'is-sun': d.weekday === 7, 'is-closed': d.closed, 'is-today': d.date === todayYmd, 'is-future': d.future }"
-                                        :title="d.holiday ?? undefined"
-                                    >
-                                        <span>{{ d.day }}</span><small>{{ d.holiday ? 'Lễ' : WEEKDAY_SHORT[d.weekday] }}</small>
-                                    </th>
+                                    <th scope="col">Chốt công</th>
+                                    <th v-for="c in cols" :key="c.key" scope="col">{{ c.label }}</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr v-for="r in data.rows" :key="r.id ?? r.name">
+                                <tr v-for="r in shown" :key="r.id ?? r.name">
                                     <th scope="row" class="cc-sticky">
-                                        <button type="button" class="cc-namebtn is-compact" :disabled="!r.id" @click="openDetail(r)">
+                                        <button type="button" class="cc-namebtn" :disabled="!r.id" @click="openDetail(r)">
+                                            <UserAvatar :name="r.name" :url="r.avatar_url" />
                                             <span>
-                                                <strong>
-                                                    <i v-if="r.lock?.locked" class="pi pi-lock cc-name-lock" role="img" :aria-label="r.lock.text" :title="r.lock.text" />
-                                                    {{ r.name }}
-                                                </strong>
-                                                <small class="cc-namestats">Công: {{ workText(r) }}, Muộn: {{ r.summary.late_count }}, Vắng: {{ r.summary.absent }}</small>
+                                                <strong>{{ r.name }}</strong>
+                                                <small>{{ modeLabels[r.mode] }}</small>
                                             </span>
                                         </button>
                                     </th>
+                                    <td class="cc-sum-lock">
+                                        <span v-if="lockState(r) === 'locked'" class="cc-lockbadge is-locked" :title="r.lock.text">
+                                            <i class="pi pi-lock" aria-hidden="true" /> Đã chốt<span class="cc-sr">. {{ r.lock.text }}</span>
+                                        </span>
+                                        <span v-else-if="lockState(r) === 'open'" class="cc-lockbadge" :title="r.lock?.text">
+                                            <i class="pi pi-lock-open" aria-hidden="true" /> Chưa chốt
+                                        </span>
+                                        <template v-else>–</template>
+                                    </td>
                                     <td
-                                        v-for="(c, i) in r.cells"
-                                        :key="i"
-                                        :class="{
-                                            'is-sun': data.days[i].weekday === 7,
-                                            'is-closed': data.days[i].closed,
-                                            'is-away': c?.away,
-                                            'is-unknown': c?.unknown,
-                                            'is-late': c?.late,
-                                            'is-missing': c?.missing_out,
-                                            'is-rejected': c?.rejected,
-                                            'is-absent': !c?.count && isAbsent(r, i),
-                                            'is-future': data.days[i].future,
-                                            'is-today': data.days[i].date === todayYmd,
-                                        }"
+                                        v-for="c in cols"
+                                        :key="c.key"
+                                        :data-label="c.label"
+                                        :class="[r.summary[c.key] ? c.cls : 'is-zero', { 'is-main': c.strong }]"
                                     >
-                                        <button
-                                            v-if="canTap(r, i)"
-                                            type="button"
-                                            class="cc-cell"
-                                            :class="{ 'is-empty': !c?.in && !isAbsent(r, i), 'is-pending': c?.pending, 'is-sel': popOpen && sel?.row === r && sel?.i === i }"
-                                            :title="cellTitle(r, data.days[i], c, isAbsent(r, i))"
-                                            :aria-label="cellTitle(r, data.days[i], c, isAbsent(r, i))"
-                                            aria-haspopup="dialog"
-                                            @click="openCell($event, r, i)"
-                                        >
-                                            <template v-if="c?.in">
-                                                <span class="cc-cell-in">{{ c.in }}</span>
-                                                <small v-if="c.out" class="cc-cell-sub">{{ c.out }}</small>
-                                                <small v-else-if="c.half" class="cc-cell-sub">½ công</small>
-                                                <small v-else-if="c.count > 1" class="cc-cell-sub">{{ c.count }} lượt</small>
-                                            </template>
-                                            <span v-else-if="isAbsent(r, i)" class="cc-cell-absent">Vắng</span>
-                                            <span v-if="c?.edits?.length" class="cc-dot" aria-hidden="true" />
-                                        </button>
+                                        {{ r.summary[c.key] ? c.text(r.summary) : '–' }}
                                     </td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
-                    <ul class="cc-legend" aria-label="Chú thích">
-                        <li><span class="cc-sw">8:05</span> Giờ vào (giờ ra ở dòng dưới)</li>
-                        <li><span class="cc-sw is-absent">V</span> Vắng</li>
-                        <li><span class="cc-sw is-edited" /> Đã sửa / thêm công (bấm để xem lý do)</li>
-                        <li><span class="cc-sw is-pending" /> Đang chờ duyệt</li>
-                        <li><span class="cc-sw is-late" /> Đi trễ</li>
-                        <li><span class="cc-sw is-away" /> Công tác</li>
-                        <li><span class="cc-sw is-unknown" /> Chưa rõ vị trí</li>
-                        <li><span class="cc-sw is-missing" /> Quên chấm ra</li>
-                        <li><span class="cc-sw is-rejected">×</span> Bị từ chối</li>
-                        <li><span class="cc-sw is-closed" /> Cửa hàng nghỉ (không tính vắng)</li>
-                    </ul>
                 </template>
+            </section>
 
-                <!-- Tổng hợp -->
-                <div v-else class="cc-tablewrap">
-                    <table class="cc-table">
+            <!-- 2. Chi tiết theo ngày -->
+            <section v-if="shown.length" class="app-panel" aria-labelledby="ts-grid">
+                <h2 id="ts-grid" class="cc-h cc-ts-h"><i class="pi pi-calendar" aria-hidden="true" /> Chi tiết theo ngày</h2>
+                <p class="cc-muted cc-grid-hint">
+                    {{ fine ? 'Rê chuột vào một ngày để xem giờ và nơi chấm; bấm để giữ khung' : 'Chạm vào một ngày để xem giờ và nơi chấm' }}{{ canManage ? ', sửa giờ hoặc thêm công.' : ' hoặc xin sửa giờ.' }}
+                </p>
+                <div ref="gridWrap" class="cc-tablewrap">
+                    <table class="cc-table cc-grid">
                         <thead>
                             <tr>
                                 <th scope="col" class="cc-sticky">Nhân viên</th>
-                                <th scope="col">Ngày đi làm</th>
-                                <th scope="col">Công</th>
-                                <th scope="col">Giờ làm</th>
-                                <th scope="col">Vắng</th>
-                                <th scope="col">Nửa công</th>
-                                <th scope="col">Công tác</th>
-                                <th scope="col">Chưa rõ vị trí</th>
-                                <th scope="col">Đi trễ</th>
-                                <th scope="col">Về sớm</th>
-                                <th scope="col">Quên chấm ra</th>
-                                <th scope="col">Bị từ chối</th>
+                                <th
+                                    v-for="d in data.days"
+                                    :key="d.day"
+                                    scope="col"
+                                    :class="{ 'is-sun': d.weekday === 7, 'is-closed': d.closed, 'is-today': d.date === todayYmd, 'is-future': d.future }"
+                                    :title="d.holiday ?? undefined"
+                                >
+                                    <span>{{ d.day }}</span><small>{{ d.holiday ? 'Lễ' : WEEKDAY_SHORT[d.weekday] }}</small>
+                                </th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="r in data.rows" :key="r.id ?? r.name">
+                            <tr v-for="r in shown" :key="r.id ?? r.name">
                                 <th scope="row" class="cc-sticky">
-                                    <button type="button" class="cc-namebtn" :disabled="!r.id" @click="openDetail(r)">
-                                        <UserAvatar :name="r.name" :url="r.avatar_url" />
+                                    <button type="button" class="cc-namebtn is-compact" :disabled="!r.id" @click="openDetail(r)">
                                         <span>
                                             <strong>
                                                 <i v-if="r.lock?.locked" class="pi pi-lock cc-name-lock" role="img" :aria-label="r.lock.text" :title="r.lock.text" />
                                                 {{ r.name }}
                                             </strong>
-                                            <small>{{ modeLabels[r.mode] }}</small>
+                                            <small class="cc-namestats">Công: {{ workText(r) }}, Vắng: {{ r.summary.absent }}, Muộn: {{ r.summary.late_count }}</small>
                                         </span>
                                     </button>
                                 </th>
-                                <td>{{ r.summary.days }}</td>
-                                <td>{{ r.summary.workdays ? num(r.summary.workdays) : '–' }}</td>
-                                <td>{{ r.summary.minutes ? duration(r.summary.minutes) : '–' }}</td>
-                                <td :class="{ 'is-bad': r.summary.absent }">{{ r.summary.absent ? `${r.summary.absent} ngày` : '–' }}</td>
-                                <td :class="{ 'is-warn': r.summary.half_days }">{{ r.summary.half_days ? `${r.summary.half_days} ngày` : '–' }}</td>
-                                <td>{{ r.summary.away_days ? `${r.summary.away_days} ngày` : '–' }}</td>
-                                <td>{{ r.summary.unknown || '–' }}</td>
-                                <td :class="{ 'is-warn': r.summary.late_count }">{{ r.summary.late_count ? `${r.summary.late_count} lần · ${duration(r.summary.late_minutes)}` : '–' }}</td>
-                                <td :class="{ 'is-warn': r.summary.early_count }">{{ r.summary.early_count || '–' }}</td>
-                                <td :class="{ 'is-bad': r.summary.missing_out }">{{ r.summary.missing_out || '–' }}</td>
-                                <td :class="{ 'is-bad': r.summary.rejected }">{{ r.summary.rejected || '–' }}</td>
+                                <td
+                                    v-for="(c, i) in r.cells"
+                                    :key="i"
+                                    :class="{
+                                        'is-sun': data.days[i].weekday === 7,
+                                        'is-closed': data.days[i].closed,
+                                        'is-away': c?.away,
+                                        'is-unknown': c?.unknown && !c?.away,
+                                        'is-late': c?.late,
+                                        'is-missing': c?.missing_out,
+                                        'is-rejected': c?.rejected,
+                                        'is-absent': !c?.count && isAbsent(r, i),
+                                        'is-future': data.days[i].future,
+                                        'is-today': data.days[i].date === todayYmd,
+                                    }"
+                                >
+                                    <button
+                                        v-if="canTap(r, i)"
+                                        type="button"
+                                        class="cc-cell"
+                                        :class="{ 'is-empty': !c?.in && !isAbsent(r, i), 'is-pending': c?.pending, 'is-sel': isSel(r, i) }"
+                                        :aria-label="cellTitle(r, data.days[i], c, isAbsent(r, i))"
+                                        aria-haspopup="dialog"
+                                        @mouseenter="hoverIn(r, i, $event)"
+                                        @mouseleave="hoverOut"
+                                        @click="tap(r, i, $event)"
+                                    >
+                                        <template v-if="c?.in">
+                                            <span class="cc-cell-in">{{ c.in }}</span>
+                                            <small v-if="c.out" class="cc-cell-sub">{{ c.out }}</small>
+                                            <small v-else-if="c.half" class="cc-cell-sub">½ công</small>
+                                            <small v-else-if="c.count > 1" class="cc-cell-sub">{{ c.count }} lượt</small>
+                                        </template>
+                                        <span v-else-if="isAbsent(r, i)" class="cc-cell-absent">Vắng</span>
+                                        <span v-if="c?.edits?.length" class="cc-dot" aria-hidden="true" />
+                                    </button>
+                                </td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
+                <ul class="cc-legend" aria-label="Chú thích">
+                    <li><span class="cc-sw">8:05</span> Giờ vào (giờ ra ở dòng dưới)</li>
+                    <li><span class="cc-sw is-away" /> Công tác</li>
+                    <li><span class="cc-sw is-late" /> Đi trễ</li>
+                    <li><span class="cc-sw is-absent">V</span> Vắng</li>
+                    <li><span class="cc-sw is-edited" /> Đã sửa / thêm công</li>
+                    <li><span class="cc-sw is-pending" /> Đang chờ duyệt</li>
+                    <li><span class="cc-sw is-unknown" /> Chưa rõ vị trí</li>
+                    <li><span class="cc-sw is-missing" /> Quên chấm ra</li>
+                    <li><span class="cc-sw is-rejected">×</span> Bị từ chối</li>
+                    <li><span class="cc-sw is-closed" /> Cửa hàng nghỉ (không tính vắng)</li>
+                </ul>
+            </section>
+
+            <!-- 3. Diễn giải tự động -->
+            <section v-if="shown.length" class="app-panel cc-notes" aria-labelledby="ts-notes">
+                <h2 id="ts-notes" class="cc-h cc-ts-h"><i class="pi pi-align-left" aria-hidden="true" /> Diễn giải</h2>
+                <p v-if="!noted.length" class="cc-empty">Tháng này chưa có công tác, yêu cầu sửa hay chỉnh sửa nào.</p>
+                <ul v-else class="cc-notes-grid">
+                    <li v-for="r in noted" :key="r.id ?? r.name" class="cc-note-card">
+                        <h3>{{ r.name }}</h3>
+                        <ul>
+                            <li v-for="(n, k) in r.notes" :key="k" :class="[`is-${n.kind}`, n.status && `is-${n.status}`]">
+                                <strong>{{ n.days }}:</strong> {{ n.text }}
+                            </li>
+                        </ul>
+                    </li>
+                </ul>
             </section>
         </div>
 
-        <!-- Khung nhỏ khi bấm một ngày -->
-        <Popover ref="pop" class="cc-pop" @show="popOpen = true" @hide="popOpen = false">
-            <div v-if="sel" class="cc-pop-body" role="dialog" :aria-label="`${sel.row.name}, ${formatYmd(sel.day.date)}`">
-                <p class="cc-pop-title">
-                    <strong>{{ sel.row.name }}</strong>
-                    <span>{{ WEEKDAY_SHORT[sel.day.weekday] }} {{ formatYmd(sel.day.date) }}</span>
-                </p>
-                <p v-if="sel.day.closed" class="cc-muted cc-pop-line">Cửa hàng nghỉ{{ sel.day.holiday ? `: ${sel.day.holiday}` : '' }}</p>
-                <ul v-if="sel.cell?.recs?.length" class="cc-pop-recs">
-                    <li v-for="x in sel.cell.recs" :key="x.id" :class="{ 'is-rejected': x.rejected }">
-                        <template v-if="x.shift_name">{{ x.shift_name }}: </template>
-                        <template v-if="x.mode === 'daily'">Chấm công lúc <strong>{{ x.in }}</strong></template>
-                        <template v-else>Vào <strong>{{ x.in }}</strong> · Ra <strong>{{ x.out ?? '…' }}</strong></template>
-                        <span v-if="x.rejected" class="is-bad"> (bị từ chối)</span>
-                    </li>
-                </ul>
-                <p v-else-if="sel.absent" class="cc-pop-line is-bad">Vắng: không chấm công.</p>
-                <p v-else class="cc-muted cc-pop-line">Chưa chấm công.</p>
-                <p v-if="selTags.length" class="cc-pop-tags">
-                    <span v-for="t in selTags" :key="t" class="cc-pop-tag">{{ t }}</span>
-                </p>
-                <ul v-if="sel.cell?.edits?.length" class="cc-pop-edits" aria-label="Lý do sửa">
-                    <li v-for="(e, k) in sel.cell.edits" :key="k"><span class="cc-dot is-inline" aria-hidden="true" /> {{ editText(e) }}</li>
-                </ul>
-                <p v-if="sel.cell?.pending" class="cc-pop-pending">
-                    <span class="cc-ring" aria-hidden="true" />
-                    Chờ duyệt: {{ sel.cell.pending.check_in }}{{ sel.cell.pending.check_out ? ` → ${sel.cell.pending.check_out}` : '' }} · “{{ sel.cell.pending.reason }}”
-                </p>
-                <p v-if="sel.row.lock?.locked" class="cc-muted cc-pop-line">
-                    <i class="pi pi-lock" aria-hidden="true" /> Tháng đã chốt công{{ canManage ? '. Mở chốt ở khung Chi tiết.' : ', không sửa được nữa.' }}
-                </p>
-                <div class="cc-pop-actions">
-                    <Button v-if="sel.cell?.count || sel.cell?.pending || (canManage && sel.row.lock?.locked)" label="Chi tiết" icon="pi pi-list" size="small" text @click="detailFromPop" />
-                    <Button
-                        v-if="canEdit(sel.row, sel.day)"
-                        :label="canManage ? (sel.cell?.recs?.length ? 'Sửa' : 'Thêm công') : sel.cell?.pending ? 'Gửi lại yêu cầu' : 'Sửa'"
-                        icon="pi pi-pencil"
-                        size="small"
-                        @click="editFromPop"
-                    />
-                </div>
+        <!-- Chi tiết ô ngày: máy tính khung nổi cạnh ô, màn chạm khung trượt từ dưới lên -->
+        <Teleport to="body">
+            <div
+                v-if="fine && sel"
+                ref="panelEl"
+                class="cc-cellpanel"
+                :class="{ 'is-pinned': pinned }"
+                :style="pos"
+                role="dialog"
+                :aria-label="`${sel.row.name}, ${formatYmd(sel.day.date)}`"
+                tabindex="-1"
+                @mouseenter="panelIn"
+                @mouseleave="hoverOut"
+            >
+                <Button v-if="pinned" class="cc-cal-close" icon="pi pi-times" text rounded size="small" severity="secondary" aria-label="Đóng" @click="closeCell(true)" />
+                <CellInfo :sel="sel" :canManage="canManage" :editLabel="selEditLabel" @detail="detailFromCell" @edit="editFromCell" />
             </div>
-        </Popover>
+        </Teleport>
+        <Drawer
+            :visible="!fine && !!sel"
+            position="bottom"
+            class="cc-cellsheet"
+            header="Chi tiết ngày"
+            :style="{ height: 'auto', maxHeight: '85vh' }"
+            @update:visible="(v) => !v && closeCell()"
+        >
+            <CellInfo v-if="sel" :sel="sel" :canManage="canManage" :editLabel="selEditLabel" @detail="detailFromCell" @edit="editFromCell" />
+        </Drawer>
 
         <Drawer
             :visible="!!detail"

@@ -30,13 +30,16 @@ return [
         'attendance' => ['label' => 'Nhân viên chấm công (vào / ra ca)', 'can' => 'attendance.view', 'hint' => 'Người nhận theo Cài đặt chấm công.'],
         'attendance.request' => ['label' => 'Nhân viên xin sửa giờ chấm công', 'can' => 'attendance.manage', 'hint' => 'Báo cho người duyệt khi nhân viên gửi yêu cầu sửa giờ / thêm công.'],
         'attendance.request_result' => ['label' => 'Kết quả duyệt yêu cầu sửa giờ', 'can' => 'attendance.checkin', 'hint' => 'Chỉ gửi cho người đã gửi yêu cầu.'],
+        'attendance.lock_reminder' => ['label' => 'Nhắc chốt công cuối tháng', 'can' => 'attendance.checkin', 'hint' => 'Chỉ gửi cho người chưa chốt công: 16:00 ngày làm việc cuối tháng, rồi mỗi ngày khi chấm công tới hết ngày 5.'],
         'attendance.pet' => ['label' => 'Thú nuôi chấm công: nở, tiến hóa, ốm, chết', 'can' => 'attendance.checkin', 'hint' => 'Chỉ gửi cho chủ thú (game nuôi thú trong Chấm công).'],
     ],
 
-    // Mỗi sáng xem thú của mọi người: báo ốm / chết do vắng (game nuôi thú); từ ngày 6 tự chốt công tháng trước (quyết định #95)
+    // Mỗi sáng xem thú của mọi người: báo ốm / chết do vắng (game nuôi thú); từ ngày 6 tự chốt công tháng trước (quyết định #95);
+    // 16:00 ngày làm việc cuối tháng nhắc chốt công (quyết định #96)
     'schedules' => [
         [PetNotices::class, 'run'],
         [AttendanceLocks::class, 'run'],
+        [AttendanceLocks::class, 'remind'],
     ],
 
     // "Theo ngày" không còn là trang riêng: nằm cuối trang Chấm công (quyết định #89), hiện theo cổng `attendance.board`

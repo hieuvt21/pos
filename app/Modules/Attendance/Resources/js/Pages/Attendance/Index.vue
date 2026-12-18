@@ -1,11 +1,12 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { useToast } from 'primevue/usetoast';
 import Button from 'primevue/button';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { longDate } from '@/utils/date';
 import BoardSection from './Partials/BoardSection.vue';
+import LockDialog from './Partials/LockDialog.vue';
 import MonthCalendar from './Partials/MonthCalendar.vue';
 import PetCard from './Partials/PetCard.vue';
 import RequestItem from './Partials/RequestItem.vue';
@@ -20,7 +21,9 @@ import './attendance.css';
  * Chấm sai / quên chấm: bấm vào ngày đó trên lịch tháng, chọn "Xin sửa" để gửi yêu cầu cho quản lý duyệt.
  *
  * Bố cục (17/12/2026): thẻ chấm công, thẻ thú, lịch tháng, rồi "Theo ngày" (người có quyền xem, tải sau).
- * Điện thoại 1 cột; từ máy tính bảng thẻ chấm công và thẻ thú cạnh nhau, lịch và Theo ngày cả hàng bên dưới.
+ * Điện thoại 1 cột; từ máy tính bảng thẻ chấm công và thẻ thú cạnh nhau, lịch và Theo ngày cả hàng bên dưới;
+ * màn rộng (từ 1200px) thẻ chấm công + thẻ thú xếp dọc cột trái, lịch cột phải (quyết định #98).
+ * Chưa chốt công tháng trước (quyết định #96): dải vàng đầu trang + hộp nhắc mỗi lần chấm công xong, tới hết ngày 5.
  * Người tắt "Cần chấm công" (quyết định #93): chỉ còn thẻ thú ở giữa trang (thú tự lớn), không thẻ chấm, không lịch.
  */
 const props = defineProps({
@@ -28,7 +31,7 @@ const props = defineProps({
     shop: { type: Object, required: true }, // { lat, lng, radius, address, geocode, punch_from, punch_to }
     today: { type: Object, required: true },
     month: { type: Object, default: null }, // { value, current, summary, days, records, requests, lock }; null = không cần chấm công
-    lockOffer: { type: Object, default: null }, // tháng tự chốt công được lúc này { month, label, deadline, summary, pending }
+    lockOffer: { type: Object, default: null }, // tháng tự chốt công được lúc này { month, label, deadline, summary, pending, remind }
     requests: { type: Array, default: () => [] }, // yêu cầu sửa giờ gần đây của tôi
     requestFrom: { type: String, default: '' }, // nhân viên chỉ xin sửa từ ngày này
     serverTime: { type: String, required: true },
@@ -142,10 +145,16 @@ function punch(kind, extra = {}) {
     submitting.value = true;
     router.post(route('attendance.punch'), { action: kind === 'out' ? 'out' : 'in', ...extra, lat: c.lat, lng: c.lng, accuracy: c.accuracy }, {
         preserveScroll: true,
+        // Tháng trước chưa chốt công: chấm xong thì nhắc (quyết định #96)
+        onSuccess: (page) => page.props.lockOffer?.remind && nextTick(() => lockDialog.value?.remind()),
         onError: (errors) => toast.add({ severity: 'error', summary: errors.action ?? Object.values(errors)[0] ?? 'Không chấm công được.', life: 6000 }),
         onFinish: () => (submitting.value = false),
     });
 }
+
+/* ---------- Chốt công ---------- */
+const lockDialog = ref();
+const lockMonthNo = computed(() => (props.lockOffer ? Number(props.lockOffer.month.slice(5)) : 0));
 
 /* ---------- Theo ngày ---------- */
 // Giữ dữ liệu đã tải để khi trang tải lại (sau khi chấm, duyệt...) phần này không nháy về "Đang tải"
@@ -162,92 +171,106 @@ watch(
     <Head title="Chấm công" />
     <AppLayout title="Chấm công">
         <div class="cc-page cc-home" :class="{ 'has-pet': pet && me.tracked, 'is-auto': !me.tracked }">
-            <!-- Thẻ 1: chấm công hôm nay -->
-            <section v-if="me.tracked" class="cc-card cc-hero" aria-labelledby="cc-hero-title">
-                <h2 id="cc-hero-title" class="cc-sr">Chấm công hôm nay</h2>
-                <p id="cc-now" class="cc-time" aria-live="off">{{ clockText }}:{{ secText }}</p>
-                <p class="cc-date">{{ longDate(today.date) }}</p>
-
-                <div class="cc-loc" role="status">
-                    <p class="cc-chip" :class="chip.cls">
-                        <i v-if="chip.spin" class="pi pi-spin pi-spinner" aria-hidden="true" />
-                        <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21Z" />
-                            <circle cx="12" cy="9.5" r="2.5" />
-                        </svg>
-                        <span>{{ chip.text }}</span>
-                    </p>
-                    <Button
-                        v-if="geo.status !== 'locating'"
-                        class="cc-loc-btn"
-                        icon="pi pi-refresh"
-                        text
-                        rounded
-                        aria-label="Lấy lại vị trí"
-                        @click="refreshGeo"
-                    />
-                </div>
-                <p v-if="geo.coords && geo.status === 'locating'" class="cc-loc-sub">Đang lấy vị trí chính xác hơn…</p>
-                <p v-if="addressText" class="cc-loc-sub">{{ addressText }}</p>
-                <p v-if="!geo.coords && geo.status === 'error'" class="cc-loc-sub is-error">{{ geo.error }}</p>
-                <p v-if="!hasShop" class="cc-warn">
-                    <i class="pi pi-info-circle" aria-hidden="true" /> Cửa hàng chưa cài vị trí nên lần chấm sẽ ghi là “Chưa rõ vị trí”.
-                    <Link v-if="canSettings" :href="route('attendance.settings')">Cài vị trí</Link>
+            <!-- Chưa chốt công tháng trước: nhắc tới hết ngày 5 -->
+            <div v-if="lockOffer?.remind" class="cc-lock-offer is-late" role="status">
+                <p>
+                    <strong><i class="pi pi-exclamation-triangle" aria-hidden="true" /> Bạn chưa chốt công tháng {{ lockMonthNo }}</strong>
+                    <small>
+                        <template v-if="lockOffer.pending">Còn {{ lockOffer.pending }} yêu cầu sửa chờ duyệt, duyệt xong mới chốt được. </template>
+                        Chốt trước hết ngày {{ lockOffer.deadline }}, sau đó app tự chốt.
+                    </small>
                 </p>
+                <Button :label="`Chốt công tháng ${lockMonthNo}`" icon="pi pi-lock" @click="lockDialog.confirm()" />
+            </div>
 
-                <button
-                    type="button"
-                    class="cc-big"
-                    :class="[`is-${action.kind}`, { 'is-locked': locked }]"
-                    :disabled="action.kind === 'done' || action.kind === 'pick' || submitting || !!block"
-                    :aria-describedby="block && action.kind !== 'done' ? 'cc-block' : undefined"
-                    @click="punch(action.kind, { shift_id: action.shiftId ?? null, record_id: action.recordId ?? null })"
-                >
-                    <i v-if="submitting" class="pi pi-spin pi-spinner" aria-hidden="true" />
-                    <i v-else-if="action.kind === 'done'" class="pi pi-check" aria-hidden="true" />
-                    <svg v-else width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="12" cy="12" r="9" />
-                        <path d="M12 7v5l3 2" />
-                    </svg>
-                    <span>{{ action.label }}</span>
-                </button>
-                <p v-if="action.sub" class="cc-act-sub">{{ action.sub }}</p>
-                <p v-if="block && action.kind !== 'done'" id="cc-block" class="cc-block" role="status">
-                    <i class="pi pi-lock" aria-hidden="true" /> {{ block }}
-                </p>
+            <div class="cc-left">
+                <!-- Thẻ 1: chấm công hôm nay -->
+                <section v-if="me.tracked" class="cc-card cc-hero" aria-labelledby="cc-hero-title">
+                    <h2 id="cc-hero-title" class="cc-sr">Chấm công hôm nay</h2>
+                    <p id="cc-now" class="cc-time" aria-live="off">{{ clockText }}:{{ secText }}</p>
+                    <p class="cc-date">{{ longDate(today.date) }}</p>
 
-                <!-- Theo ca: các ca hôm nay -->
-                <ul v-if="me.mode === 'shift' && today.shifts.length" class="cc-shifts" aria-label="Các ca hôm nay">
-                    <li v-for="sh in today.shifts" :key="sh.id" :class="{ 'is-suggested': sh.id === today.suggested_shift_id && !sh.record }">
-                        <div>
-                            <strong>{{ sh.name }}</strong>
-                            <small>{{ sh.start }} – {{ sh.end }} · {{ num(sh.workday) }} công</small>
-                        </div>
-                        <span v-if="sh.record?.state === 'open'" class="cc-shift-state">Vào {{ sh.record.in.at }}</span>
-                        <span v-else-if="sh.record" class="cc-shift-state is-done">{{ sh.record.in.at }} → {{ sh.record.out?.at ?? '…' }}</span>
+                    <div class="cc-loc" role="status">
+                        <p class="cc-chip" :class="chip.cls">
+                            <i v-if="chip.spin" class="pi pi-spin pi-spinner" aria-hidden="true" />
+                            <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21Z" />
+                                <circle cx="12" cy="9.5" r="2.5" />
+                            </svg>
+                            <span>{{ chip.text }}</span>
+                        </p>
                         <Button
-                            v-if="sh.record?.state === 'open'"
-                            label="Ra ca"
-                            size="small"
-                            severity="secondary"
-                            :disabled="submitting || !!block"
-                            @click="punch('out', { record_id: sh.record.id })"
+                            v-if="geo.status !== 'locating'"
+                            class="cc-loc-btn"
+                            icon="pi pi-refresh"
+                            text
+                            rounded
+                            aria-label="Lấy lại vị trí"
+                            @click="refreshGeo"
                         />
-                        <Button v-else-if="!sh.record" label="Vào ca" size="small" outlined :disabled="submitting || !!block" @click="punch('in', { shift_id: sh.id })" />
-                    </li>
-                </ul>
-                <p v-else-if="me.mode === 'shift'" class="cc-warn"><i class="pi pi-info-circle" aria-hidden="true" /> Cửa hàng chưa khai báo ca làm việc.</p>
+                    </div>
+                    <p v-if="geo.coords && geo.status === 'locating'" class="cc-loc-sub">Đang lấy vị trí chính xác hơn…</p>
+                    <p v-if="addressText" class="cc-loc-sub">{{ addressText }}</p>
+                    <p v-if="!geo.coords && geo.status === 'error'" class="cc-loc-sub is-error">{{ geo.error }}</p>
+                    <p v-if="!hasShop" class="cc-warn">
+                        <i class="pi pi-info-circle" aria-hidden="true" /> Cửa hàng chưa cài vị trí nên lần chấm sẽ ghi là “Chưa rõ vị trí”.
+                        <Link v-if="canSettings" :href="route('attendance.settings')">Cài vị trí</Link>
+                    </p>
 
-                <p class="cc-meta">
-                    {{ me.mode_label }}<template v-if="me.mode !== 'shift'"> · giờ vào {{ me.start_time }}</template>
-                    <template v-if="me.half_after"><br />Chấm công sau {{ me.half_after }} chỉ tính nửa công.</template>
+                    <button
+                        type="button"
+                        class="cc-big"
+                        :class="[`is-${action.kind}`, { 'is-locked': locked }]"
+                        :disabled="action.kind === 'done' || action.kind === 'pick' || submitting || !!block"
+                        :aria-describedby="block && action.kind !== 'done' ? 'cc-block' : undefined"
+                        @click="punch(action.kind, { shift_id: action.shiftId ?? null, record_id: action.recordId ?? null })"
+                    >
+                        <i v-if="submitting" class="pi pi-spin pi-spinner" aria-hidden="true" />
+                        <i v-else-if="action.kind === 'done'" class="pi pi-check" aria-hidden="true" />
+                        <svg v-else width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="M12 7v5l3 2" />
+                        </svg>
+                        <span>{{ action.label }}</span>
+                    </button>
+                    <p v-if="action.sub" class="cc-act-sub">{{ action.sub }}</p>
+                    <p v-if="block && action.kind !== 'done'" id="cc-block" class="cc-block" role="status">
+                        <i class="pi pi-lock" aria-hidden="true" /> {{ block }}
+                    </p>
+
+                    <!-- Theo ca: các ca hôm nay -->
+                    <ul v-if="me.mode === 'shift' && today.shifts.length" class="cc-shifts" aria-label="Các ca hôm nay">
+                        <li v-for="sh in today.shifts" :key="sh.id" :class="{ 'is-suggested': sh.id === today.suggested_shift_id && !sh.record }">
+                            <div>
+                                <strong>{{ sh.name }}</strong>
+                                <small>{{ sh.start }} – {{ sh.end }} · {{ num(sh.workday) }} công</small>
+                            </div>
+                            <span v-if="sh.record?.state === 'open'" class="cc-shift-state">Vào {{ sh.record.in.at }}</span>
+                            <span v-else-if="sh.record" class="cc-shift-state is-done">{{ sh.record.in.at }} → {{ sh.record.out?.at ?? '…' }}</span>
+                            <Button
+                                v-if="sh.record?.state === 'open'"
+                                label="Ra ca"
+                                size="small"
+                                severity="secondary"
+                                :disabled="submitting || !!block"
+                                @click="punch('out', { record_id: sh.record.id })"
+                            />
+                            <Button v-else-if="!sh.record" label="Vào ca" size="small" outlined :disabled="submitting || !!block" @click="punch('in', { shift_id: sh.id })" />
+                        </li>
+                    </ul>
+                    <p v-else-if="me.mode === 'shift'" class="cc-warn"><i class="pi pi-info-circle" aria-hidden="true" /> Cửa hàng chưa khai báo ca làm việc.</p>
+
+                    <p class="cc-meta">
+                        {{ me.mode_label }}<template v-if="me.mode !== 'shift'"> · giờ vào {{ me.start_time }}</template>
+                        <template v-if="me.half_after"><br />Chấm công sau {{ me.half_after }} chỉ tính nửa công.</template>
+                    </p>
+                </section>
+
+                <PetCard v-if="pet" :pet="pet" />
+                <p v-else-if="!me.tracked" class="cc-card cc-auto-note">
+                    <i class="pi pi-check-circle" aria-hidden="true" /> Bạn không cần chấm công.
                 </p>
-            </section>
-
-            <PetCard v-if="pet" :pet="pet" />
-            <p v-else-if="!me.tracked" class="cc-card cc-auto-note">
-                <i class="pi pi-check-circle" aria-hidden="true" /> Bạn không cần chấm công.
-            </p>
+            </div>
 
             <!-- Thẻ 3: lịch tháng của tôi -->
             <MonthCalendar
@@ -258,6 +281,7 @@ watch(
                 :canManage="canManage"
                 :requestFrom="requestFrom"
                 :lockOffer="lockOffer"
+                @lock="lockDialog.confirm()"
             />
 
             <section v-if="me.tracked && requests.length" class="cc-card cc-sec cc-reqs" aria-labelledby="cc-req-mine">
@@ -271,5 +295,6 @@ watch(
                 <p v-else class="cc-card cc-empty" role="status"><i class="pi pi-spin pi-spinner" aria-hidden="true" /> Đang tải…</p>
             </section>
         </div>
+        <LockDialog ref="lockDialog" :offer="lockOffer" :mode="me.mode" />
     </AppLayout>
 </template>
