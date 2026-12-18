@@ -27,6 +27,9 @@ final class ModuleRegistry
     /** @var array<string, array<string, mixed>>|null */
     private ?array $modules = null;
 
+    /** @var array<string, array<string, mixed>>|null */
+    private ?array $features = null;
+
     public function __construct(private readonly string $path) {}
 
     /**
@@ -79,7 +82,45 @@ final class ModuleRegistry
     }
 
     /**
-     * Quyền chia nhóm kèm nhãn tiếng Việt, dùng cho trang Vai trò & quyền.
+     * Tính năng bật / tắt được (khóa `features` của module.php), gộp từ mọi module: nhiều module có thể cùng góp
+     * nhóm quyền và route vào một tính năng. `permissions` = nhóm quyền, `routes` = mẫu tên route bị chặn khi tắt,
+     * `in_use` = [Class::class, 'method'] trả ['nhãn' => số lượng] dữ liệu còn đang dùng (hỏi lại trước khi tắt).
+     * Trạng thái bật / tắt nằm ở `Features`.
+     *
+     * @return array<string, array{key: string, label: string, help: ?string, order: int, permissions: list<string>, routes: list<string>, in_use: list<callable>}>
+     */
+    public function features(): array
+    {
+        if ($this->features !== null) {
+            return $this->features;
+        }
+
+        $out = [];
+        foreach ($this->modules() as $module) {
+            foreach ($module['features'] ?? [] as $key => $def) {
+                $f = $out[$key] ?? ['key' => (string) $key, 'label' => null, 'help' => null, 'order' => 50, 'permissions' => [], 'routes' => [], 'in_use' => []];
+                $f['label'] ??= $def['label'] ?? null;
+                $f['help'] ??= $def['help'] ?? null;
+                $f['order'] = $def['order'] ?? $f['order'];
+                $f['permissions'] = array_values(array_unique([...$f['permissions'], ...($def['permissions'] ?? [])]));
+                $f['routes'] = array_values(array_unique([...$f['routes'], ...($def['routes'] ?? [])]));
+                if (isset($def['in_use'])) {
+                    $f['in_use'][] = $def['in_use'];
+                }
+                $out[$key] = $f;
+            }
+        }
+        foreach ($out as $key => $f) {
+            $out[$key]['label'] ??= $key;
+        }
+        uasort($out, fn (array $a, array $b) => $a['order'] <=> $b['order']);
+
+        return $this->features = $out;
+    }
+
+    /**
+     * Quyền chia nhóm kèm nhãn tiếng Việt, dùng cho trang Vai trò & quyền. Nhóm quyền của tính năng đang tắt thì ẩn
+     * (vai trò vẫn giữ quyền đó, bật lại tính năng là có ngay).
      *
      * @return list<array{key: string, label: string, items: list<array{name: string, label: string}>}>
      */
@@ -88,6 +129,9 @@ final class ModuleRegistry
         $groups = [];
         foreach ($this->modules() as $module) {
             foreach ($module['permissions'] ?? [] as $group => $def) {
+                if (Features::blocks($group)) {
+                    continue;
+                }
                 $groups[$group] ??= ['key' => $group, 'label' => $def['label'] ?? $group, 'items' => []];
                 foreach ($def['actions'] ?? [] as $action => $label) {
                     $groups[$group]['items'][] = ['name' => "{$group}.{$action}", 'label' => $label];
@@ -103,15 +147,19 @@ final class ModuleRegistry
      * ở Cài đặt > Thông báo và Hồ sơ > Thông báo. Mỗi loại: `'loai' => 'Nhãn'` hoặc
      * `'loai' => ['label', 'can' => quyền người nhận trong app, 'hint', 'schedule' => true (gửi theo giờ),
      * 'defaults' => ['app' => bool, 'telegram' => bool, 'email' => bool]]`.
+     * Loại có `can` thuộc tính năng đang tắt thì bỏ qua; `$all` = lấy cả các loại đó (khi lưu cài đặt, để không mất cài cũ).
      *
      * @return list<array{key: string, label: string, module: string, can: ?string, hint: ?string, schedule: bool, defaults: array<string, bool>}>
      */
-    public function notificationTypes(): array
+    public function notificationTypes(bool $all = false): array
     {
         $types = [];
         foreach ($this->modules() as $module) {
             foreach ($module['notifications'] ?? [] as $key => $def) {
                 $def = is_array($def) ? $def : ['label' => $def];
+                if (! $all && Features::blocks($def['can'] ?? null)) {
+                    continue;
+                }
                 $types[$key] ??= [
                     'key' => (string) $key,
                     'label' => (string) ($def['label'] ?? $key),
@@ -127,10 +175,10 @@ final class ModuleRegistry
         return array_values($types);
     }
 
-    /** @return array{key: string, label: string, module: string, can: ?string, hint: ?string, schedule: bool, defaults: array<string, bool>}|null */
+    /** Khai báo của một loại thông báo, kể cả loại thuộc tính năng đang tắt. @return array{key: string, label: string, module: string, can: ?string, hint: ?string, schedule: bool, defaults: array<string, bool>}|null */
     public function notificationType(string $key): ?array
     {
-        foreach ($this->notificationTypes() as $type) {
+        foreach ($this->notificationTypes(true) as $type) {
             if ($type['key'] === $key) {
                 return $type;
             }
@@ -140,7 +188,8 @@ final class ModuleRegistry
     }
 
     /**
-     * Việc chạy theo giờ của các module (khóa `schedules` của module.php: danh sách [Class::class, 'method']),
+     * Việc chạy theo giờ của các module (khóa `schedules` của module.php: danh sách [Class::class, 'method'], hoặc
+     * ['feature' => khóa tính năng, 'task' => [Class::class, 'method']] để không chạy khi tính năng đó tắt),
      * gọi bởi `NotifyScheduler` với thời điểm hiện tại.
      *
      * @return list<mixed>
@@ -150,6 +199,12 @@ final class ModuleRegistry
         $out = [];
         foreach ($this->modules() as $module) {
             foreach ($module['schedules'] ?? [] as $task) {
+                if (isset($task['task'])) {
+                    if (isset($task['feature']) && ! Features::on($task['feature'])) {
+                        continue;
+                    }
+                    $task = $task['task'];
+                }
                 $out[] = $task;
             }
         }

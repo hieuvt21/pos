@@ -16,6 +16,7 @@ import FieldLabel from '@/Components/FieldLabel.vue';
 import PhoneInput from '@/Components/PhoneInput.vue';
 import TimeSelect from '@/Components/TimeSelect.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useFeatures } from '@/composables/useFeatures';
 import { usePermission } from '@/composables/usePermission';
 import { daysBetween, formatYmd, longDate, parseYmd, toYmd } from '@/utils/date';
 import { formatPhone } from '@/utils/phone';
@@ -38,6 +39,7 @@ const props = defineProps({
 });
 
 const { can } = usePermission();
+const { on } = useFeatures(); // tắt Combo & liệu trình thì không có phần chọn nhanh từ gói
 const confirm = useConfirm();
 const canManage = computed(() => can('appointments.manage'));
 const canNewCustomer = computed(() => can('customers.create') && canManage.value);
@@ -580,9 +582,9 @@ async function saveNewCustomer() {
                 <fieldset class="field lh-fieldset">
                     <legend class="lh-flabel">Dịch vụ <span class="app-req" aria-hidden="true">*</span></legend>
 
-                    <p v-if="customer && opts.loading" class="lh-sub">Đang tải gói của khách...</p>
+                    <p v-if="customer && opts.loading && on('packages')" class="lh-sub">Đang tải gói của khách...</p>
                     <div v-if="opts.packages.length || stalePicked.length" class="lh-pkgs">
-                        <p class="lh-pkgs-title"><i class="pi pi-ticket" aria-hidden="true" /> Chọn nhanh từ gói của khách</p>
+                        <p class="lh-pkgs-title"><i class="pi pi-ticket" aria-hidden="true" /> {{ on('packages') ? 'Chọn nhanh từ gói của khách' : 'Đã chọn từ gói của khách' }}</p>
                         <div v-for="pk in opts.packages" :key="pk.id" class="lh-pkg-group">
                             <span class="lh-pkg-name">{{ pk.type === 'combo' ? 'Combo' : 'Liệu trình' }} · {{ pk.name }}<template v-if="pk.days_left !== null"> · {{ daysLeftLabel(pk.days_left) }}</template></span>
                             <div class="lh-chips">
@@ -601,7 +603,7 @@ async function saveNewCustomer() {
                         </div>
                         <div v-if="stalePicked.length" class="lh-chips">
                             <button v-for="(p, idx) in stalePicked" :key="`s${idx}`" type="button" class="lh-chip lh-chip-stale" aria-pressed="true" :aria-label="`Bỏ ${p.service_name} của gói ${p.package_name}`" @click="removePicked(p)">
-                                <i class="pi pi-times" aria-hidden="true" /> {{ p.service_name }} <small>({{ p.package_name }}, gói không còn dùng được)</small>
+                                <i class="pi pi-times" aria-hidden="true" /> {{ p.service_name }} <small>({{ p.package_name }}<template v-if="on('packages')">, gói không còn dùng được</template>)</small>
                             </button>
                         </div>
                     </div>

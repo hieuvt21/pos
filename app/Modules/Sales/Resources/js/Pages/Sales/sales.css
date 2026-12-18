@@ -60,6 +60,8 @@
 .pos-row2 { display: flex; align-items: flex-end; gap: 0.6rem; flex-wrap: wrap; }
 .pos-row2 .pos-field { flex: 1 1 12rem; }
 .pos-held-btns { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+/* Không có ô Nhân viên bán (tắt Hoa hồng): hai nút Lưu chờ / Đơn chờ chia đều hàng */
+.pos-row2.is-solo .pos-held-btns, .pos-row2.is-solo .p-button { flex: 1 1 0; }
 .pos-field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; color: var(--app-muted); min-width: 0; }
 
 /* Khách hàng */

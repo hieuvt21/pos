@@ -7,6 +7,7 @@ use App\Modules\Core\Models\Setting;
 use App\Modules\Core\Support\Commission;
 use App\Modules\Core\Support\CustomerTiers;
 use App\Modules\Core\Support\DocumentNumber;
+use App\Modules\Core\Support\Features;
 use App\Modules\Core\Support\Money;
 use App\Modules\Core\Support\PaymentMethods;
 use App\Modules\Core\Support\StaffDirectory;
@@ -446,6 +447,9 @@ class SaleService
                     'track_stock' => false,
                 ];
             } elseif ($type === SaleLine::PACKAGE) {
+                if (! Features::on('packages')) {
+                    $this->fail("lines.$i.id", 'Cửa hàng đang tắt Combo & liệu trình. Hãy bỏ dòng này khỏi đơn.');
+                }
                 if (! $customer) {
                     $this->fail("lines.$i.id", 'Bán combo / liệu trình cần chọn khách hàng.');
                 }

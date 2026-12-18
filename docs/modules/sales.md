@@ -91,3 +91,7 @@ Trả hàng (S2); bán gói trong giỏ (S3, phải sửa `PackageService::issue
 
 ## Xóa dữ liệu (18/12/2026, đợt 16)
 `Sales\Support\SalesWipe`: mục **Bán hàng** (hóa đơn, phiếu trả) và 2 mục ẩn gỡ liên kết gói / khách trên hóa đơn còn lại. Trả hàng của hóa đơn có sản phẩm đã bị xóa: chỉ hoàn tiền, không nhập kho (`SaleReturnService` kiểm tra `stockProfile`). Khai ở khóa `wipe` trong `module.php`, xem `docs/modules/core.md`.
+
+## Loại cửa hàng (18/12/2026, đợt 18)
+- Tắt **Combo & liệu trình**: POS bỏ tab Combo, Liệu trình và gói ở ô tìm, hàng vừa bán, hồ sơ khách; `SaleService` từ chối dòng gói; đơn chờ có gói thì bỏ dòng đó và báo. Bộ lọc loại hàng bỏ Combo / Liệu trình. Hóa đơn cũ có gói vẫn xem, in, trả hàng như thường.
+- Tắt **Hoa hồng**: ẩn ô Nhân viên bán; server luôn ghi `sold_by` = người đang đăng nhập. Ẩn nhân viên từng dòng ở chi tiết hóa đơn.

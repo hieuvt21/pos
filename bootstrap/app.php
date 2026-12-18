@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Modules\Core\Http\Middleware\EnsureFeatureIsOn;
 use App\Modules\Core\Http\Middleware\EnsurePasswordIsChanged;
 use App\Modules\Core\Http\Middleware\KeepLoginAlive;
 use App\Modules\Core\Http\Middleware\RunNotifySchedule;
@@ -22,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
             KeepLoginAlive::class, // đặt đầu: gia hạn cookie ghi nhớ đăng nhập mỗi ngày (giữ đăng nhập tới khi bấm Đăng xuất)
             HandleInertiaRequests::class,
             EnsurePasswordIsChanged::class,
+            EnsureFeatureIsOn::class, // chặn đường dẫn của tính năng đang tắt (Loại cửa hàng)
             RunNotifySchedule::class, // "cron giả": tin theo giờ (nhắc lịch hẹn, tổng kết ngày...)
         ]);
     })

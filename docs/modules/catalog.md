@@ -47,3 +47,6 @@ Nhập/xuất Excel sản phẩm, in tem mã vạch, tự sinh mã vạch nội 
 
 ## Xóa dữ liệu (18/12/2026, đợt 16)
 `Catalog\Support\CatalogWipe`: mục **Sản phẩm** (sản phẩm, giá, danh mục, ảnh; kéo theo phiếu kho và tồn; giữ đơn vị tính, bảng giá). `defaults()` tạo lại đơn vị "Cái", bảng giá "Bán lẻ" sau khi xóa tất cả. Khai ở khóa `wipe` trong `module.php`, xem `docs/modules/core.md`.
+
+## Loại cửa hàng (18/12/2026, đợt 18)
+Tắt **Hoa hồng**: ẩn mục Hoa hồng nhân viên ở form, chi tiết và danh sách sản phẩm. Định mức đã lưu giữ nguyên và không chặn khi hạ giá.

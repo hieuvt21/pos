@@ -43,6 +43,7 @@ resources/css/{app.css,ui.css}
 - `SqlDate::bucket($column, SqlDate::HOUR|DAY|MONTH)`: biểu thức SQL nhóm thời gian theo giờ / ngày / tháng, chạy được cả MySQL (`DATE_FORMAT`) và sqlite (`strftime`, dùng trong test). Dùng cho báo cáo.
 - `Period::make($key, $from, $to, $now)`: kỳ báo cáo / kỳ lọc (`today`, `yesterday`, `7d`, `month`, `last_month`, `custom`; sai thì về `today`), kèm kỳ trước để so sánh, `bucket` (giờ / ngày / tháng), `toArray()`, `compareLabel()`. Dùng ở trang Cửa hàng (Reports) và trang Hóa đơn (Sales).
 - `CustomerTiers::for($spent)` (hạng + hạng kế tiếp), `discountFor($spent)`, `config()`, `enabled()`; setting `customer_tiers`.
+- `Features::on('packages'|'appointments'|'commission')`: tính năng có đang bật không (xem mục Loại cửa hàng). Frontend: `useFeatures()`.
 - `ModuleRegistry` (đọc module.php): `permissionNames()`, `permissionGroups()`, `defaultRoles()`, `navigation($user)`.
 - `Notifier::send($userIds, $type, $title, $body, $url, $data)`: ghi thông báo trong app cho từng người rồi gửi thông báo đẩy sau khi trả trang (`defer`). Lỗi gửi đẩy chỉ `report()`, không làm hỏng thao tác chính; máy trả 404/410 thì xóa đăng ký. Đồng thời (kể cả khi `$userIds` rỗng) gửi **một** tin Telegram / email cho cửa hàng nếu loại `$type` được chọn kênh đó ở Cài đặt > Thông báo; bỏ chọn App thì không ghi chuông. Loại thông báo khai ở module.php: `'notifications' => ['loai' => 'Nhãn']` (`ModuleRegistry::notificationTypes()`); loại chưa chỉnh mặc định chỉ App.
 - `Notifier::event($type, $title, $body, $url, $data, $extra, $except)`: người nhận = người có quyền `can` khai ở loại thông báo (gồm admin) + `$extra` − `$except` (người vừa thao tác); bọc try/report nên lỗi không làm hỏng nghiệp vụ. `Notifier::$muted` tắt toàn bộ (dùng trong `pos:demo`).
@@ -107,3 +108,19 @@ Cuối trang Cài đặt app, chỉ vai trò `admin` (Gate `data.manage` trong `
 - 17/12/2026 (đợt 9, theo chị Ngọc): trang **Hệ thống → Cài đặt app** (`apps.index`, `Apps/Index.vue`) gom cài app chính + app Chấm công (đổi tên, ảnh app riêng chuyển về đây); `InstallAppBanner.vue` mời cài khi mở trang có `?cai-app=1`; bỏ mục "Cài app" ở menu tài khoản và nút cài trong `InstallAppSettings`. Sắp lại menu Hệ thống: Thông báo, Giao diện, Thiết lập cửa hàng, Người dùng, Vai trò & quyền, Hạng thành viên, Cài đặt app. App trong module.php thêm khóa `description`. Test trong `tests/Feature/Core/InstallAppTest.php`.
 - 17/12/2026 (đợt 10, theo chị Ngọc): **app Chấm công chỉ có Chấm công** (chế độ app riêng, xem mục Cài app): prop `pwaApps`, `InstallableApps::scopes|notifyTypes`, khóa `notify` của app trong module.php, `notifications.feed|read` nhận `app`, `useAppMode`, `rememberApp`, `routeMatches`; sửa `useNavigation`, `SidebarNav`, `AppLayout`, `useNotifications`, `app.js`. Test trong `InstallAppTest.php`, `NotificationTest.php`.
 - 18/12/2026 (đợt 16, theo chị Ngọc): **Xóa dữ liệu + Sao lưu** (xem mục riêng ở trên). Test `tests/Feature/Core/DataWipeTest.php` (9 ca), `BackupTest.php` (5 ca); test dùng thư mục tạm, không đụng `public/uploads` và `storage` thật.
+
+## Loại cửa hàng và công tắc tính năng (18/12/2026, đợt 18)
+Tab **Loại cửa hàng** trong Thiết lập cửa hàng, chỉ vai trò `admin` (Gate `features.manage`, route `PUT /store/features` = `store.features`).
+
+| Mẫu | Combo & liệu trình (`packages`) | Lịch hẹn (`appointments`) | Hoa hồng (`commission`) |
+|---|---|---|---|
+| Spa (mặc định) | bật | bật | bật |
+| Bán lẻ | tắt | bật | tắt |
+| Tùy chỉnh | tự chọn | tự chọn | tự chọn |
+
+- Lưu ở setting `features` (json `{store_type, packages, appointments, commission}`). Chưa có = Spa, bật hết. Dịch vụ luôn bật, không có công tắc.
+- `Support/Features.php`: `on($key)` (khóa lạ = bật), `all()`, `storeType()`, `save($type, $flags)` (mẫu có sẵn thì bỏ qua `$flags`), `preset($type)`, `blocks($quyền|$nhóm)`, `blockedGroups()`, `blockedRoute($tên)`, `inUse($key)`.
+- Khi tắt, Core tự lo: **quyền** trả về không cho cả admin (kiểm tra đăng ký trong `register()` để chạy trước Spatie), vai trò vẫn giữ quyền đó; **menu, nút tắt, trang Vai trò** ẩn nhóm đó; **đường dẫn** qua middleware `EnsureFeatureIsOn` về trang Cửa hàng kèm lời nhắn (gọi JSON thì 404); **thông báo** không gửi, ẩn ở Cài đặt > Thông báo nhưng giữ cài đặt cũ; **việc theo giờ** không chạy.
+- Module khai phần của mình ở khóa `features` trong `module.php` (mẫu ở `_template.md`). `commission` chỉ là giao diện, không có quyền hay đường dẫn.
+- Trước khi tắt thứ đang dùng: hộp hỏi lại ghi số gói còn hiệu lực / bảo hành và số lịch hẹn sắp tới. Không xóa dữ liệu nào.
+- Test: `tests/Feature/Core/FeaturesTest.php`.

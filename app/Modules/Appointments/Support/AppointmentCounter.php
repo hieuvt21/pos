@@ -22,6 +22,15 @@ final class AppointmentCounter
             ->count());
     }
 
+    /** Lịch từ hôm nay còn chờ khách đến (hỏi lại trước khi tắt Lịch hẹn). @return array<string, int> */
+    public static function inUse(): array
+    {
+        return ['lịch hẹn sắp tới' => Appointment::query()
+            ->where('date', '>=', now()->toDateString())
+            ->where('status', Appointment::BOOKED)
+            ->count()];
+    }
+
     /** Gọi sau mỗi thay đổi lịch (đặt, sửa, đổi trạng thái). */
     public static function forget(): void
     {

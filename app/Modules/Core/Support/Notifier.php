@@ -51,7 +51,8 @@ final class Notifier
      */
     public static function send(array $userIds, string $type, string $title, ?string $body = null, ?string $url = null, array $data = []): void
     {
-        if (self::$muted) {
+        // Loại thuộc tính năng đang tắt (Loại cửa hàng) thì không gửi đi đâu cả
+        if (self::$muted || Features::blocks(app(ModuleRegistry::class)->notificationType($type)['can'] ?? null)) {
             return;
         }
         $ids = array_values(array_unique(array_filter(array_map('intval', $userIds))));

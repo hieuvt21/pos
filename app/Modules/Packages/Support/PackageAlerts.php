@@ -28,6 +28,19 @@ final class PackageAlerts
         return Cache::remember(self::KEY, self::TTL, fn () => self::query()->count());
     }
 
+    /** Gói khách còn dùng được hoặc còn bảo hành (hỏi lại trước khi tắt Combo & liệu trình). @return array<string, int> */
+    public static function inUse(): array
+    {
+        $now = now();
+
+        return ['gói của khách còn hiệu lực hoặc bảo hành' => CustomerPackage::query()->whereNull('cancelled_at')
+            ->where(fn (Builder $q) => $q
+                ->where(fn (Builder $a) => $a->whereNull('completed_at')
+                    ->where(fn (Builder $e) => $e->whereNull('expires_at')->orWhere('expires_at', '>=', $now)))
+                ->orWhere(fn (Builder $w) => $w->whereNotNull('completed_at')->where('warranty_until', '>=', $now)))
+            ->count()];
+    }
+
     /** Gọi sau mỗi thay đổi gói (bán, dùng, hoàn, gia hạn, tặng, hủy). */
     public static function forget(): void
     {

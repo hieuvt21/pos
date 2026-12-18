@@ -3,9 +3,11 @@
 namespace App\Modules\Appointments\Services;
 
 use App\Modules\Appointments\Models\Appointment;
+use App\Modules\Appointments\Models\AppointmentItem;
 use App\Modules\Appointments\Support\AppointmentCounter;
 use App\Modules\Appointments\Support\AppointmentNotices;
 use App\Modules\Core\Support\DocumentNumber;
+use App\Modules\Core\Support\Features;
 use App\Modules\Core\Support\StaffDirectory;
 use App\Modules\Customers\Services\CustomerService;
 use App\Modules\Packages\Services\PackageService;
@@ -105,6 +107,9 @@ class AppointmentService
      */
     public function packageOptions(int $customerId): array
     {
+        if (! Features::on('packages')) {
+            return []; // cửa hàng tắt Combo & liệu trình
+        }
         $out = [];
         foreach ($this->packages->forCustomer($customerId) as $p) {
             if (! $p['can_use']) {
@@ -192,7 +197,11 @@ class AppointmentService
             }
             $date = (string) $data['date'] === $a->date->toDateString() ? $a->date->toDateString() : $this->checkDate((string) $data['date']);
             $keepServiceIds = $a->items()->pluck('service_id')->filter()->map(fn ($v) => (int) $v)->all();
-            $items = $this->resolveItems($customerId, $data['items'] ?? [], $customerId === $a->customer_id ? $keepServiceIds : [], $date);
+            // Tắt Combo & liệu trình: dịch vụ lấy từ gói đã có sẵn trong lịch vẫn giữ được khi sửa giờ, ghi chú
+            $keepPackageItems = $customerId === $a->customer_id && ! Features::on('packages')
+                ? $a->items()->whereNotNull('customer_package_id')->get()->keyBy(fn ($i) => $i->service_id.'|'.$i->customer_package_id)->all()
+                : [];
+            $items = $this->resolveItems($customerId, $data['items'] ?? [], $customerId === $a->customer_id ? $keepServiceIds : [], $date, $keepPackageItems);
 
             $a->update([
                 'customer_id' => $customerId,
@@ -360,9 +369,10 @@ class AppointmentService
      *
      * @param  array<int, mixed>  $rows
      * @param  list<int>  $keepServiceIds  dịch vụ đã có trong lịch (được giữ dù đã ngừng bán)
+     * @param  array<string, AppointmentItem>  $keepPackageItems  dịch vụ lấy từ gói đã có trong lịch ('service|gói' => dòng), giữ nguyên không kiểm tra lại
      * @return list<array{service_id: int, service_name: string, customer_package_id: ?int, package_name: ?string, position: int}>
      */
-    private function resolveItems(int $customerId, array $rows, array $keepServiceIds = [], ?string $date = null): array
+    private function resolveItems(int $customerId, array $rows, array $keepServiceIds = [], ?string $date = null, array $keepPackageItems = []): array
     {
         if ($rows === []) {
             throw ValidationException::withMessages(['items' => 'Vui lòng chọn ít nhất một dịch vụ.']);
@@ -385,6 +395,11 @@ class AppointmentService
             }
             $seen[$key] = true;
 
+            if ($packageId && ($kept = $keepPackageItems[$key] ?? null)) {
+                $out[] = ['service_id' => $serviceId, 'service_name' => $kept->service_name, 'customer_package_id' => $packageId, 'package_name' => $kept->package_name, 'position' => $pos];
+
+                continue;
+            }
             if ($packageId) {
                 $packages ??= collect($this->packageOptions($customerId))->keyBy('id');
                 $package = $packages->get($packageId);

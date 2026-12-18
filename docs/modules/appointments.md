@@ -73,3 +73,7 @@ Khóa `shortcuts` trong `module.php` của module bất kỳ: `['label', 'icon',
 
 ## Xóa dữ liệu (18/12/2026, đợt 16)
 `Appointments\Support\AppointmentWipe`: mục **Lịch hẹn**, cũng bị xóa kèm khi xóa Khách hàng. Khai ở khóa `wipe` trong `module.php`, xem `docs/modules/core.md`.
+
+## Loại cửa hàng (18/12/2026, đợt 18)
+- Tắt được ở Loại cửa hàng (khóa `appointments`); mẫu Bán lẻ vẫn bật. `AppointmentCounter::inUse()` đếm lịch sắp tới để hỏi trước khi tắt.
+- Khi tắt **Combo & liệu trình**: vẫn phải chọn ít nhất một dịch vụ, chỉ mất phần chọn nhanh từ gói (`packageOptions()` trả rỗng). Lịch cũ đã gắn gói vẫn sửa được và giữ gói; không gắn gói mới.

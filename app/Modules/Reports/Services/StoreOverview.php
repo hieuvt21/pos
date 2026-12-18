@@ -5,6 +5,7 @@ namespace App\Modules\Reports\Services;
 use App\Models\User;
 use App\Modules\Appointments\Services\AppointmentService;
 use App\Modules\Catalog\Services\CatalogService;
+use App\Modules\Core\Support\Features;
 use App\Modules\Core\Support\PaymentMethods;
 use App\Modules\Core\Support\Period;
 use App\Modules\Core\Support\SqlDate;
@@ -42,7 +43,7 @@ final class StoreOverview
     /** Báo cáo theo kỳ. `$canCost` = được xem giá vốn (lãi gộp chỉ gửi cho người có quyền này). */
     public function report(Period $period, bool $canCost, bool $fresh = false): array
     {
-        $key = 'reports.store.'.$period->from->toDateString().'.'.$period->to->toDateString().'.'.$period->key.'.'.($canCost ? 1 : 0);
+        $key = 'reports.store.'.$period->from->toDateString().'.'.$period->to->toDateString().'.'.$period->key.'.'.($canCost ? 1 : 0).'.'.(Features::on('packages') ? 1 : 0);
         if ($fresh) {
             Cache::forget($key);
         }
@@ -107,7 +108,7 @@ final class StoreOverview
             'top_categories' => $this->topCategories($items),
             'staff' => $this->staff($p),
             'customers' => $this->customerBlock($p, $cur['orders']),
-            'package_uses' => $this->packages->usesCount($p->from, $p->to),
+            'package_uses' => Features::on('packages') ? $this->packages->usesCount($p->from, $p->to) : 0,
         ];
     }
 
@@ -166,16 +167,23 @@ final class StoreOverview
         return $out;
     }
 
-    /** Doanh thu theo nhóm: hàng hóa, dịch vụ, combo / liệu trình (gồm gói bán trực tiếp, trừ hoàn tiền). @return list<array{key: string, label: string, amount: float}> */
+    /**
+     * Doanh thu theo nhóm: hàng hóa, dịch vụ, combo / liệu trình (gồm gói bán trực tiếp, trừ hoàn tiền).
+     * Tắt Combo & liệu trình thì bỏ nhóm này, trừ kỳ cũ còn phát sinh (để các nhóm cộng lại vẫn khớp doanh thu).
+     *
+     * @return list<array{key: string, label: string, amount: float}>
+     */
     private function mix(Period $p): array
     {
         $byType = $this->sales->byType($p->from, $p->to);
         $k = $this->packages->totals($p->from, $p->to);
 
+        $package = round(($byType['package'] ?? 0) + $k['total'] - $k['refunds'], 2);
+
         return [
             ['key' => 'product', 'label' => 'Hàng hóa', 'amount' => round($byType['product'] ?? 0, 2)],
             ['key' => 'service', 'label' => 'Dịch vụ', 'amount' => round($byType['service'] ?? 0, 2)],
-            ['key' => 'package', 'label' => 'Combo / liệu trình', 'amount' => round(($byType['package'] ?? 0) + $k['total'] - $k['refunds'], 2)],
+            ...(Features::on('packages') || abs($package) > 0.004 ? [['key' => 'package', 'label' => 'Combo / liệu trình', 'amount' => $package]] : []),
         ];
     }
 

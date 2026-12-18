@@ -4,8 +4,10 @@ namespace App\Modules\Core;
 
 use App\Modules\Core\Console\NotifyCommand;
 use App\Modules\Core\Console\SyncCommand;
+use App\Modules\Core\Support\Features;
 use App\Modules\Core\Support\InstallableApps;
 use App\Modules\Core\Support\ModuleRegistry;
+use Illuminate\Contracts\Auth\Access\Gate as GateContract;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -19,7 +21,14 @@ class CoreServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(ModuleRegistry::class, fn () => new ModuleRegistry(app_path('Modules')));
+        $this->app->scoped(Features::class); // công tắc tính năng theo loại cửa hàng
         $this->app->scoped(InstallableApps::class); // app cài lên màn hình chính (PWA)
+
+        // Quyền của tính năng đang tắt (Loại cửa hàng) thì không ai có, kể cả quản trị viên. Đăng ký ở register() để đứng
+        // TRƯỚC callback của Spatie (gắn lúc boot): callback đầu tiên trả khác null sẽ quyết định kết quả.
+        $this->callAfterResolving(GateContract::class, function (GateContract $gate): void {
+            $gate->before(fn ($user, $ability) => Features::blocks($ability) ? false : null);
+        });
 
         // Module nào có <Ten>ServiceProvider riêng thì đăng ký luôn
         foreach (glob(app_path('Modules').'/*', GLOB_ONLYDIR) ?: [] as $dir) {
@@ -39,6 +48,8 @@ class CoreServiceProvider extends ServiceProvider
 
         // Sao lưu, xóa dữ liệu (Cài đặt app): chỉ quản trị viên. Là cổng chứ không phải quyền nên không gán được cho vai trò khác
         Gate::define('data.manage', fn ($user) => $user->hasRole('admin'));
+        // Đổi loại cửa hàng, bật / tắt tính năng: cũng chỉ quản trị viên
+        Gate::define('features.manage', fn ($user) => $user->hasRole('admin'));
 
         foreach ($this->app->make(ModuleRegistry::class)->modules() as $module) {
             $migrations = $module['path'].'/Database/migrations';

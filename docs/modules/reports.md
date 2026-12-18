@@ -68,3 +68,7 @@ Tên route giữ `dashboard` vì Core chuyển hướng về đây sau đăng nh
 - 2026-12-11: tạo module, thay trang "Bảng điều khiển" cũ của Core (bỏ phần Lối tắt). Đổi tên menu Hệ thống "Cửa hàng" thành "Thiết lập cửa hàng". Quyền mới `reports.view`. Test `StoreReportTest` (6 ca). Đã chạy thử trên trình duyệt (máy tính, máy tính bảng, điện thoại); sửa sau khi thử: thẻ Thanh toán tách riêng, biểu đồ chiếm 2 hàng, đếm khách mua gói trực tiếp, nút làm mới dùng header, chú thích biểu đồ, cuộn ngang trên điện thoại, lịch chọn kỳ tự đóng và điền sẵn kỳ đang xem.
 - 2026-12-12: `Period` chuyển sang `Core\Support` (Sales cũng dùng), thêm kỳ Hôm qua; thanh chọn kỳ tách thành `Components/PeriodBar.vue` dùng chung. Tên nhân viên / khách / sản phẩm / dịch vụ bán chạy bấm được, mở trang Hóa đơn đã lọc theo kỳ đang xem (khi có `sales.view`).
 - 16/12/2026 (đợt 5): **Tổng kết cuối ngày** (`daily.summary`, quyền `reports.view`, theo giờ, mặc định 21:00, nhóm Telegram + email chung): `Reports\Support\DailySummary` (doanh thu, số đơn, trả hàng, gói bán riêng, số lịch hẹn ngày mai), qua `schedules`.
+
+## Loại cửa hàng (18/12/2026, đợt 18)
+- Tắt **Combo & liệu trình**: bỏ nhóm "Combo / liệu trình" ở Doanh thu theo nhóm (kỳ nào có doanh thu gói thì vẫn hiện để cộng đủ tổng), bỏ Buổi làm, gói cần chú ý và dòng gói trong tổng kết ngày. Tắt **Lịch hẹn**: bỏ Lịch hẹn hôm nay và dòng lịch ngày mai. Tắt **Hoa hồng**: bỏ các cột hoa hồng.
+- Khóa cache có kèm công tắc nên đổi loại cửa hàng là thấy ngay.

@@ -8,6 +8,7 @@ use App\Modules\Core\Support\NotificationWipe;
  * - permissions: nhóm => ['label' => ..., 'actions' => [hành động => nhãn]]. Tên quyền = "nhóm.hành động".
  * - default_roles: vai trò => danh sách quyền mặc định. Chỉ gán cho vai trò MỚI tạo hoặc quyền MỚI thêm.
  * - navigation: các mục menu, gom theo nhóm; chỉ hiện khi người dùng có quyền `can` và route tồn tại.
+ * - features: tính năng bật / tắt được ở Loại cửa hàng => ['label', 'help', 'permissions' => [nhóm quyền], 'routes' => [mẫu tên route]].
  */
 return [
     'label' => 'Hệ thống',
@@ -32,6 +33,14 @@ return [
     ],
 
     'default_roles' => [],
+
+    // Hoa hồng nằm trong nhiều module (sản phẩm, dịch vụ, bán hàng, báo cáo) nên khai ở Core; chỉ ẩn trên giao diện
+    'features' => [
+        'commission' => [
+            'label' => 'Hoa hồng nhân viên', 'order' => 30,
+            'help' => 'Định mức hoa hồng ở sản phẩm, dịch vụ; ô Nhân viên bán ở màn Bán hàng; cột hoa hồng trong báo cáo. Tắt thì người lập hóa đơn là người bán.',
+        ],
+    ],
 
     'navigation' => [
         [

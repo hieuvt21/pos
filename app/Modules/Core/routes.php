@@ -90,6 +90,8 @@ Route::middleware('auth')->group(function () {
         Route::put('/info', [StoreSettingsController::class, 'updateInfo'])->name('info');
         Route::put('/finance', [StoreSettingsController::class, 'updateFinance'])->name('finance');
         Route::put('/numbering', [StoreSettingsController::class, 'updateNumbering'])->name('numbering');
+        // Loại cửa hàng (bật / tắt tính năng): chỉ quản trị viên (cổng features.manage ở CoreServiceProvider)
+        Route::put('/features', [StoreSettingsController::class, 'updateFeatures'])->middleware('can:features.manage')->name('features');
     });
 
     // Hạng thành viên

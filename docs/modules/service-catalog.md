@@ -138,3 +138,6 @@ Quy ước cho Bán hàng: số lượng dòng dịch vụ là số lần (số 
 
 ## Xóa dữ liệu (18/12/2026, đợt 16)
 `ServiceCatalog\Support\ServiceWipe`: mục **Dịch vụ** (dịch vụ, combo, liệu trình, danh mục, ảnh; kéo theo gói của khách). Lịch hẹn giữ lại, còn tên dịch vụ. Khai ở khóa `wipe` trong `module.php`, xem `docs/modules/core.md`.
+
+## Loại cửa hàng (18/12/2026, đợt 18)
+Dịch vụ và Danh mục dịch vụ **luôn bật**. Combo, Liệu trình thuộc công tắc `packages`. Tắt **Hoa hồng** thì ẩn ô định mức và hoa hồng ở cả ba trang, định mức đã lưu giữ nguyên.
