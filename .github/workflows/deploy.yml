@@ -1,18 +1,44 @@
 name: Deploy to cPanel
 
+# Mỗi lần push main: build 1 lần, deploy lên cả 2 web (chạy song song, độc lập).
+# Nút Run workflow: chọn deploy Cả 2 web / Web 1 / Web 2.
+# Secrets web 1: FTP_SERVER, FTP_USERNAME, FTP_PASSWORD, APP_URL, DEPLOY_TOKEN
+# Secrets web 2: như trên, thêm đuôi _2 (FTP_SERVER_2, ...)
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      target:
+        description: 'Deploy lên web nào'
+        type: choice
+        options: ['Cả 2 web', 'Web 1', 'Web 2']
+        default: 'Cả 2 web'
 
 concurrency:
   group: deploy
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
+    outputs:
+      sites: ${{ steps.sites.outputs.sites }}
     steps:
+      - name: Chọn web cần deploy
+        id: sites
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          web1='{"name":"Web 1","suffix":""}'
+          web2='{"name":"Web 2","suffix":"_2"}'
+          case "$TARGET" in
+            "Web 1") echo "sites=[$web1]" >> "$GITHUB_OUTPUT" ;;
+            "Web 2") echo "sites=[$web2]" >> "$GITHUB_OUTPUT" ;;
+            *)       echo "sites=[$web1,$web2]" >> "$GITHUB_OUTPUT" ;;
+          esac
+
       - name: Lấy mã nguồn
         uses: actions/checkout@v5
 
@@ -41,18 +67,59 @@ jobs:
         # Đã loại trừ file deploy-helper.php khỏi file zip để xử lý tải lên riêng
         run: zip -rq deploy.zip . -x "**/.git/**" "**/.github/**" "**/node_modules/**" "tests/**" ".env*" "public/hot" "deploy-helper.php"
 
+      - name: Lưu bản build cho các web
+        uses: actions/upload-artifact@v7
+        with:
+          name: ban-build
+          path: |
+            deploy.zip
+            deploy-helper.php
+          compression-level: 0
+          retention-days: 1
+
+  deploy:
+    name: Deploy ${{ matrix.site.name }}
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      # Một web lỗi thì web kia vẫn chạy tiếp
+      fail-fast: false
+      matrix:
+        site: ${{ fromJSON(needs.build.outputs.sites) }}
+    env:
+      SUFFIX: ${{ matrix.site.suffix }}
+      FTP_SERVER: ${{ secrets[format('FTP_SERVER{0}', matrix.site.suffix)] }}
+      FTP_USERNAME: ${{ secrets[format('FTP_USERNAME{0}', matrix.site.suffix)] }}
+      FTP_PASSWORD: ${{ secrets[format('FTP_PASSWORD{0}', matrix.site.suffix)] }}
+      APP_URL: ${{ secrets[format('APP_URL{0}', matrix.site.suffix)] }}
+      DT: ${{ secrets[format('DEPLOY_TOKEN{0}', matrix.site.suffix)] }}
+    steps:
+      - name: Kiểm tra secrets
+        run: |
+          missing=""
+          [ -n "$FTP_SERVER" ]   || missing="$missing FTP_SERVER$SUFFIX"
+          [ -n "$FTP_USERNAME" ] || missing="$missing FTP_USERNAME$SUFFIX"
+          [ -n "$FTP_PASSWORD" ] || missing="$missing FTP_PASSWORD$SUFFIX"
+          [ -n "$APP_URL" ]      || missing="$missing APP_URL$SUFFIX"
+          [ -n "$DT" ]           || missing="$missing DEPLOY_TOKEN$SUFFIX"
+          if [ -n "$missing" ]; then
+            echo "::error::Thiếu secrets trên GitHub:$missing"
+            exit 1
+          fi
+
+      - name: Lấy bản build
+        uses: actions/download-artifact@v8
+        with:
+          name: ban-build
+
       - name: Upload File ZIP lên thư mục gốc
-        run: curl -T deploy.zip --ssl-reqd --insecure -u "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" ftp://${{ secrets.FTP_SERVER }}/
+        run: curl -T deploy.zip --ssl-reqd --insecure -u "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER/"
 
       - name: Upload File Helper thẳng vào thư mục Public
         # Đẩy file này vào public/ để nó có thể được gọi thông qua domain
-        run: curl -T deploy-helper.php --ssl-reqd --ftp-create-dirs --insecure -u "${{ secrets.FTP_USERNAME }}:${{ secrets.FTP_PASSWORD }}" ftp://${{ secrets.FTP_SERVER }}/public/deploy-helper.php
+        run: curl -T deploy-helper.php --ssl-reqd --ftp-create-dirs --insecure -u "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER/public/deploy-helper.php"
 
       - name: Gọi File Helper kích hoạt quá trình
-        env:
-          DT: ${{ secrets.DEPLOY_TOKEN }}
-          APP_URL: ${{ secrets.APP_URL }}
-        if: ${{ env.DT != '' && env.APP_URL != '' }}
         run: |
           sleep 3
           for i in 1 2 3; do

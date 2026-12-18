@@ -166,7 +166,7 @@ Attendance (Chấm công) -> chỉ Core (Setting, StaffDirectory, Notifier, Xlsx
 | 7 | Tailwind 4, PrimeVue 4, Inertia 3 | PrimeVue 5 yêu cầu key; Tailwind 4 khớp bộ khung Laravel 13 |
 | 8 | Font tự host, chỉ giao diện sáng | Nhanh, ổn định; giảm phạm vi |
 | 9 | Khách đăng nhập bằng guard `customer` riêng, `/portal/login` riêng | Tách hẳn quyền nhân viên |
-| 10 | Deploy: GitHub Actions build -> FTP zip -> `deploy-helper.php` chạy migrate + `pos:sync` | cPanel không SSH/Node |
+| 10 | Deploy: GitHub Actions build -> FTP zip -> `deploy-helper.php` chạy migrate + `pos:sync`. Từ 18/12/2026 build 1 lần rồi deploy song song lên mọi web (mỗi cửa hàng 1 bản cài riêng, secrets theo đuôi `_2`), một web lỗi không chặn web kia | cPanel không SSH/Node; chị Ngọc chọn mỗi cửa hàng 1 bản cài riêng |
 | 11 | Tên cửa hàng mặc định "Pos" | Theo yêu cầu |
 | 12 | Inventory: bỏ "huỷ phiếu"; sai thì lập phiếu ngược hoặc kiểm kho | Huỷ phiếu kéo theo tồn âm, lệch giá vốn bình quân; shop nhỏ hiếm dùng |
 | 13 | Số tồn cache ở `stock_levels` (Inventory), không thêm cột vào `products` | Giữ ranh giới module; khóa dòng tồn không khóa dòng sản phẩm |
@@ -335,10 +335,12 @@ Attendance (Chấm công) -> chỉ Core (Setting, StaffDirectory, Notifier, Xlsx
 
 ## 12. Deploy cPanel
 
-1. Push lên nhánh `main` -> `.github/workflows/deploy.yml`: cài PHP 8.4, `composer install --no-dev`, `npm ci && npm run build`, nén `deploy.zip`, tải lên bằng FTP, tải `deploy-helper.php` vào `public/`.
+1. Push lên nhánh `main` -> `.github/workflows/deploy.yml`: job `build` cài PHP 8.4, `composer install --no-dev`, `npm ci && npm run build`, nén `deploy.zip`, lưu thành bản build (artifact, giữ 1 ngày). Job `deploy` chạy song song cho từng web (Web 1, Web 2): tải zip lên bằng FTP, tải `deploy-helper.php` vào `public/`. `fail-fast: false` nên một web lỗi thì web kia vẫn cập nhật.
 2. Workflow gọi `POST /deploy-helper.php` (header `X-Deploy-Token`, khớp `DEPLOY_TOKEN` trong `.env` trên server): giải nén, xoá cache, `migrate --force`, `pos:sync`, rồi tự xoá.
-3. Secrets GitHub: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, `DEPLOY_TOKEN`, `APP_URL`.
+3. Secrets GitHub (Settings > Secrets and variables > Actions): Web 1 `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, `DEPLOY_TOKEN`, `APP_URL`; Web 2 cùng tên thêm đuôi `_2`. Thiếu secret nào thì lượt của web đó dừng ngay ở bước "Kiểm tra secrets" và ghi tên secret thiếu.
 4. Production `.env`: `APP_ENV=production`, `APP_DEBUG=false`, `SESSION_DRIVER=database` (hoặc file), `QUEUE_CONNECTION=database`/`sync`, `CACHE_STORE=file`.
+5. Chạy tay: Actions > Deploy to cPanel > Run workflow, chọn Cả 2 web / Web 1 / Web 2. Commit có `[skip ci]` trong lời nhắn thì push không tự deploy.
+6. Thêm web mới (làm 1 lần): database riêng; `.env` riêng ở thư mục gốc app (`APP_KEY` mới, `DEPLOY_TOKEN` trùng secret của web đó); document root trỏ vào `public/`, FTP mở ra thư mục gốc app; PHP 8.4 + zip. Lần deploy đầu `pos:sync` tạo tài khoản `admin` / `admin`, bắt đổi mật khẩu khi đăng nhập. Web thứ 3: thêm 1 dòng ở bước "Chọn web cần deploy", thêm lựa chọn ở `workflow_dispatch`, secrets đuôi `_3`.
 - Thông báo theo giờ: cPanel > Cron Jobs > "Once Per Five Minutes", lệnh lấy ở Cài đặt > Thông báo > Giờ gửi (`php .../artisan pos:notify`). Không có thì vẫn chạy bằng cron giả khi có người mở app; riêng **nhắc chấm công trước giờ vào** (#102) cần Cron Jobs mới đúng giờ vì sáng sớm thường chưa ai mở app.
 
 
