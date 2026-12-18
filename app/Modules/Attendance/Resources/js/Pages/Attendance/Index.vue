@@ -110,7 +110,8 @@ const action = computed(() => {
     const t = props.today;
     if (props.me.mode === 'daily') {
         const done = t.records.find((r) => r.status !== 'rejected');
-        return t.next === 'done' ? { kind: 'done', label: `Đã chấm vào ${done?.in.at ?? ''}`.trim() } : { kind: 'in', label: 'Chấm công vào' };
+        // Chấm 1 lần/ngày: không có vào / ra nên nút chỉ ghi "Chấm công" (quyết định #112)
+        return t.next === 'done' ? { kind: 'done', label: done?.in.at ? `Đã chấm công lúc ${done.in.at}` : 'Đã chấm công' } : { kind: 'in', label: 'Chấm công' };
     }
     if (t.next === 'out') {
         const at = t.records.find((r) => r.id === t.open_id)?.in.at ?? '';

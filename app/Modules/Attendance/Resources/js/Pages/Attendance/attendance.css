@@ -12,37 +12,33 @@
 .is-bad { color: #b91c1c !important; }
 .is-warn { color: #b45309; }
 
-/* ---- Trang Chấm công (theo bản thiết kế đã chốt 17/12/2026) ----
+/* ---- Trang Chấm công ----
+   Nền trang dùng nền chung của app, thẻ trắng viền xám nhạt (bỏ tông be của bản thiết kế 17/12/2026, quyết định #111).
    Màu riêng của trang đặt thành biến --cc-*: muốn đổi sang màu chủ đề chỉ cần sửa ở đây
    (vd --cc-green: var(--p-primary-700); --cc-green-soft: var(--app-primary-soft)). */
 .cc-page,
-.app-content:has(> .cc-home),
 .cc-cal-sheet {
-    --cc-bg: #f7f4ee;          /* nền trang, ô số liệu */
+    --cc-bg: #f4f5f7;          /* ô số liệu, lời thú: xám nhạt trung tính */
     --cc-text: #24302a;
     --cc-text-2: #4a554f;      /* chữ phụ đậm */
     --cc-muted: #5b6660;       /* chữ phụ */
     --cc-green: #2f6b4f;       /* màu chính */
     --cc-green-hover: #1f4d38;
     --cc-green-soft: #e8f2ec;  /* nền xanh nhạt */
-    --cc-line: #e6e0d4;        /* viền thẻ */
+    --cc-line: var(--app-line); /* viền thẻ, ô lịch trống: xám nhạt như các trang khác */
     --cc-card: #fff;
     --cc-done: #5d7d6b;        /* nút đã chấm */
-    --cc-lock: #e9e5dc;        /* nút đang khóa */
+    --cc-lock: #e5e8eb;        /* nút đang khóa */
     --cc-warn-bg: #fbe8c8;
     --cc-warn: #7a4e06;
     --cc-bad-bg: #f7d9d3;
     --cc-bad: #8a2e1e;
-    --cc-grey-bg: #ece9e3;
+    --cc-grey-bg: #e9ecef;     /* ngày cửa hàng nghỉ, chip chờ */
     --cc-grey: #4f5a55;
     --cc-trip-bg: #dbeafe;     /* ngày công tác: nền xanh dương, giống Bảng công */
     --cc-trip: #1e40af;
 }
-.app-content:has(> .cc-home) { background: var(--cc-bg); border-radius: 1.25rem 1.25rem 0 0; }
-.cc-home {
-    gap: 0.875rem;
-    color: var(--cc-text);
-}
+.cc-home { color: var(--cc-text); }
 @media (max-width: 767px) {
     .cc-home { max-width: 32.5rem; }
 }
@@ -93,8 +89,8 @@
 .cc-big:focus-visible { outline: 3px solid color-mix(in srgb, var(--cc-green) 45%, transparent); outline-offset: 3px; }
 .cc-big:disabled { cursor: default; }
 .cc-big.is-done { background: var(--cc-done); }
-.cc-big.is-locked { background: var(--cc-lock); color: #6b746f; }
-.cc-big.is-pick { border: 1px dashed #cfc8ba; font-size: 1rem; }
+.cc-big.is-locked { background: var(--cc-lock); color: #56616a; }
+.cc-big.is-pick { border: 1px dashed #b6bec5; font-size: 1rem; }
 .cc-act-sub { margin: -0.25rem 0 0; color: var(--cc-text-2); font-size: 0.8125rem; font-weight: 600; }
 .cc-meta { margin: 0; color: var(--cc-muted); font-size: 0.8125rem; line-height: 1.45; }
 .cc-half-note { margin: 0.4rem 0 0; font-size: 0.82rem; color: var(--app-muted); }
@@ -151,17 +147,18 @@
 .cc-cal-week { margin-bottom: 0.25rem; color: var(--cc-muted); font-size: 0.6875rem; font-weight: 700; text-align: center; }
 .cc-cal-day {
     position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0.0625rem; width: 100%; min-height: 3.5rem;
-    padding: 0.25rem 0.1875rem; border: 1px solid transparent; border-radius: 0.625rem; background: var(--cc-bg); color: var(--cc-text);
+    padding: 0.25rem 0.1875rem; border: 1px solid var(--cc-line); border-radius: 0.625rem; background: #fff; color: var(--cc-text);
     font: inherit; text-align: left; font-variant-numeric: tabular-nums; cursor: pointer;
 }
 button.cc-cal-day:hover { filter: brightness(0.96); }
 .cc-cal-day:focus-visible { outline: 2px solid var(--cc-green); outline-offset: 1px; }
+.cc-cal-day:is(.is-ontime, .is-late, .is-absent, .is-off, .is-away) { border-color: transparent; } /* ô có màu thì không cần viền */
 .cc-cal-day.is-ontime { background: #dcefe3; color: #1f5c3d; }
 .cc-cal-day.is-late { background: var(--cc-warn-bg); color: var(--cc-warn); }
 .cc-cal-day.is-absent { background: var(--cc-bad-bg); color: var(--cc-bad); }
 .cc-cal-day.is-off { background: var(--cc-grey-bg); color: var(--cc-grey); }
 .cc-cal-day.is-away { background: var(--cc-trip-bg); color: var(--cc-trip); }
-.cc-cal-day.is-future { background: transparent; border-color: var(--cc-line); color: var(--cc-muted); cursor: default; }
+.cc-cal-day.is-future { background: #fff; border-color: var(--cc-line); color: var(--cc-muted); cursor: default; }
 .cc-cal-day.is-future.is-off { background: var(--cc-grey-bg); border-color: transparent; }
 .cc-cal-day.is-today { border: 2px solid var(--cc-text); }
 .cc-cal-day.is-pending { border: 1.5px dashed currentColor; }
@@ -269,9 +266,6 @@ button.cc-cal-day:hover { filter: brightness(0.96); }
     .cc-cal-week { font-size: 0.75rem; }
     .cc-cal-week, .cc-cal-grid { gap: 0.375rem; }
 }
-@media (max-width: 767px) {
-    .cc-home { padding-inline: 0.75rem; }
-}
 /* Người không cần chấm công: từ máy tính thẻ thú rộng hết trang, bên trong chia 2 cột (pet/pet.css .pc-cols) */
 @media (min-width: 1024px) {
     .cc-home.is-auto .pc-card, .cc-home.is-auto .cc-auto-note { max-width: none; }
@@ -279,7 +273,7 @@ button.cc-cal-day:hover { filter: brightness(0.96); }
 /* Màn rộng: thẻ chấm công + thẻ thú xếp dọc cột trái, lịch cột phải; Theo ngày cả hàng bên dưới */
 @media (min-width: 1200px) {
     .cc-home { grid-template-columns: minmax(22rem, 2fr) minmax(0, 3fr); }
-    .cc-home:not(.is-auto) > .cc-left { grid-column: 1; display: flex; flex-direction: column; gap: 0.875rem; }
+    .cc-home:not(.is-auto) > .cc-left { grid-column: 1; display: flex; flex-direction: column; gap: var(--app-gap-card); }
     .cc-home:not(.is-auto) > .cc-left > * { max-width: none; }
     .cc-home > .cc-cal { grid-column: 2; align-self: stretch; }
     /* Lịch cao bằng cột trái: các hàng ngày giãn đều, không để khoảng trống dưới lịch */
@@ -569,7 +563,7 @@ td.is-rejected .cc-cell-in { text-decoration: line-through; }
 .cc-ok { margin: 0.5rem 0 0; color: #166534; font-size: 0.88rem; font-weight: 600; }
 .cc-geo-state { margin: 0 0 var(--app-gap-sm); }
 .cc-block { display: flex; gap: 0.45rem; align-items: flex-start; margin: 0.6rem 0 0; padding: 0.55rem 0.75rem; border-radius: 0.75rem; background: rgba(217, 119, 6, 0.1); color: #92400e; font-size: 0.9rem; line-height: 1.4; }
-.cc-hero .cc-block { width: 100%; margin: 0; background: #fff8e6; color: var(--cc-warn); font-size: 0.8125rem; text-align: left; }
+.cc-hero .cc-block { width: 100%; margin: 0; background: var(--cc-bg); color: var(--cc-text-2); font-size: 0.8125rem; text-align: left; }
 .cc-block .pi { margin-top: 0.15rem; }
 .cc-geo-src { width: 100%; max-width: 26rem; }
 .cc-geo-src .p-select-label { white-space: normal; } /* điện thoại: xuống dòng thay vì cắt "…" */

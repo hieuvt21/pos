@@ -46,14 +46,28 @@ final class PetCatalog
         'hard' => ['label' => 'Khó', 'absent' => 35, 'late' => 15, 'partial' => 8, 'note' => 'Trừ nặng: vắng −35, muộn −15.'],
     ];
 
-    /** Cây may mắn cả năm (trước gọi là cây Tết). Thứ tự = vòng xoay khi cả tiệm trồng chung một cây (2027 Đào, 2028 Mai ...). */
+    /**
+     * Cây may mắn cả năm (trước gọi là cây Tết). Thứ tự = vòng xoay khi cả tiệm trồng chung một cây (2027 Đào, 2028 Mai ... 2036 Sung),
+     * nên cây mới luôn thêm vào cuối. `type`: flower (ra hoa), fruit (ra quả), leaf (chơi lá) quyết định tên hai mốc cuối (TREE_STAGES).
+     */
     public const TREES = [
-        'dao' => ['name' => 'Đào', 'fruit' => false],
-        'mai' => ['name' => 'Mai', 'fruit' => false],
-        'quat' => ['name' => 'Quất', 'fruit' => true],
-        'lan' => ['name' => 'Lan hồ điệp', 'fruit' => false],
-        'cuc' => ['name' => 'Cúc mâm xôi', 'fruit' => false],
-        'buoi' => ['name' => 'Bưởi', 'fruit' => true],
+        'dao' => ['name' => 'Đào', 'type' => 'flower'],
+        'mai' => ['name' => 'Mai', 'type' => 'flower'],
+        'quat' => ['name' => 'Quất', 'type' => 'fruit'],
+        'lan' => ['name' => 'Lan hồ điệp', 'type' => 'flower'],
+        'cuc' => ['name' => 'Cúc mâm xôi', 'type' => 'flower'],
+        'buoi' => ['name' => 'Bưởi', 'type' => 'fruit'],
+        'kimtien' => ['name' => 'Kim tiền', 'type' => 'leaf'],
+        'truc' => ['name' => 'Trúc phú quý', 'type' => 'leaf'],
+        'hoagiay' => ['name' => 'Hoa giấy', 'type' => 'flower'],
+        'sung' => ['name' => 'Sung', 'type' => 'fruit'],
+    ];
+
+    /** Tên 5 mốc của cây: ba mốc đầu giống nhau, hai mốc cuối theo kiểu cây. */
+    public const TREE_STAGES = [
+        'flower' => ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra nụ', 'Nở rộ'],
+        'fruit' => ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra quả xanh', 'Trĩu quả'],
+        'leaf' => ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra chồi lộc', 'Sum suê'],
     ];
 
     public const TREE_FIRST_YEAR = 2027;
@@ -84,12 +98,24 @@ final class PetCatalog
         return self::TREES[$key]['name'] ?? $key;
     }
 
-    /** Tên giai đoạn cây: quất, bưởi ra quả thay vì ra hoa. */
+    /** Tên giai đoạn cây theo kiểu cây (hoa, quả, lá). */
     public static function treeStage(string $tree, int $stage): string
     {
-        $fruit = self::TREES[$tree]['fruit'] ?? false;
+        return self::TREE_STAGES[self::TREES[$tree]['type'] ?? 'flower'][$stage] ?? '';
+    }
 
-        return [0 => 'Hạt giống', 1 => 'Nảy mầm', 2 => 'Cây non', 3 => $fruit ? 'Ra quả xanh' : 'Ra nụ', 4 => $fruit ? 'Trĩu quả' : 'Nở rộ'][$stage] ?? '';
+    /**
+     * Tên 5 mốc chung cho các cây đang hiện ở Vườn thú: khác kiểu thì ghép, vd "Ra nụ / Ra quả xanh".
+     *
+     * @param  list<string|null>  $trees  bỏ qua người chưa chọn cây; không có cây nào thì ghi đủ các kiểu
+     * @return list<string>
+     */
+    public static function treeStageNames(array $trees): array
+    {
+        $types = array_unique(array_filter(array_map(fn ($k) => self::TREES[$k ?? '']['type'] ?? null, $trees)));
+        $lists = $types ? array_intersect_key(self::TREE_STAGES, array_flip($types)) : self::TREE_STAGES;
+
+        return array_map(fn (int $i) => implode(' / ', array_unique(array_column($lists, $i))), array_keys(self::TREE_STEPS));
     }
 
     /** Cây của cả tiệm năm `$year` khi trồng chung (xoay vòng theo thứ tự TREES). */

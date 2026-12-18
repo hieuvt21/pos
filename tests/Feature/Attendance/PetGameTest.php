@@ -94,7 +94,8 @@ it('lộc cây may mắn: trưởng thành +3, không muộn +2, Thú nhỡ +1, 
 
     expect(PetGame::treeSteps(1))->toBe([0, 5, 15, 30, 52])
         ->and(PetGame::treeSteps(7))->toBe([0, 3, 8, 15, 26]);
-    expect(PetCatalog::sharedTree(2027))->toBe('dao')->and(PetCatalog::sharedTree(2032))->toBe('buoi')->and(PetCatalog::sharedTree(2033))->toBe('dao');
+    expect(PetCatalog::sharedTree(2027))->toBe('dao')->and(PetCatalog::sharedTree(2032))->toBe('buoi')
+        ->and(PetCatalog::sharedTree(2033))->toBe('kimtien')->and(PetCatalog::sharedTree(2036))->toBe('sung')->and(PetCatalog::sharedTree(2037))->toBe('dao');
 });
 
 it('thẻ thú trên trang Chấm công: lớn theo ngày đi làm, 7 ngày qua', function () {
@@ -274,6 +275,33 @@ it('Vườn thú: tên ngắn trên đầu thú (trùng thì thêm chữ đầu,
             ->where('pets', fn ($pets) => collect($pets)->pluck('short', 'name')->only(['Lê Thị An', 'Thu ngân Lan', 'Quản lý Hà'])->sortKeys()->all()
                 === ['Lê Thị An' => 'An (L.T.)', 'Quản lý Hà' => 'Hà', 'Thu ngân Lan' => 'Lan'])
             ->where('trees', fn ($trees) => collect($trees)->firstWhere('user_id', $an->id)['short'] === 'An (N.V.)'));
+});
+
+it('cây may mắn có 10 loại, tên mốc theo kiểu hoa / quả / lá, cây nào cũng có hình vẽ', function () {
+    expect(array_keys(PetCatalog::TREES))->toBe(['dao', 'mai', 'quat', 'lan', 'cuc', 'buoi', 'kimtien', 'truc', 'hoagiay', 'sung'])
+        ->and(PetCatalog::treeOptions())->toHaveCount(10);
+    foreach (['dao' => ['Ra nụ', 'Nở rộ'], 'hoagiay' => ['Ra nụ', 'Nở rộ'], 'buoi' => ['Ra quả xanh', 'Trĩu quả'], 'sung' => ['Ra quả xanh', 'Trĩu quả'],
+        'kimtien' => ['Ra chồi lộc', 'Sum suê'], 'truc' => ['Ra chồi lộc', 'Sum suê']] as $tree => [$three, $four]) {
+        expect(array_map(fn ($i) => PetCatalog::treeStage($tree, $i), range(0, 4)))->toBe(['Hạt giống', 'Nảy mầm', 'Cây non', $three, $four]);
+    }
+    // Dòng mốc lộc ở Vườn thú: theo kiểu các cây đang hiện, khác kiểu thì ghép, chưa ai chọn thì ghi đủ
+    expect(PetCatalog::treeStageNames(['kimtien', null, 'truc']))->toBe(['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra chồi lộc', 'Sum suê'])
+        ->and(PetCatalog::treeStageNames(['sung', 'dao'])[4])->toBe('Nở rộ / Trĩu quả')
+        ->and(PetCatalog::treeStageNames([null])[3])->toBe('Ra nụ / Ra quả xanh / Ra chồi lộc');
+
+    $art = file_get_contents(app_path('Modules/Attendance/Resources/js/Pages/Attendance/pet/treeArt.js'));
+    foreach (PetCatalog::TREES as $key => $t) {
+        expect($art)->toContain("    {$key}: { name: '{$t['name']}'");
+    }
+
+    // Nhân viên chọn được cây mới, Vườn thú và Cài đặt game hiện theo
+    $this->actingAs($this->cashier)->post(route('attendance.garden.tree'), ['tree' => 'kimtien'])->assertSessionHas('success');
+    $this->actingAs($this->cashier)->get(route('attendance.index'))
+        ->assertInertia(fn ($page) => $page->has('pet.trees', 10)->where('pet.tree.name', 'Kim tiền')->where('pet.tree.next.name', 'Nảy mầm'));
+    $this->actingAs($this->cashier)->get(route('attendance.garden'))
+        ->assertInertia(fn ($page) => $page->where('treeStages', ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra chồi lộc', 'Sum suê']));
+    $this->actingAs($this->manager)->get(route('attendance.settings.pet'))
+        ->assertInertia(fn ($page) => $page->has('trees', 10)->where('sharedOrder', fn ($text) => str_ends_with($text, '2032 Bưởi, 2033 Kim tiền, 2034 Trúc phú quý, 2035 Hoa giấy, 2036 Sung')));
 });
 
 it('cây may mắn: tự chọn khi còn hạt giống, cả tiệm chung thì không chọn; lộc cộng khi tháng đã chốt', function () {

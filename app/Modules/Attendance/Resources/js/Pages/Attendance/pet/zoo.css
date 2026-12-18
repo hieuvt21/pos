@@ -82,7 +82,7 @@
 /* ---- Thẻ chi tiết ---- */
 .zs-panel {
     position: absolute; z-index: 3000; max-height: min(28rem, 70vh); overflow-y: auto; padding: 0.875rem 1rem;
-    border: 1px solid var(--cc-line, #e6e0d4); border-radius: 1rem; background: #fff; box-shadow: 0 12px 32px rgba(36, 48, 42, 0.18);
+    border: 1px solid #e6e0d4; border-radius: 1rem; background: #fff; box-shadow: 0 12px 32px rgba(36, 48, 42, 0.18);
 }
 .zs-panel:focus-visible { outline: 2px solid var(--cc-green, #2f6b4f); outline-offset: 2px; }
 .zs-panel .zs-info-who { padding-right: 2rem; }

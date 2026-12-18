@@ -20,6 +20,7 @@ const props = defineProps({
     treeOn: { type: Boolean, default: true },
     sharedTree: { type: String, default: null },
     treeSteps: { type: Array, default: () => [0, 5, 15, 30, 52] },
+    treeStages: { type: Array, default: () => [] }, // tên 5 mốc theo kiểu các cây đang hiện (hoa / quả / lá)
     collection: { type: Array, default: () => [] },
     frames: { type: Array, default: () => [] },
     all: { type: Boolean, default: true },
@@ -28,10 +29,8 @@ const props = defineProps({
 
 const frameList = computed(() => [...props.frames].reverse());
 const year = computed(() => props.month.ym.slice(0, 4));
-const stepText = computed(() => {
-    const [, a, b, c, d] = props.treeSteps;
-    return `Nảy mầm ${a} · Cây non ${b} · Ra nụ ${c} · Nở rộ ${d}`;
-});
+// "Nảy mầm 5 · Cây non 15 · Ra nụ / Ra quả xanh 30 · …" (mốc đầu 0 lộc là hạt giống, không cần ghi)
+const stepText = computed(() => props.treeStages.map((name, i) => `${name} ${props.treeSteps[i]}`).slice(1).join(' · '));
 const BADGE_TEXT = { missed: 'Chưa đạt', now: 'Đang nuôi', future: '?', none: '–' };
 </script>
 

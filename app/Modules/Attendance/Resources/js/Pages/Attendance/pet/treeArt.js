@@ -1,5 +1,5 @@
 /* eslint-disable */
-// Vẽ cây Tết (đào, mai, quất, lan hồ điệp, cúc mâm xôi, bưởi) bằng vector. Chuyển từ bản vẽ đã chốt (ban-ve/CayTet.dc.html).
+// Vẽ cây may mắn (đào, mai, quất, lan hồ điệp, cúc mâm xôi, bưởi, kim tiền, trúc phú quý, hoa giấy, sung) bằng vector. Chuyển từ bản vẽ đã chốt (ban-ve/CayTet.dc.html).
 // Trả về các lớp hình {d, f, k, w, o} trong khung 120×120. Thêm cây mới = thêm một mục ở PAL + phần vẽ.
 export function treeArt(props) {
   var tr = props.tree || 'dao';
@@ -14,11 +14,15 @@ export function treeArt(props) {
     quat: { name: 'Quất', fruit: '#FF9B21', fruitK: '#C2650E', fruitL: '#FFC36B', green: '#C9E27A', trunk: '#6A4A35', trunkK: '#40291D', trunkL: '#957461', leaf: '#3E9150', leafK: '#26633A', leafL: '#63B067', leafH: '#8FD07A', pot: '#2F5E9E', potK: '#1C3C6A', potD: '#264E86', potP: '#F2C14E', tag: '#FF9B21' },
     lan: { name: 'Lan hồ điệp', petal: '#E86CB8', petalL: '#FBD0EA', petalK: '#A63680', vein: '#C24A9C', center: '#9C1F6E', lip: '#A3206F', bud: '#EAA2D0', leaf: '#3F8F4E', leafK: '#286036', leafL: '#7CC27A', stake: '#C9A46A', pot: '#FBFAF6', potK: '#B8902C', potD: '#ECE4D2', potP: '#D9A93A' },
     cuc: { name: 'Cúc mâm xôi', petal: '#FFCB2E', petalL: '#FFE58A', petalD: '#EFA816', petalK: '#C98A0A', center: '#E07A10', bud: '#C7D65A', budK: '#7E9A2E', leaf: '#4E9A3E', leafK: '#2F6A2A', leafL: '#74B656', leafH: '#A6D67A', pot: '#3E8A6A', potK: '#22563F', potD: '#2F7056', potP: '#F2C14E' },
+    kimtien: { name: 'Kim tiền', leaf: '#3E8E4A', leafK: '#1D5229', pot: '#FBF7EC', potK: '#B8902C', potD: '#EDE3CC', potP: '#D9A93A' },
+    truc: { name: 'Trúc phú quý', leaf: '#5FB255', leafK: '#2A6B31', pot: '#6FB3A4', potK: '#2F6E62', potD: '#5A9C8E', potP: '#F4F1EA' },
+    hoagiay: { name: 'Hoa giấy', petal: '#C2188A', petalL: '#EC6BC0', petalK: '#7A0E56', vein: '#9A1270', center: '#FFF6DE', bud: '#E46BAA', calyx: '#6F8F3A', trunk: '#6A4A3A', trunkK: '#3E271C', trunkL: '#9A7562', leaf: '#6DB050', leafK: '#3F7A2C', pot: '#6B3A7A', potK: '#3F1F4A', potD: '#57306A', potP: '#F2C14E', bract: true },
+    sung: { name: 'Sung', fruit: '#B8344E', fruitK: '#701A2C', fruitL: '#E9788E', green: '#A9C95C', trunk: '#7A6250', trunkK: '#45352A', trunkL: '#A68F7C', leaf: '#3F9450', leafK: '#25603A', leafL: '#5EAE62', leafH: '#9AD486', pot: '#8A5A2E', potK: '#4E3016', potD: '#734A24', potP: '#F2C14E' },
     buoi: { name: 'Bưởi', fruit: '#E2D24A', fruitK: '#8C861C', fruitL: '#F7EFA6', green: '#B9D86E', trunk: '#6A4A35', trunkK: '#40291D', trunkL: '#957461', leaf: '#3A8A4A', leafK: '#235F33', leafL: '#5CA866', leafH: '#8CCB78', pot: '#C4703F', potK: '#7A3E1E', potD: '#A85A30', potP: '#F3D9A8' }
   };
   if (!PAL[tr]) tr = 'dao';
   var c = PAL[tr];
-  var STAGES = { dao: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra nụ', 'Nở rộ'], mai: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra nụ', 'Nở rộ'], quat: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra quả xanh', 'Trĩu quả'], lan: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra nụ', 'Nở rộ'], cuc: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra nụ', 'Nở rộ'], buoi: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra quả xanh', 'Trĩu quả'] };
+  var STAGES = { dao: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra nụ', 'Nở rộ'], mai: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra nụ', 'Nở rộ'], quat: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra quả xanh', 'Trĩu quả'], lan: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra nụ', 'Nở rộ'], cuc: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra nụ', 'Nở rộ'], buoi: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra quả xanh', 'Trĩu quả'], kimtien: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra chồi lộc', 'Sum suê'], truc: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra chồi lộc', 'Sum suê'], hoagiay: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra nụ', 'Nở rộ'], sung: ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra quả xanh', 'Trĩu quả'] };
 
   function f1(n) { return Math.round(n * 10) / 10; }
   function E(cx, cy, rx, ry) { return 'M' + f1(cx - rx) + ' ' + f1(cy) + 'a' + f1(rx) + ' ' + f1(ry) + ' 0 1 0 ' + f1(2 * rx) + ' 0a' + f1(rx) + ' ' + f1(ry) + ' 0 1 0 ' + f1(-2 * rx) + ' 0Z'; }
@@ -54,7 +58,7 @@ export function treeArt(props) {
     return 'M' + P(0, 0) + 'Q' + P(len * 0.45, w * 1.3) + ' ' + P(len, 0) + 'Q' + P(len * 0.45, -w * 1.3) + ' ' + P(0, 0) + 'Z';
   }
   // Số giả ngẫu nhiên cố định theo loài cây, để mỗi lần vẽ đều giống nhau
-  var seed = { dao: 7, mai: 13, quat: 29, lan: 41, cuc: 53, buoi: 67 }[tr] || 11;
+  var seed = { dao: 7, mai: 13, quat: 29, lan: 41, cuc: 53, buoi: 67, kimtien: 71, truc: 83, hoagiay: 97, sung: 101 }[tr] || 11;
   function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
   function mk(d, f, k, w, o) { return { d: d, f: f || 'none', k: k || 'none', w: w || 0, o: o == null ? 1 : o }; }
 
@@ -84,6 +88,18 @@ export function treeArt(props) {
     // Chậu đất nung, hoa văn chữ chi
     pot.push(mk('M35.6 89H84.4M38 99H82', 'none', c.potP, 1.3, 0.85));
     pot.push(mk('M38.4 95l3.6 -3l3.6 3l3.6 -3l3.6 3l3.6 -3l3.6 3l3.6 -3l3.6 3l3.6 -3l3.6 3l3.6 -3', 'none', c.potP, 1.2, 0.85));
+  } else if (tr === 'kimtien') {
+    // Chậu sứ ngà, hoa văn đồng xu vàng
+    pot.push(mk('M35.6 88.6H84.4M38.4 99.6H81.6', 'none', c.potP, 1.2));
+    [44, 52, 60, 68, 76].forEach(function (x) { pot.push(mk(E(x, 94, 2.6, 2.6), '#F2C14E', '#B07A12', 0.8)); pot.push(mk('M' + (x - 0.8) + ' 93.2h1.6v1.6h-1.6Z', '#B07A12')); });
+  } else if (tr === 'truc') {
+    // Chậu men ngọc, sóng trắng
+    pot.push(mk('M35.6 89H84.4', 'none', c.potP, 1.2, 0.9));
+    pot.push(mk('M38 95q3.6 -3 7.2 0q3.6 3 7.2 0q3.6 -3 7.2 0q3.6 3 7.2 0q3.6 -3 7.2 0q3.6 3 7.2 0', 'none', c.potP, 1.3, 0.9));
+  } else if (tr === 'hoagiay') {
+    // Chậu men tím mận, chấm vàng
+    pot.push(mk('M35.6 89H84.4M37.4 97H82.6', 'none', c.potP, 1.2, 0.9));
+    [42, 48, 54, 60, 66, 72, 78].forEach(function (x) { pot.push(mk(E(x, 93, 1.2, 1.2), c.potP)); });
   } else {
     pot.push(mk('M35.6 89H84.4M37.4 97H82.6', 'none', c.potP, 1.6));
     [46, 60, 74].forEach(function (x) { pot.push(mk('M' + (x - 3.4) + ' 93a3.4 2.6 0 1 0 6.8 0a3.4 2.6 0 1 0 -6.8 0Z', 'none', c.potP, 1.3)); });
@@ -94,7 +110,7 @@ export function treeArt(props) {
   if (st >= 2 && tr === 'lan') {
     front.push(mk('M50 81.6C52 78.4 56 77.6 60 77.6C64 77.6 68 78.4 70 81.6C66 83 54 83 50 81.6Z', '#86A04E', '#5C7334', 0.8));
     front.push(mk('M53.6 80.2l2 -0.8M58.6 79.2l2.4 0.2M64 79.6l2 0.8', 'none', '#B98A5E', 1.2, 0.9));
-  } else if (st >= 2 && tr !== 'cuc') front.push(mk('M50 81.6C52 78.4 56 77.6 60 77.6C64 77.6 68 78.4 70 81.6C66 83 54 83 50 81.6Z', '#6E4A32', '#4A2F1F', 0.8));
+  } else if (st >= 2 && tr !== 'cuc' && tr !== 'truc') front.push(mk('M50 81.6C52 78.4 56 77.6 60 77.6C64 77.6 68 78.4 70 81.6C66 83 54 83 50 81.6Z', '#6E4A32', '#4A2F1F', 0.8));
   if (st === 4) {
     // Thiếp đỏ dán chậu
     front.push(mk('M60 86.6L66 92.6L60 98.6L54 92.6Z', '#D7332B', '#F2C14E', 1.4));
@@ -108,6 +124,9 @@ export function treeArt(props) {
     if (c.fruit) {
       front.push(mk(E(75, 64, 2.8, 2.8), c.fruit, c.fruitK, 0.9));
       front.push(mk('M75 61.2q1.6 -1.8 3.2 -1', 'none', c.leaf, 1.2));
+    } else if (!c.petal) {
+      front.push(mk(leafShape(72.6, 66, -50, 6, 2.2), c.leaf, c.leafK, 0.7));
+      front.push(mk(leafShape(77.4, 66, -130, 5, 1.9), c.leaf, c.leafK, 0.7));
     } else {
       for (var k = 0; k < 5; k++) { var a = (k * 72 - 90) * Math.PI / 180; front.push(mk(E(75 + Math.cos(a) * 1.8, 63.6 + Math.sin(a) * 1.8, 1.5, 1.5), c.petal, c.petalK, 0.5)); }
       front.push(mk(E(75, 63.6, 0.9, 0.9), c.center));
@@ -115,6 +134,7 @@ export function treeArt(props) {
   }
 
   function flower(cx, cy, r, rot) {
+    if (c.bract) { bract(cx, cy, r * 1.05, rot); return; }
     for (var k = 0; k < 5; k++) {
       var a = (rot + k * 72) * Math.PI / 180;
       T(E(cx + Math.cos(a) * r * 0.5, cy + Math.sin(a) * r * 0.5, r * 0.52, r * 0.52), c.petal, c.petalK, 0.7);
@@ -155,6 +175,12 @@ export function treeArt(props) {
     T(leafShape(60, 66.4, -30, 11, 3.6), c.leaf || '#8CC65A', c.leafK || '#5A8F34', 1.1);
     T('M54 63.4L58.4 65.6M66 63.4L61.6 65.6', 'none', c.leafK || '#5A8F34', 0.8, 0.6);
     tag();
+  } else if (tr === 'kimtien') {
+    drawKimTien();
+  } else if (tr === 'truc') {
+    drawTruc();
+  } else if (tr === 'sung' && st >= 3) {
+    drawSung();
   } else if (tr === 'quat' || (tr === 'buoi' && st >= 3)) {
     drawQuat();
   } else if (tr === 'lan') {
@@ -213,6 +239,9 @@ export function treeArt(props) {
     });
     spots.forEach(function (p, i) {
       var r = rnd();
+      if (c.bract) {
+        for (var lv = 0; lv < 2; lv++) T(leafShape(p[0], p[1], rnd() * 360, 6.4, 2.6), lv ? c.leaf : c.leafK, c.leafK, 0.6);
+      }
       if (st === 4) {
         if (r < 0.14) bud(p[0], p[1], -90 + (rnd() - 0.5) * 80);
         else flower(p[0], p[1], 4.8 + rnd() * 1.4, rnd() * 72);
@@ -467,6 +496,162 @@ export function treeArt(props) {
       }
     });
     if (st === 4) [[36, 38], [84, 34]].forEach(function (v) { lixi(v[0], v[1]); });
+  }
+
+
+  // ---- Cây may mắn thêm (18/12/2026): kim tiền, trúc phú quý, hoa giấy, sung ----
+
+  // Đồng xu vàng lỗ vuông treo bằng chỉ đỏ
+  function coin(x, y, len) {
+    T('M' + f1(x) + ' ' + f1(y) + 'v' + f1(len), 'none', '#C8261F', 0.8);
+    T(E(x, y + len + 3, 3, 3), '#F2C14E', '#B07A12', 0.9);
+    T('M' + f1(x - 1) + ' ' + f1(y + len + 2) + 'h2v2h-2Z', '#B07A12');
+    T(E(x - 1.1, y + len + 1.9, 0.9, 0.6), '#FFE9A6', null, 0, 0.9);
+  }
+
+  // Lá kim tiền: bầu dục dày, đầu hơi nhọn, bóng
+  function ktLeaf(x, y, a, len, w) {
+    var ar = a * Math.PI / 180, ux = Math.cos(ar), uy = Math.sin(ar), nx = -uy, ny = ux;
+    var P = function (u, v) { return f1(x + ux * u + nx * v) + ' ' + f1(y + uy * u + ny * v); };
+    T('M' + P(0, 0) + 'C' + P(len * 0.2, w * 1.25) + ' ' + P(len * 0.8, w * 1.2) + ' ' + P(len, 0) + 'C' + P(len * 0.8, -w * 1.2) + ' ' + P(len * 0.2, -w * 1.25) + ' ' + P(0, 0) + 'Z', '#2B7A3B', '#174A24', 0.9);
+    T('M' + P(len * 0.12, 0) + 'L' + P(len * 0.85, 0), 'none', '#1F5C2D', 0.5, 0.7);
+    T('M' + P(len * 0.25, -w * 0.55) + 'Q' + P(len * 0.5, -w * 0.85) + ' ' + P(len * 0.75, -w * 0.5), 'none', '#9BE08E', 0.9, 0.85);
+  }
+  // Kim tiền: nhiều cọng mọng mọc từ gốc, lá kép bóng xếp đôi hai bên
+  function drawKimTien() {
+    var stems = st === 2
+      ? [[53, 24, -14], [60, 31, 0], [67, 25, 14]]
+      : st === 3
+        ? [[49, 32, -26], [55, 42, -10], [61, 47, 4], [67, 40, 16], [72, 31, 28]]
+        : [[47, 38, -32], [52, 50, -16], [58, 58, -3], [63, 56, 8], [68, 48, 20], [73, 37, 32]];
+    stems.forEach(function (s) {
+      var bx = s[0], h = s[1], lean = s[2];
+      var tipX = bx + lean * 0.9, tipY = 80 - h;
+      var ctrl = [[bx, 80.6], [bx + lean * 0.15, 80 - h * 0.35], [bx + lean * 0.5, 80 - h * 0.7], [tipX, tipY]];
+      var t = tube(ctrl, 1.9, 1);
+      T(t.d, '#6E9A3E', '#3F6224', 0.9);
+      T(t.side, 'none', '#B4D67A', 0.8, 0.7);
+      var n = Math.max(2, Math.round(h / 11));
+      for (var j = 0; j < n; j++) {
+        var tt = 0.4 + 0.52 * j / Math.max(1, n - 1);
+        var p = along(ctrl, tt), q = along(ctrl, Math.min(1, tt + 0.06));
+        var dir = Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI;
+        [-1, 1].forEach(function (sd) { ktLeaf(p[0], p[1], dir + sd * 52, 10.4 - j * 0.5, 3.6 - j * 0.15); });
+      }
+      ktLeaf(tipX, tipY, -90 + lean * 0.7, 9.4, 3.3);
+    });
+    if (st >= 3) {
+      // Chồi non xoăn màu xanh nõn
+      [[57, 64, -7], [64, 66, 8]].forEach(function (v) {
+        T('M' + v[0] + ' 80.4Q' + (v[0] + v[2] * 0.4) + ' ' + (v[1] + 6) + ' ' + (v[0] + v[2] * 0.6) + ' ' + v[1], 'none', '#9CCB5A', 1.8);
+        T(leafShape(v[0] + v[2] * 0.6, v[1], -90 + v[2] * 4, 5.4, 2.2), '#B7E07A', '#7FAE45', 0.7);
+      });
+    }
+    if (st === 4) {
+      [[40, 44, 4], [56, 24, 5], [80, 44, 4], [68, 28, 6]].forEach(function (v) { coin(v[0], v[1], v[2]); });
+      [[33, 50], [88, 50]].forEach(function (v) { lixi(v[0], v[1]); });
+    }
+  }
+
+  // Trúc phú quý: các ngóng trúc có đốt, xếp thành tháp, buộc ruy băng
+  function stalk(x, top, bottom, w) {
+    T('M' + f1(x - w) + ' ' + f1(bottom) + 'V' + f1(top + w * 0.6) + 'Q' + f1(x) + ' ' + f1(top - w * 0.4) + ' ' + f1(x + w) + ' ' + f1(top + w * 0.6) + 'V' + f1(bottom) + 'Z', '#86BE48', '#4D7F26', 0.9);
+    T('M' + f1(x - w * 0.45) + ' ' + f1(bottom - 1) + 'V' + f1(top + 1.6), 'none', '#C6E58C', 0.8, 0.8);
+    for (var y = bottom - 7; y > top + 3; y -= 7) {
+      T('M' + f1(x - w - 0.3) + ' ' + f1(y) + 'Q' + f1(x) + ' ' + f1(y + 1) + ' ' + f1(x + w + 0.3) + ' ' + f1(y), 'none', '#4D7F26', 1);
+    }
+  }
+  function tuft(x, y, s) {
+    [[-120, 9], [-62, 9.6], [-95, 7.4], [-150, 6.4], [-30, 6.6]].forEach(function (v, i) {
+      if (s < 1 && i > 2) return;
+      T(leafShape(x, y, v[0], v[1] * s, 1.9 * s), i % 2 ? '#3F9A48' : '#5FB255', '#2A6B31', 0.7);
+    });
+  }
+  function ribbon(x0, x1, y) {
+    T('M' + f1(x0) + ' ' + f1(y - 1.6) + 'Q60 ' + f1(y + 1.4) + ' ' + f1(x1) + ' ' + f1(y - 1.6) + 'V' + f1(y + 1.6) + 'Q60 ' + f1(y + 4.6) + ' ' + f1(x0) + ' ' + f1(y + 1.6) + 'Z', '#D7332B', '#9E1F1A', 0.7);
+    T('M' + f1(x0) + ' ' + f1(y - 0.2) + 'Q60 ' + f1(y + 2.8) + ' ' + f1(x1) + ' ' + f1(y - 0.2), 'none', '#F2C14E', 0.7);
+  }
+  function drawTruc() {
+    var rows = st === 2
+      ? [[[54, 52], [60, 46], [66, 56]]]
+      : st === 3
+        ? [[[52, 40], [60, 32], [68, 40]], [[46, 56], [53, 52], [60, 50], [67, 52], [74, 56]]]
+        : [[[56, 20], [64, 20], [60, 16]], [[46, 40], [52, 36], [58, 34], [64, 34], [70, 36], [76, 40]], [[39, 58], [45, 55], [51, 53], [57, 52], [63, 52], [69, 53], [75, 55], [81, 58]]];
+    var w = st === 2 ? 2.2 : 2.5;
+    rows.forEach(function (row, ri) {
+      row.forEach(function (s) { stalk(s[0], s[1], 80.6, w); });
+      row.forEach(function (s, i) { if (i % 2 === 0 || st === 2) tuft(s[0], s[1] + 1, st === 2 ? 0.9 : 1); });
+      if (st >= 3) {
+        var xs = row.map(function (s) { return s[0]; });
+        var lowest = Math.max.apply(null, row.map(function (s) { return s[1]; }));
+        ribbon(Math.min.apply(null, xs) - w - 0.6, Math.max.apply(null, xs) + w + 0.6, Math.min(74, lowest + 12));
+      }
+    });
+    if (st === 4) {
+      bow(60, 66.6);
+      [[42, 50], [80, 50]].forEach(function (v) { lixi(v[0], v[1]); });
+      [[51, 24, 5], [69, 24, 5]].forEach(function (v) { coin(v[0], v[1], v[2]); });
+    }
+    // Sỏi trắng phủ mặt chậu
+    [[46, 80.6], [51, 81.4], [57, 81], [63, 81.4], [69, 81], [74, 80.6], [54, 79.8], [66, 79.8]].forEach(function (v, i) {
+      front.push(mk(E(v[0], v[1], 2.4, 1.5), i % 2 ? '#F4F1EA' : '#E3DED3', '#B9B2A4', 0.6));
+    });
+  }
+
+  // Hoa giấy: chùm 3 lá bắc hồng tím, nhụy trắng nhỏ
+  function bract(cx, cy, r, rot) {
+    for (var k = 0; k < 3; k++) {
+      var a = rot + k * 120;
+      T(paddle(cx, cy, a, r * 1.05, r * 0.62), c.petal, c.petalK, 0.7);
+      T(paddle(cx, cy, a - 8, r * 0.66, r * 0.26), c.petalL, null, 0, 0.7);
+      var ar = a * Math.PI / 180;
+      T('M' + f1(cx) + ' ' + f1(cy) + 'L' + f1(cx + Math.cos(ar) * r * 0.8) + ' ' + f1(cy + Math.sin(ar) * r * 0.8), 'none', c.vein, 0.5, 0.7);
+    }
+    T(E(cx, cy, r * 0.2, r * 0.2), '#FFF6DE', '#E6C36A', 0.4);
+    [0, 120, 240].forEach(function (d) { var ar = (rot + 60 + d) * Math.PI / 180; T(E(cx + Math.cos(ar) * r * 0.3, cy + Math.sin(ar) * r * 0.3, r * 0.1, r * 0.1), '#FFFFFF'); });
+  }
+
+  // Sung: thân bonsai to, tán lá thành từng cụm, chùm quả bám thân và cành
+  function drawSung() {
+    var tk = tube([[60, 81], [54, 72], [61, 62], [55, 52], [59, 44]], 7, 3.2);
+    var brs = [[[56, 64], [44, 58], [32, 54]], [[58, 56], [70, 50], [84, 48]], [[57, 48], [50, 40], [44, 32]], [[59, 45], [66, 36], [72, 28]]];
+    brs.forEach(function (b) { var t = tube(b, 2.6, 0.9); T(t.d, c.trunk, c.trunkK, 1.1); });
+    T(tk.d, c.trunk, c.trunkK, 1.6);
+    T(tk.side, 'none', c.trunkL, 1.4, 0.7);
+    T('M57 74q3 -2 1 -6M58 60q-2 -2 0 -5', 'none', c.trunkK, 0.9, 0.6);
+    // Rễ nổi trên mặt chậu
+    T('M52 81q-4 -1 -8 0.6M68 81q4 -1 8 0.6', 'none', c.trunk, 2.2);
+    // Cụm tán (kiểu bonsai đám mây)
+    var pads = [[32, 50, 13, 8], [84, 44, 14, 8.6], [44, 28, 13, 8], [72, 24, 14, 9], [58, 14, 12, 7.4]];
+    pads.forEach(function (pd) {
+      var cx = pd[0], cy = pd[1], rx = pd[2], ry = pd[3];
+      T(E(cx, cy + 1.4, rx, ry), c.leafK);
+      for (var k = 0; k < 11; k++) {
+        var a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd());
+        var lx = cx + Math.cos(a) * rx * 0.75 * rr, ly = cy + Math.sin(a) * ry * 0.7 * rr;
+        T(leafShape(lx, ly, rnd() * 360, 7.4, 3.2), rnd() < 0.5 ? c.leaf : c.leafL, c.leafK, 0.6);
+      }
+      T(E(cx - rx * 0.3, cy - ry * 0.45, rx * 0.34, ry * 0.22), c.leafH, null, 0, 0.7);
+    });
+    // Chùm quả: bám thân, gốc cành và dưới tán
+    var spots = [[57, 70], [61, 62], [55, 56], [47, 60], [72, 52], [52, 44], [66, 40], [36, 56], [80, 50]];
+    var per = st === 4 ? 3 : 2;
+    spots.forEach(function (sp, i) {
+      for (var j = 0; j < per; j++) {
+        var x = sp[0] + (j - (per - 1) / 2) * 3.4 + (rnd() - 0.5), y = sp[1] + (j % 2) * 2.2 + (rnd() - 0.5);
+        var rr = st === 4 ? 2.5 : 2.1;
+        if (st === 4) {
+          T(E(x, y, rr, rr * 1.08), c.fruit, c.fruitK, 0.8);
+          T('M' + f1(x - 0.7) + ' ' + f1(y - rr) + 'q0.7 -1.4 1.4 0', c.fruit, c.fruitK, 0.6);
+          T(E(x - 0.8, y - 0.9, 0.8, 0.6), c.fruitL, null, 0, 0.9);
+        } else {
+          T(E(x, y, rr, rr * 1.08), c.green, '#5E7A2A', 0.8);
+          T(E(x - 0.7, y - 0.7, 0.6, 0.5), '#EEF6C8', null, 0, 0.9);
+          T(E(x + 0.6, y + 0.6, 0.25, 0.25), '#FFFFFF', null, 0, 0.8);
+        }
+      }
+    });
+    if (st === 4) [[30, 57], [86, 52], [62, 30]].forEach(function (v) { lixi(v[0], v[1]); });
   }
 
   if (st >= 3) {

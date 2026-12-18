@@ -790,6 +790,7 @@ class PetGame
             'treeOn' => $s['tree'],
             'sharedTree' => $s['tree_mode'] === PetSettings::SHARED ? PetCatalog::treeName(PetCatalog::sharedTree((int) now()->year)) : null,
             'treeSteps' => PetCatalog::TREE_STEPS,
+            'treeStages' => PetCatalog::treeStageNames(array_column($trees, 'tree')), // tên mốc đúng kiểu các cây đang hiện
             'collection' => $collection,
             'frames' => PetCatalog::FRAMES,
             'all' => $all,

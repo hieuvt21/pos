@@ -52,10 +52,11 @@
 .pc-bar span:last-child { text-align: right; }
 .pc-meter { height: 0.5rem; border-radius: 999px; background: #ece7dd; overflow: hidden; }
 .pc-meter.is-tree { background: #f0e6cc; }
+.pc-card .pc-meter { background: #e5e8eb; } /* trang Chấm công: xám trung tính (#111); hai màu trên cho khung chi tiết ở Vườn thú */
 .pc-meter > i { display: block; height: 100%; border-radius: 999px; transition: width 0.6s ease; }
 .pc-meter > i.is-grow { background: #d9789b; }
 .pc-meter > i.is-loc { background: #e2a92b; }
-.pc-say { margin: 0; padding: 0.625rem 0.875rem; border-radius: 0.875rem; background: #f3efe6; font-size: 0.9375rem; line-height: 1.45; }
+.pc-say { margin: 0; padding: 0.625rem 0.875rem; border-radius: 0.875rem; background: var(--cc-bg, #f4f5f7); font-size: 0.9375rem; line-height: 1.45; }
 /* Tự chọn thú tháng này: dòng mời trên thẻ + hộp chọn */
 .pc-choose { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.75rem; padding: 0.625rem 0.75rem; border: 1px dashed var(--cc-green, var(--app-primary)); border-radius: 0.875rem; background: var(--cc-green-soft, var(--app-primary-soft)); }
 .pc-choose p { display: flex; flex: 1 1 11rem; flex-direction: column; gap: 0.125rem; margin: 0; }
@@ -79,20 +80,20 @@
 .pc-week ol { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.375rem; margin: 0; padding: 0; list-style: none; text-align: center; }
 .pc-week li { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; }
 .pc-week li small { color: var(--cc-muted, #5b6660); font-size: 0.6875rem; }
-.pc-mark { display: grid; place-items: center; width: 1.875rem; height: 1.875rem; border-radius: 50%; background: #ece9e3; color: #4f5a55; font-size: 0.75rem; font-weight: 700; }
+.pc-mark { display: grid; place-items: center; width: 1.875rem; height: 1.875rem; border-radius: 50%; background: var(--cc-grey-bg, #e9ecef); color: #4f5a55; font-size: 0.75rem; font-weight: 700; }
 .pc-mark.is-ontime, .pc-mark.is-bonus, .pc-mark.is-auto { background: #dcefe3; color: #1f5c3d; }
 .pc-mark.is-late, .pc-mark.is-partial { background: #fbe8c8; color: #7a4e06; }
 .pc-mark.is-absent { background: #f7d9d3; color: #8a2e1e; }
-.pc-mark.is-pending { background: #fff; border: 1.5px dashed #c9c1b2; color: #8a8478; }
-.pc-mark.is-off { background: transparent; color: #b7b1a6; }
-.pc-mark.is-rest { background: #f3f1ec; color: #9a958b; }
+.pc-mark.is-pending { background: #fff; border: 1.5px dashed #b6bec5; color: #66717a; }
+.pc-mark.is-off { background: transparent; color: #9aa3ab; }
+.pc-mark.is-rest { background: var(--cc-bg, #f4f5f7); color: #66717a; }
 .pc-free { margin: 0; color: var(--cc-muted, #5b6660); font-size: 0.75rem; }
-.pc-tree { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border-radius: 0.875rem; background: #fff8e6; border: 1px solid #f0ddaa; }
+.pc-tree { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border-radius: 0.875rem; background: #fff; border: 1px solid var(--cc-line, var(--app-line)); }
 .pc-tree > .pa-svg, .pc-tree > svg { flex: none; }
 .pc-tree-info { display: flex; flex-direction: column; gap: 0.25rem; flex: 1; min-width: 0; }
 .pc-tree-top { display: flex; justify-content: space-between; gap: 0.5rem; margin: 0; font-size: 0.75rem; font-weight: 700; line-height: 1.35; }
 .pc-tree-top span:last-child { white-space: nowrap; }
-.pc-tree small { color: #6b5a2e; font-size: 0.6875rem; line-height: 1.4; }
+.pc-tree small { color: var(--cc-muted, #5b6660); font-size: 0.6875rem; line-height: 1.4; }
 .pc-tree-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
 /* Nút nhỏ nhưng vùng chạm cao 44px (padding + margin âm không làm thẻ cao thêm) */
 .pc-tree-change { flex: none; margin: -0.8rem -0.5rem; padding: 0.8rem 0.5rem; border: 0; background: none; color: var(--cc-green, var(--app-primary)); font: inherit; font-size: 0.75rem; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
@@ -102,17 +103,13 @@
 .pc-garden:hover { background: var(--cc-green-soft, var(--app-primary-soft)); }
 .pc-garden:focus-visible { outline: 2px solid var(--cc-green, var(--app-primary)); outline-offset: 2px; }
 .pc-tree-pick { flex-direction: column; align-items: stretch; gap: 0.5rem; padding: 0.625rem 0.75rem; }
-.pc-tree-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
-.pc-tree-btn { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; min-height: 44px; padding: 0.35rem 0.2rem 0.45rem; border: 1.5px solid transparent; border-radius: 0.8rem; background: #fff; font: inherit; font-size: 0.8rem; font-weight: 600; color: inherit; cursor: pointer; }
+.pc-tree-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--app-gap-xs); } /* 10 cây: 2 hàng 5 */
+.pc-tree-btn { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; min-height: 44px; padding: 0.35rem 0.1rem 0.45rem; border: 1.5px solid var(--cc-line, var(--app-line)); border-radius: 0.8rem; background: #fff; font: inherit; font-size: 0.75rem; font-weight: 600; line-height: 1.25; color: inherit; cursor: pointer; }
 .pc-tree-btn:hover, .pc-tree-btn:focus-visible { border-color: var(--cc-green, var(--app-primary)); outline: none; }
 .pc-tree-btn.is-on { border-color: var(--cc-green, var(--app-primary)); background: var(--cc-green-soft, var(--app-primary-soft)); }
 .pc-wait { display: flex; align-items: center; gap: 0.875rem; }
 .pc-wait p { margin: 0; font-size: 0.9375rem; line-height: 1.45; }
 
-/* Thẻ rộng (đo theo bề rộng thẻ) */
-@container (min-width: 36rem) {
-    .pc-tree-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-}
 /* Thẻ rộng hết trang trên máy tính: 2 cột đều nhau, ô thú lớn hơn; cột phải dàn đều theo chiều cao */
 @container (min-width: 44rem) {
     .pc-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem clamp(1.25rem, 4cqi, 3rem); }
@@ -131,7 +128,7 @@
     .pc-cols .pc-week-head small, .pc-cols .pc-week li small, .pc-cols .pc-free { font-size: 0.8125rem; }
     .pc-cols .pc-tree-top { font-size: 0.875rem; }
     .pc-cols .pc-tree small, .pc-cols .pc-tree-change { font-size: 0.8125rem; }
-    .pc-cols .pc-tree-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .pc-cols .pc-tree-btn { font-size: 0.8125rem; }
 }
 
 /* ---- Vườn thú (cảnh chuồng ở zoo.css) ---- */
@@ -179,8 +176,8 @@
 .ps-lib button { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; min-height: 44px; padding: 0.4rem 0.2rem 0.5rem; border: 2px solid var(--app-line); border-radius: 0.9rem; background: #fff; font: inherit; font-size: 0.82rem; font-weight: 600; color: inherit; cursor: pointer; }
 .ps-lib button[aria-pressed='true'] { border-color: var(--app-primary); background: var(--app-primary-soft); }
 .ps-lib button[aria-pressed='false'] { opacity: 0.5; }
-.ps-trees { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin: 0.5rem 0 0; }
-.ps-trees div { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; padding: 0.4rem 0.2rem 0.5rem; border-radius: 0.9rem; background: #fff8e6; font-size: 0.82rem; font-weight: 600; text-align: center; }
+.ps-trees { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--app-gap-xs); margin: 0.5rem 0 0; }
+.ps-trees div { display: flex; flex-direction: column; align-items: center; gap: 0.1rem; padding: 0.4rem 0.1rem 0.5rem; border-radius: 0.9rem; background: #fff8e6; font-size: 0.78rem; font-weight: 600; line-height: 1.25; text-align: center; }
 .ps-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.3rem; margin: var(--app-gap-xs) 0 var(--app-gap-sm); padding: 0.25rem; border-radius: 0.9rem; background: #f3efe6; }
 .ps-seg button { min-height: 44px; border: 0; border-radius: 0.7rem; background: transparent; font: inherit; font-weight: 600; color: #4a554f; cursor: pointer; }
 .ps-seg button[aria-pressed='true'] { background: #fff; color: var(--app-primary); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
