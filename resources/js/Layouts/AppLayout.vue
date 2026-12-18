@@ -54,7 +54,7 @@ watch(
 const isCurrent = (s) => route().current(s.match ?? s.route);
 const badgeText = (n) => (n > 99 ? '99+' : String(n));
 
-// Dưới 1024px (điện thoại, máy tính bảng dọc): nút gom lối tắt (chị Ngọc chọn 18/12/2026) hiện tổng số của các nút tắt và mở menu các nút tắt
+// Dưới 1280px (điện thoại, máy tính bảng dọc và ngang): nút gom lối tắt (chị Ngọc chọn 18/12/2026) hiện tổng số của các nút tắt và mở menu các nút tắt
 const scMenu = ref();
 const scBadge = computed(() => shortcuts.value.reduce((n, s) => n + (Number(s.badge) || 0), 0));
 const scItems = computed(() =>
@@ -124,7 +124,7 @@ watch(
                     </Link>
                 </nav>
 
-                <!-- Dưới 1024px (điện thoại, máy tính bảng dọc): từ 2 nút tắt thì gom vào một nút mở menu, để tên trang đủ chỗ (ui.css ẩn dải nút tắt) -->
+                <!-- Dưới 1280px (điện thoại, máy tính bảng dọc và ngang): từ 2 nút tắt thì gom vào một nút mở menu, để tên trang đủ chỗ (ui.css ẩn dải nút tắt) -->
                 <template v-if="shortcuts.length > 1">
                     <button
                         type="button"
