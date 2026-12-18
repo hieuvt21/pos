@@ -44,3 +44,6 @@ Nhập/xuất Excel sản phẩm, in tem mã vạch, tự sinh mã vạch nội 
 ## Lịch sử
 - 16/12/2026: chi tiết sản phẩm bỏ 2 dòng "Định mức hoa hồng" / "Hoa hồng", thay bằng icon (i) cạnh giá bán lẻ (`CommissionTip`).
 - 14/12/2026: trang Sản phẩm lấy số tồn thật qua interface `Catalog\Contracts\StockReader` (Inventory đăng ký cài đặt); không có module Kho thì hiện 0. Test ở `StockPagesTest`.
+
+## Xóa dữ liệu (18/12/2026, đợt 16)
+`Catalog\Support\CatalogWipe`: mục **Sản phẩm** (sản phẩm, giá, danh mục, ảnh; kéo theo phiếu kho và tồn; giữ đơn vị tính, bảng giá). `defaults()` tạo lại đơn vị "Cái", bảng giá "Bán lẻ" sau khi xóa tất cả. Khai ở khóa `wipe` trong `module.php`, xem `docs/modules/core.md`.

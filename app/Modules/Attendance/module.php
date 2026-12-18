@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Attendance\Services\AttendanceLocks;
+use App\Modules\Attendance\Support\AttendanceWipe;
 use App\Modules\Attendance\Support\PetNotices;
 
 return [
@@ -73,6 +74,15 @@ return [
             'match' => 'attendance.*',
             'can' => 'attendance.checkin',
             'manage' => 'attendance.settings',
+        ],
+    ],
+
+    // Hệ thống → Cài đặt app → Xóa dữ liệu (xem Core\Support\DataWiper)
+    'wipe' => [
+        'attendance' => [
+            'label' => 'Chấm công', 'icon' => 'pi pi-map-marker', 'order' => 70, 'handler' => AttendanceWipe::class,
+            'deletes' => 'Lượt chấm công, yêu cầu sửa, chốt công, thú nuôi và cây may mắn.',
+            'keeps' => 'Ca làm, ngày lễ, cài đặt chấm công của cửa hàng và từng người.',
         ],
     ],
 ];

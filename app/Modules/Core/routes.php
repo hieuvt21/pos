@@ -3,6 +3,7 @@
 use App\Modules\Core\Http\Controllers\AppearanceController;
 use App\Modules\Core\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Modules\Core\Http\Controllers\Auth\PasswordController;
+use App\Modules\Core\Http\Controllers\DataController;
 use App\Modules\Core\Http\Controllers\HomeController;
 use App\Modules\Core\Http\Controllers\InstallAppController;
 use App\Modules\Core\Http\Controllers\MemberTierController;
@@ -13,6 +14,7 @@ use App\Modules\Core\Http\Controllers\ProfileNotifyController;
 use App\Modules\Core\Http\Controllers\RoleController;
 use App\Modules\Core\Http\Controllers\StoreSettingsController;
 use App\Modules\Core\Http\Controllers\UserController;
+use App\Modules\Core\Support\Backup;
 use Illuminate\Support\Facades\Route;
 
 // Không dùng closure trong file route để `php artisan route:cache` chạy được trên cPanel.
@@ -51,6 +53,19 @@ Route::middleware('auth')->group(function () {
     Route::get('/apps', [InstallAppController::class, 'index'])->name('apps.index');
     Route::post('/apps/{app}', [InstallAppController::class, 'update'])
         ->where('app', '[a-z][a-z0-9-]*')->middleware('throttle:20,1')->name('apps.update');
+
+    // Cài đặt app > Sao lưu và Xóa dữ liệu: chỉ quản trị viên (cổng data.manage ở CoreServiceProvider)
+    Route::middleware('can:data.manage')->prefix('app-data')->name('app-data.')->group(function () {
+        Route::post('/wipe', [DataController::class, 'wipe'])->middleware('throttle:6,1')->name('wipe');
+        Route::put('/drive', [DataController::class, 'connectDrive'])->middleware('throttle:10,1')->name('drive.connect');
+        Route::delete('/drive', [DataController::class, 'disconnectDrive'])->name('drive.disconnect');
+        Route::post('/backups', [DataController::class, 'backup'])->middleware('throttle:6,1')->name('backups.store');
+        Route::where(['file' => Backup::PATTERN])->prefix('backups/{file}')->name('backups.')->group(function () {
+            Route::get('/', [DataController::class, 'download'])->name('download');
+            Route::delete('/', [DataController::class, 'destroyBackup'])->name('destroy');
+            Route::post('/drive', [DataController::class, 'sendToDrive'])->middleware('throttle:120,1')->name('drive');
+        });
+    });
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

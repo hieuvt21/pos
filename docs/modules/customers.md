@@ -25,3 +25,6 @@ Xóa khách (chỉ khi chưa có chi tiêu) sẽ đặt `phone = null` rồi xó
 
 ## Việc để sau
 Ô "cho phép đăng nhập" + mật khẩu mặc định và cổng `/portal/login` (module Portal). Cột dữ liệu đã có sẵn.
+
+## Xóa dữ liệu (18/12/2026, đợt 16)
+`Customers\Support\CustomerWipe`: mục **Khách hàng** (xóa khách + công nợ, kéo theo lịch hẹn và gói) và mục ẩn `customer_debts` (chạy kèm khi xóa Bán hàng: xóa sổ nợ, chi tiêu và số nợ về 0). Khai ở khóa `wipe` trong `module.php`, xem `docs/modules/core.md`.

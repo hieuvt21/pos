@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Catalog\Support\CatalogWipe;
+
 return [
     'label' => 'Sản phẩm',
     'depends_on' => ['Core'],
@@ -30,4 +32,14 @@ return [
             ],
         ],
     ],
+
+    // Hệ thống → Cài đặt app → Xóa dữ liệu (xem Core\Support\DataWiper)
+    'wipe' => [
+        'products' => [
+            'label' => 'Sản phẩm', 'icon' => 'pi pi-box', 'order' => 20, 'handler' => CatalogWipe::class,
+            'deletes' => 'Sản phẩm, giá bán, danh mục, phiếu kho, thẻ kho, số tồn.',
+            'keeps' => 'Hóa đơn cũ, đơn vị tính, các loại bảng giá, nhà cung cấp.',
+        ],
+    ],
+    'reset_defaults' => [CatalogWipe::class, 'defaults'],
 ];

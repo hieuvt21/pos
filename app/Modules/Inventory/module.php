@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Inventory\Support\InventoryWipe;
 use App\Modules\Inventory\Support\StockAlerts;
 
 return [
@@ -41,6 +42,16 @@ return [
                 ['label' => 'Kiểm kho', 'icon' => 'pi pi-check-square', 'route' => 'inventory.counts.create', 'match' => 'inventory.counts.*', 'can' => 'inventory.count', 'order' => 50],
                 ['label' => 'Nhà cung cấp', 'icon' => 'pi pi-truck', 'route' => 'inventory.suppliers.index', 'match' => 'inventory.suppliers.*', 'can' => 'inventory.receive', 'order' => 60],
             ],
+        ],
+    ],
+
+    // Hệ thống → Cài đặt app → Xóa dữ liệu (xem Core\Support\DataWiper)
+    'wipe' => [
+        'stock_book' => ['label' => 'Phiếu kho và số tồn', 'hidden' => true, 'with' => ['stock', 'products'], 'handler' => InventoryWipe::class],
+        'stock' => [
+            'label' => 'Kho', 'icon' => 'pi pi-warehouse', 'order' => 50, 'handler' => InventoryWipe::class,
+            'deletes' => 'Phiếu nhập, xuất, kiểm kho, thẻ kho, nhà cung cấp. Số tồn về 0.',
+            'keeps' => 'Sản phẩm, giá bán và giá vốn hiện tại.',
         ],
     ],
 ];

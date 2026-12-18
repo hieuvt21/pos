@@ -2,6 +2,7 @@
 
 namespace App\Modules\Sales\Services;
 
+use App\Modules\Catalog\Services\CatalogService;
 use App\Modules\Core\Models\Setting;
 use App\Modules\Core\Support\DocumentNumber;
 use App\Modules\Core\Support\PaymentMethods;
@@ -29,6 +30,7 @@ class SaleReturnService
     public function __construct(
         private readonly StockService $stock,
         private readonly CustomerService $customers,
+        private readonly CatalogService $catalog,
     ) {}
 
     /**
@@ -133,7 +135,8 @@ class SaleReturnService
         foreach ($calc['lines'] as $row) {
             /** @var SaleLine $line */
             $line = $lines[$row['line_id']];
-            $restock = $line->type === SaleLine::PRODUCT;
+            // Sản phẩm đã bị "Xóa dữ liệu" (không còn cả bản xóa mềm) thì chỉ hoàn tiền
+            $restock = $line->type === SaleLine::PRODUCT && $this->catalog->stockProfile($line->item_id) !== null;
 
             if ($restock) {
                 try {

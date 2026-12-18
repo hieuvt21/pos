@@ -5,15 +5,19 @@ import Button from 'primevue/button';
 import InstallAppSettings from '@/Components/InstallAppSettings.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useInstallApp } from '@/composables/useInstallApp';
+import BackupPanel from './Partials/BackupPanel.vue';
+import WipePanel from './Partials/WipePanel.vue';
 
 /*
  * Hệ thống → Cài đặt app: cài app chính và các app riêng (vd. Chấm công) lên màn hình chính.
  * Trình duyệt chỉ mời cài app của trang đang mở: app chính cài ngay tại đây,
  * app riêng thì mở trang của app đó (?cai-app=1) rồi bấm Cài app ở ô mời phía trên trang.
+ * Quản trị viên có thêm phần Sao lưu và Xóa dữ liệu ở cuối trang (`data`, người khác nhận null).
  */
 defineProps({
     apps: { type: Array, required: true },
     canBrand: { type: Boolean, default: false },
+    data: { type: Object, default: null },
 });
 
 const { standalone, install } = useInstallApp();
@@ -85,6 +89,11 @@ function installApp(a) {
                 </p>
             </div>
         </section>
+
+        <template v-if="data">
+            <BackupPanel :backups="data.backups" :keep="data.keep" :drive="data.drive" />
+            <WipePanel :sets="data.sets" :history="data.history" :words="data.confirm" />
+        </template>
     </AppLayout>
 </template>
 

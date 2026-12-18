@@ -88,3 +88,6 @@ Trả hàng (S2); bán gói trong giỏ (S3, phải sửa `PackageService::issue
 
 ## Thông báo (16/12/2026 (đợt 5))
 `Sales\Support\SaleNotices`: `created()` gọi cuối `SaleService::doCheckout` — **Đơn hàng mới** (`sale.created`, quyền `sales.view`, mặc định chỉ nhóm Telegram, chỉ báo đơn ≥ ngưỡng ở Cài đặt > Thông báo > Giờ gửi) và **Bán ghi nợ** (`sale.debt`, quyền `sales.debt`, kèm tổng nợ hiện tại của khách); `returned()` gọi trong `SaleReturnService::doCreate` — **Trả hàng / hoàn tiền** (`sale.return`, quyền `sales.return`, thêm người bán). Không báo người vừa thao tác.
+
+## Xóa dữ liệu (18/12/2026, đợt 16)
+`Sales\Support\SalesWipe`: mục **Bán hàng** (hóa đơn, phiếu trả) và 2 mục ẩn gỡ liên kết gói / khách trên hóa đơn còn lại. Trả hàng của hóa đơn có sản phẩm đã bị xóa: chỉ hoàn tiền, không nhập kho (`SaleReturnService` kiểm tra `stockProfile`). Khai ở khóa `wipe` trong `module.php`, xem `docs/modules/core.md`.

@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\ServiceCatalog\Support\ServiceWipe;
+
 return [
     'label' => 'Dịch vụ',
     'depends_on' => ['Core'],
@@ -36,6 +38,15 @@ return [
                 ['label' => 'Combo', 'icon' => 'pi pi-clone', 'route' => 'service_combos.index', 'match' => 'service_combos.*', 'can' => 'service_packages.view', 'order' => 30],
                 ['label' => 'Liệu trình', 'icon' => 'pi pi-list-check', 'route' => 'service_courses.index', 'match' => 'service_courses.*', 'can' => 'service_packages.view', 'order' => 40],
             ],
+        ],
+    ],
+
+    // Hệ thống → Cài đặt app → Xóa dữ liệu (xem Core\Support\DataWiper)
+    'wipe' => [
+        'services' => [
+            'label' => 'Dịch vụ', 'icon' => 'pi pi-briefcase', 'order' => 30, 'handler' => ServiceWipe::class,
+            'deletes' => 'Dịch vụ, combo, liệu trình, danh mục dịch vụ và gói của khách. Doanh thu gói bán trực tiếp cũng mất khỏi báo cáo.',
+            'keeps' => 'Hóa đơn cũ, khách hàng, lịch hẹn (vẫn còn tên dịch vụ).',
         ],
     ],
 ];

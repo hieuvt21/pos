@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Sales\Support\SalesWipe;
+
 return [
     'label' => 'Bán hàng',
     'depends_on' => ['Core', 'Catalog', 'Inventory', 'Customers', 'ServiceCatalog', 'Packages'],
@@ -43,5 +45,16 @@ return [
     // Nút tắt trên thanh trên
     'shortcuts' => [
         ['label' => 'POS', 'icon' => 'pi pi-desktop', 'route' => 'pos.index', 'match' => 'pos.*', 'can' => 'sales.pos', 'order' => 10, 'dark' => true],
+    ],
+
+    // Hệ thống → Cài đặt app → Xóa dữ liệu (xem Core\Support\DataWiper)
+    'wipe' => [
+        'sale_links' => ['label' => 'Liên kết gói trên hóa đơn', 'hidden' => true, 'with' => ['customer_packages'], 'handler' => SalesWipe::class],
+        'sale_customers' => ['label' => 'Liên kết khách trên phiếu trả', 'hidden' => true, 'with' => ['customers'], 'handler' => SalesWipe::class],
+        'sales' => [
+            'label' => 'Bán hàng', 'icon' => 'pi pi-receipt', 'order' => 40, 'handler' => SalesWipe::class,
+            'deletes' => 'Hóa đơn, phiếu trả hàng, gói của khách, công nợ. Chi tiêu của khách về 0.',
+            'keeps' => 'Khách hàng, sản phẩm, dịch vụ, số tồn kho hiện tại.',
+        ],
     ],
 ];

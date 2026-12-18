@@ -37,6 +37,9 @@ class CoreServiceProvider extends ServiceProvider
         // Quản trị viên luôn có mọi quyền (kể cả quyền của module thêm sau này)
         Gate::before(fn ($user) => method_exists($user, 'hasRole') && $user->hasRole('admin') ? true : null);
 
+        // Sao lưu, xóa dữ liệu (Cài đặt app): chỉ quản trị viên. Là cổng chứ không phải quyền nên không gán được cho vai trò khác
+        Gate::define('data.manage', fn ($user) => $user->hasRole('admin'));
+
         foreach ($this->app->make(ModuleRegistry::class)->modules() as $module) {
             $migrations = $module['path'].'/Database/migrations';
             if (is_dir($migrations)) {

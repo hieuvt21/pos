@@ -2,6 +2,7 @@
 
 use App\Modules\Appointments\Support\AppointmentCounter;
 use App\Modules\Appointments\Support\AppointmentNotices;
+use App\Modules\Appointments\Support\AppointmentWipe;
 
 return [
     'label' => 'Lịch hẹn',
@@ -43,5 +44,14 @@ return [
     // Nút tắt trên thanh trên, kèm số lịch hẹn hôm nay
     'shortcuts' => [
         ['label' => 'Lịch hẹn', 'icon' => 'pi pi-calendar', 'route' => 'appointments.index', 'match' => 'appointments.*', 'can' => 'appointments.view', 'order' => 30, 'badge' => [AppointmentCounter::class, 'today'], 'badge_label' => 'lịch hẹn hôm nay'],
+    ],
+
+    // Hệ thống → Cài đặt app → Xóa dữ liệu (xem Core\Support\DataWiper)
+    'wipe' => [
+        'appointments' => [
+            'label' => 'Lịch hẹn', 'icon' => 'pi pi-calendar', 'order' => 60, 'with' => ['customers'], 'handler' => AppointmentWipe::class,
+            'deletes' => 'Toàn bộ lịch hẹn.',
+            'keeps' => 'Khách hàng, gói của khách.',
+        ],
     ],
 ];

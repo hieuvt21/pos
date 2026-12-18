@@ -59,3 +59,6 @@ Xử lý công nợ khi hủy gói nếu cần; báo cáo hoa hồng bán và d�
 
 ## Thông báo (16/12/2026 (đợt 5))
 `Packages\Support\PackageNotices`: **Khách mua combo / liệu trình** (`package.sold`, khi `issue`), **Khách dùng buổi** (`package.used`, khi `consume`, mặc định chỉ nhóm Telegram), **Hủy gói / hoàn tiền** (`package.cancelled`), quyền `customer_packages.view`. **Gói sắp hết hạn** (`package.expiring`, theo giờ, mặc định 08:00, gói còn buổi hết hạn trong 7 ngày, mỗi ngày một tin) qua `schedules` => `PackageNotices::run`.
+
+## Xóa dữ liệu (18/12/2026, đợt 16)
+`Packages\Support\PackageWipe`: mục ẩn **Gói của khách**, xóa kèm khi xóa Khách hàng, Dịch vụ hoặc Bán hàng. Khai ở khóa `wipe` trong `module.php`, xem `docs/modules/core.md`.

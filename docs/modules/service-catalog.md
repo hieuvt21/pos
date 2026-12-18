@@ -135,3 +135,6 @@ Quy ước cho Bán hàng: số lượng dòng dịch vụ là số lần (số 
 
 ## Nhắc lại sau (2026-12-11)
 - Cột `service_packages.remind_after_days` (1 đến 365, tùy chọn), ô "Nhắc lại sau (ngày)" ở form Combo / Liệu trình: số ngày gợi ý hẹn khách quay lại sau mỗi lần dùng gói (trang Gói của khách điền sẵn khi hỏi đặt lịch nhắc). `packageArray` có thêm khóa này; API mới `ServiceCatalogService::remindDays(array $ids)`.
+
+## Xóa dữ liệu (18/12/2026, đợt 16)
+`ServiceCatalog\Support\ServiceWipe`: mục **Dịch vụ** (dịch vụ, combo, liệu trình, danh mục, ảnh; kéo theo gói của khách). Lịch hẹn giữ lại, còn tên dịch vụ. Khai ở khóa `wipe` trong `module.php`, xem `docs/modules/core.md`.

@@ -1,5 +1,7 @@
 <?php
 
+use App\Modules\Core\Support\NotificationWipe;
+
 /**
  * Khai báo module Core. Mỗi module có một file module.php cùng thư mục (xem docs/modules/_template.md).
  *
@@ -43,6 +45,15 @@ return [
                 ['label' => 'Hạng thành viên', 'icon' => 'pi pi-star', 'route' => 'member-tiers.edit', 'match' => 'member-tiers.*', 'can' => 'settings.manage', 'order' => 45],
                 ['label' => 'Cài đặt app', 'icon' => 'pi pi-mobile', 'route' => 'apps.index', 'match' => 'apps.index', 'order' => 50],
             ],
+        ],
+    ],
+
+    // Hệ thống → Cài đặt app → Xóa dữ liệu (xem Core\Support\DataWiper)
+    'wipe' => [
+        'notifications' => [
+            'label' => 'Thông báo', 'icon' => 'pi pi-bell', 'order' => 80, 'handler' => NotificationWipe::class,
+            'deletes' => 'Thông báo trong chuông của mọi người và nhật ký gửi Telegram, email.',
+            'keeps' => 'Cài đặt thông báo.',
         ],
     ],
 ];

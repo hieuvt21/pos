@@ -4,6 +4,7 @@ namespace App\Modules\Core\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Core\Support\AppIcon;
+use App\Modules\Core\Support\DataWiper;
 use App\Modules\Core\Support\InstallableApps;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -24,7 +25,7 @@ class InstallAppController extends Controller
      * Hệ thống → Cài đặt app: ai cũng mở được. Chỉ liệt kê app riêng người dùng được dùng;
      * ô đổi tên, ảnh chỉ có khi có quyền `manage` của app đó.
      */
-    public function index(Request $request): Response
+    public function index(Request $request, DataWiper $wiper): Response
     {
         $user = $request->user();
         $main = $this->apps->get('main');
@@ -60,6 +61,7 @@ class InstallAppController extends Controller
         return Inertia::render('Apps/Index', [
             'apps' => $apps,
             'canBrand' => $user->can('settings.manage'), // tên, logo app chính đổi ở Giao diện
+            'data' => $user->can('data.manage') ? DataController::props($wiper) : null, // sao lưu, xóa dữ liệu: chỉ quản trị viên
         ]);
     }
 
