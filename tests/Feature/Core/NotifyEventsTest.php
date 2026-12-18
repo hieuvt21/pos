@@ -310,3 +310,13 @@ it('cài giờ gửi: kiểm tra dữ liệu; tắt thông báo khi tạo dữ l
     neSell([['type' => 'product', 'id' => neProduct(50000)->id, 'qty' => 1]], 0, $this->customer->id);
     expect(AppNotification::count())->toBe(0)->and(NotificationDelivery::count())->toBe(0);
 });
+
+it('pos:demo không gửi thông báo, chạy xong thì thông báo bật lại', function () {
+    neGroupOn();
+    $this->artisan('pos:demo', ['--password' => 'demo-123', '--days' => 1])->assertSuccessful();
+    expect(AppNotification::count())->toBe(0)->and(NotificationDelivery::count())->toBe(0)
+        ->and(Notifier::$muted)->toBeFalse();
+
+    neSell([['type' => 'product', 'id' => neProduct(20000)->id, 'qty' => 1]]);
+    expect(NotificationDelivery::where('type', 'sale.created')->count())->toBe(1);
+});
