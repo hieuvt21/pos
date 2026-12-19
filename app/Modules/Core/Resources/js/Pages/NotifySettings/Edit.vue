@@ -297,6 +297,7 @@ const failedCount = computed(() => props.deliveries.filter((d) => d.status === '
                                 <HelpTip label="Hiện tên và biểu tượng app">
                                     Để thông báo hiện tên app thay vì tên trình duyệt: cài app lên màn hình chính (Hệ thống → Cài đặt app),
                                     mở app từ biểu tượng đó rồi bật công tắc này. Đã bật trong trình duyệt từ trước thì tắt ở trình duyệt đi.
+                                    Biểu tượng nhỏ trên thông báo cũng đổi ở Cài đặt app, nút “Đổi tên, ảnh”.
                                 </HelpTip>
                             </div>
 

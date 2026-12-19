@@ -38,8 +38,8 @@ function load(src) {
     });
 }
 
-/** Vẽ SVG vào giữa khung vuông nền trắng, không cắt. Logo không vuông chừa lề 8% cho khỏi sát mép. */
-async function draw(svg, ratio, size) {
+/** Vẽ SVG vào giữa khung vuông, không cắt. Logo không vuông chừa lề 8% cho khỏi sát mép. `background` null = nền trong suốt. */
+async function draw(svg, ratio, size, background) {
     const square = Math.abs(ratio - 1) < 0.01;
     const box = square ? size : size * 0.84;
     const w = Math.max(1, Math.round(ratio >= 1 ? box : box * ratio));
@@ -54,8 +54,10 @@ async function draw(svg, ratio, size) {
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, size, size);
+    if (background) {
+        ctx.fillStyle = background;
+        ctx.fillRect(0, 0, size, size);
+    }
     ctx.drawImage(img, Math.round((size - w) / 2), Math.round((size - h) / 2), w, h);
 
     return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
@@ -64,9 +66,10 @@ async function draw(svg, ratio, size) {
 /**
  * @param {File} file file .svg người dùng chọn
  * @param {number} size cạnh ảnh PNG (px)
+ * @param {?string} background màu nền; null = trong suốt (biểu tượng nhỏ trên thông báo)
  * @returns {Promise<File>} ảnh PNG vuông; lỗi thì ném Error có lời nhắn tiếng Việt
  */
-export async function svgToPng(file, size = 1024) {
+export async function svgToPng(file, size = 1024, background = '#ffffff') {
     if (file.size > MAX_BYTES) throw new Error('File SVG tối đa 2 MB.');
 
     const svg = parse(await file.text());
@@ -82,8 +85,8 @@ export async function svgToPng(file, size = 1024) {
     svg.style.removeProperty('width');
     svg.style.removeProperty('height');
 
-    let blob = await draw(svg, w / h, size);
-    if (blob && blob.size > MAX_BYTES) blob = await draw(svg, w / h, 512); // SVG nhiều chi tiết: 512px là đủ cho biểu tượng
+    let blob = await draw(svg, w / h, size, background);
+    if (blob && blob.size > MAX_BYTES) blob = await draw(svg, w / h, 512, background); // SVG nhiều chi tiết: 512px là đủ cho biểu tượng
     if (!blob) throw new Error('Không đổi được SVG sang ảnh. Hãy dùng ảnh PNG.');
 
     return new File([blob], `${file.name.replace(/\.svg$/i, '') || 'logo'}.png`, { type: 'image/png' });

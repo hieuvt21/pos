@@ -54,6 +54,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/apps', [InstallAppController::class, 'index'])->name('apps.index');
     Route::post('/apps/{app}', [InstallAppController::class, 'update'])
         ->where('app', '[a-z][a-z0-9-]*')->middleware('throttle:20,1')->name('apps.update');
+    Route::post('/apps/{app}/badge-preview', [InstallAppController::class, 'badgePreview'])
+        ->where('app', '[a-z][a-z0-9-]*')->middleware('throttle:60,1,badge-preview')->name('apps.badge-preview');
 
     // Cài đặt app > Sao lưu và Xóa dữ liệu: chỉ quản trị viên (cổng data.manage ở CoreServiceProvider)
     Route::middleware('can:data.manage')->prefix('app-data')->name('app-data.')->group(function () {

@@ -4,16 +4,26 @@ import { useForm } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
 import FieldLabel from '@/Components/FieldLabel.vue';
+import NotifyBadgeField from '@/Components/NotifyBadgeField.vue';
 import { isSvg, svgToPng } from '@/utils/svgToPng';
 
 /*
  * Tên + ảnh biểu tượng của app cài lên màn hình chính (app chính và app riêng, vd. Chấm công).
  * Dùng ở Hệ thống → Cài đặt app; `app` lấy từ InstallableApps::settings('<key>').
+ * Kèm biểu tượng nhỏ trên thông báo (NotifyBadgeField, `badgeGroups` = các nhóm hình có sẵn).
  * Chọn SVG thì đổi thành PNG ngay trên máy, máy chủ chỉ nhận PNG.
  */
-const props = defineProps({ app: { type: Object, required: true } });
+const props = defineProps({ app: { type: Object, required: true }, badgeGroups: { type: Array, default: () => [] } });
 
-const form = useForm({ name: props.app.custom_name ?? '', image: null, remove_image: false });
+const saved = () => ({
+    name: props.app.custom_name ?? '',
+    image: null,
+    remove_image: false,
+    badge_type: props.app.badge?.type ?? null,
+    badge_icon: props.app.badge?.icon ?? null,
+    badge_image: null,
+});
+const form = useForm(saved());
 const fileInput = ref();
 const preview = ref(null);
 const converting = ref(false);
@@ -74,9 +84,8 @@ function save() {
         preserveScroll: true,
         onSuccess: () => {
             clearPreview();
-            form.image = null;
-            form.remove_image = false;
-            form.defaults({ name: form.name, image: null, remove_image: false });
+            form.defaults(saved()); // props đã là dữ liệu mới
+            form.reset();
         },
     });
 }
@@ -117,6 +126,8 @@ function save() {
             </small>
         </div>
 
+        <NotifyBadgeField v-if="app.badge" class="app-iapp-badge" :app="app" :groups="badgeGroups" :form="form" :iconSrc="iconSrc" />
+
         <div class="app-iapp-actions">
             <Button type="submit" label="Lưu" icon="pi pi-check" :loading="form.processing" :disabled="!form.isDirty || converting" />
         </div>
@@ -139,6 +150,6 @@ function save() {
 @media (min-width: 768px) {
     .app-iapp { grid-template-columns: auto minmax(0, 1fr); align-items: start; column-gap: 1.5rem; }
     .app-iapp-icon { flex-direction: column; align-items: flex-start; }
-    .app-iapp-actions { grid-column: 1 / -1; }
+    .app-iapp-badge, .app-iapp-actions { grid-column: 1 / -1; }
 }
 </style>

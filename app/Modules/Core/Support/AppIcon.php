@@ -9,7 +9,7 @@ use GdImage;
  * Nguồn: chữ cái đầu / biểu tượng PrimeIcons trên nền màu chủ đề, hoặc ảnh tải lên.
  * Kiểu: 'any' (bo góc, nền trong suốt ngoài góc), 'maskable' (tràn viền, hình nhỏ lại để Android cắt tròn),
  * 'apple' (tràn viền, không trong suốt; iPhone tự bo góc).
- * 'badge' (hình trắng trên nền trong suốt, Android dùng làm biểu tượng nhỏ của thông báo).
+ * 'badge' (hình trắng trên nền trong suốt, Android dùng làm biểu tượng nhỏ của thông báo); ảnh thì tách lấy hình (`silhouette`).
  * Tệp tạo một lần rồi dùng lại (storage/app/app-icons); đổi màu, chữ, ảnh thì tên tệp đổi theo.
  */
 final class AppIcon
@@ -22,13 +22,7 @@ final class AppIcon
 
     private const SCALE = 3; // vẽ to gấp 3 rồi thu nhỏ cho mịn cạnh
 
-    /** Mã ký tự trong font PrimeIcons (primeicons.css). */
-    private const GLYPHS = [
-        'pi-shopping-bag' => 0xEA03, 'pi-shopping-cart' => 0xEA04, 'pi-box' => 0xE934, 'pi-tag' => 0xEA38,
-        'pi-gift' => 0xE99C, 'pi-heart' => 0xE9B0, 'pi-star' => 0xEA29, 'pi-bolt' => 0xE930,
-        'pi-building' => 0xE937, 'pi-home' => 0xE9B3, 'pi-bookmark' => 0xE933, 'pi-sun' => 0xEA33,
-        'pi-map-marker' => 0xE9CB,
-    ];
+    private const MASK = 384; // cạnh khung khi tách hình một màu từ ảnh
 
     public static function supported(): bool
     {
@@ -72,15 +66,20 @@ final class AppIcon
 
         $source = ! empty($spec['image']) && is_file($spec['image']) ? @imagecreatefromstring((string) file_get_contents($spec['image'])) : false;
 
-        if ($source instanceof GdImage) {
+        if ($variant === 'badge') {
+            imagealphablending($im, false);
+            imagefill($im, 0, 0, imagecolorallocatealpha($im, 255, 255, 255, 127));
+            $shape = $source instanceof GdImage ? self::silhouette($source) : null;
+            if ($shape) {
+                self::placeShape($im, $shape);
+            } else {
+                imagealphablending($im, true);
+                self::glyph($im, $spec, 0.78);
+            }
+        } elseif ($source instanceof GdImage) {
             imagefilledrectangle($im, 0, 0, $n - 1, $n - 1, imagecolorallocate($im, 255, 255, 255));
             // maskable: thu nhỏ để không bị cắt khi Android bo tròn; còn lại phủ kín ô vuông
             self::placeImage($im, $source, $variant === 'maskable' ? 0.74 : 1.0);
-        } elseif ($variant === 'badge') {
-            imagealphablending($im, false);
-            imagefill($im, 0, 0, imagecolorallocatealpha($im, 255, 255, 255, 127));
-            imagealphablending($im, true);
-            self::glyph($im, $spec, 0.78);
         } else {
             self::gradient($im, $spec['color'] ?? '#0d9488');
             self::glyph($im, $spec, $variant === 'any' ? 0.5 : 0.42);
@@ -122,13 +121,15 @@ final class AppIcon
     {
         $glyph = $spec['glyph'] ?? 'letter';
 
-        if ($glyph === 'letter' || ! isset(self::GLYPHS[$glyph])) {
+        $code = BadgeIcons::code($glyph);
+
+        if ($code === null) { // 'letter' hoặc biểu tượng không có trong danh sách
             $char = mb_strtoupper(mb_substr(trim((string) ($spec['text'] ?? '')) ?: 'A', 0, 1));
             $font = self::font(mb_ord($char) <= 0xFF ? 'be-vietnam-pro-latin-700-normal' : 'be-vietnam-pro-vietnamese-700-normal', 'woff');
             $target = $ratio;
             $bold = false;
         } else {
-            $char = mb_chr(self::GLYPHS[$glyph]);
+            $char = mb_chr($code);
             $font = self::font('primeicons', 'ttf');
             $target = $ratio * 0.95;
             $bold = true;
@@ -181,6 +182,127 @@ final class AppIcon
         return $cache[$name] ??= (glob(public_path("build/assets/{$name}-*.{$ext}"))[0] ?? null)
             ?? (glob(base_path("node_modules/@fontsource/be-vietnam-pro/files/{$name}.{$ext}"))[0] ?? null)
             ?? (glob(base_path("node_modules/primeicons/fonts/{$name}.{$ext}"))[0] ?? null);
+    }
+
+    /** Ảnh có tách được thành hình một màu không (trống hoặc kín cả khung thì không dùng được). */
+    public static function hasShape(string $path): bool
+    {
+        $src = is_file($path) ? @imagecreatefromstring((string) file_get_contents($path)) : false;
+
+        return $src instanceof GdImage && self::silhouette($src) !== null;
+    }
+
+    /**
+     * Tách logo thành hình trắng trên nền trong suốt, đã cắt sát hình.
+     * Ảnh nền trong suốt: lấy phần có màu, chi tiết màu trắng bên trong thành lỗ (logo trắng hoàn toàn thì giữ nguyên).
+     * Ảnh có nền: lấy phần khác màu viền ảnh. Không ra hình (ảnh trơn, hình kín cả khung) thì trả về null.
+     */
+    private static function silhouette(GdImage $src): ?GdImage
+    {
+        $n = self::MASK;
+        $w = imagesx($src);
+        $h = imagesy($src);
+        $k = $n / max($w, $h);
+        $dw = max(1, (int) round($w * $k));
+        $dh = max(1, (int) round($h * $k));
+
+        $im = imagecreatetruecolor($dw, $dh);
+        imagealphablending($im, false);
+        imagefill($im, 0, 0, imagecolorallocatealpha($im, 255, 255, 255, 127));
+        imagecopyresampled($im, $src, 0, 0, 0, 0, $dw, $dh, $w, $h);
+
+        // Viền ảnh: nền trong suốt hay có màu (lấy trung vị từng kênh cho khỏi lệch vì vài điểm)
+        $edge = [[], [], []];
+        $clear = 0;
+        $total = 0;
+        $look = function (int $x, int $y) use ($im, &$edge, &$clear, &$total) {
+            $c = imagecolorat($im, $x, $y);
+            $total++;
+            if ((($c >> 24) & 0x7F) > 100) {
+                $clear++;
+
+                return;
+            }
+            $edge[0][] = ($c >> 16) & 0xFF;
+            $edge[1][] = ($c >> 8) & 0xFF;
+            $edge[2][] = $c & 0xFF;
+        };
+        for ($x = 0; $x < $dw; $x++) {
+            $look($x, 0);
+            $look($x, $dh - 1);
+        }
+        for ($y = 0; $y < $dh; $y++) {
+            $look(0, $y);
+            $look($dw - 1, $y);
+        }
+
+        $corners = array_filter([[0, 0], [$dw - 1, 0], [0, $dh - 1], [$dw - 1, $dh - 1]], fn ($p) => ((imagecolorat($im, ...$p) >> 24) & 0x7F) > 100);
+        $transparent = $clear > $total * 0.5 || count($corners) >= 3;
+        $bg = [255, 255, 255];
+        if (! $transparent) {
+            foreach ($edge as $i => $values) {
+                sort($values);
+                $bg[$i] = $values[intdiv(count($values), 2)] ?? 255;
+            }
+        }
+
+        // Độ khác màu nền (0..1) và độ đục (0..1) của từng điểm
+        $diff = [];
+        $opaque = [];
+        $colored = 0.0;
+        $solid = 0.0;
+        for ($y = 0; $y < $dh; $y++) {
+            for ($x = 0; $x < $dw; $x++) {
+                $c = imagecolorat($im, $x, $y);
+                $a = 1 - (($c >> 24) & 0x7F) / 127;
+                $far = max(abs((($c >> 16) & 0xFF) - $bg[0]), abs((($c >> 8) & 0xFF) - $bg[1]), abs(($c & 0xFF) - $bg[2]));
+                $d = min(1, max(0, ($far - 20) / 60));
+                $opaque[] = $a;
+                $diff[] = $d;
+                $solid += $a;
+                $colored += $a * $d;
+            }
+        }
+        $whole = $transparent && $solid > 0 && $colored / $solid < 0.1; // logo trắng trên nền trong suốt
+
+        $out = imagecreatetruecolor($dw, $dh);
+        imagealphablending($out, false);
+        $area = 0.0;
+        [$x1, $y1, $x2, $y2] = [$dw, $dh, -1, -1];
+        foreach ($opaque as $i => $a) {
+            $x = $i % $dw;
+            $y = intdiv($i, $dw);
+            $v = $whole ? $a : $a * $diff[$i];
+            imagesetpixel($out, $x, $y, ((int) round(127 * (1 - $v)) << 24) | 0xFFFFFF);
+            if ($v > 0.3) {
+                $area += $v;
+                $x1 = min($x1, $x);
+                $x2 = max($x2, $x);
+                $y1 = min($y1, $y);
+                $y2 = max($y2, $y);
+            }
+        }
+
+        $bw = $x2 - $x1 + 1;
+        $bh = $y2 - $y1 + 1;
+        if ($area < $dw * $dh * 0.004 || $bw < 8 || $bh < 8 || $area / ($bw * $bh) > 0.95) {
+            return null;
+        }
+
+        return imagecrop($out, ['x' => $x1, 'y' => $y1, 'width' => $bw, 'height' => $bh]) ?: null;
+    }
+
+    /** Đặt hình đã tách vào giữa khung, giữ tỷ lệ, chừa lề 7%. */
+    private static function placeShape(GdImage $im, GdImage $shape): void
+    {
+        $n = imagesx($im);
+        $w = imagesx($shape);
+        $h = imagesy($shape);
+        $k = $n * 0.86 / max($w, $h);
+        $dw = (int) round($w * $k);
+        $dh = (int) round($h * $k);
+
+        imagecopyresampled($im, $shape, intdiv($n - $dw, 2), intdiv($n - $dh, 2), 0, 0, $dw, $dh, $w, $h);
     }
 
     /** Ảnh vuông ở giữa: cắt phần thừa cho vuông, phủ $ratio cạnh khung. */

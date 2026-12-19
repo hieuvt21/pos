@@ -19,6 +19,7 @@ import WipePanel from './Partials/WipePanel.vue';
  */
 defineProps({
     apps: { type: Array, required: true },
+    badgeIcons: { type: Array, default: () => [] },
     canBrand: { type: Boolean, default: false },
     data: { type: Object, default: null },
 });
@@ -80,7 +81,7 @@ function installApp(a) {
                     </div>
 
                     <div v-if="a.settings && editing[a.key]" class="ia-edit">
-                        <InstallAppSettings :app="a.settings" />
+                        <InstallAppSettings :app="a.settings" :badgeGroups="badgeIcons" />
                     </div>
                 </article>
 

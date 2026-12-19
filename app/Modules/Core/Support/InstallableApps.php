@@ -6,6 +6,7 @@ use App\Modules\Core\Models\Setting;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
@@ -14,11 +15,15 @@ use Illuminate\Support\Str;
  * Module khai báo thêm app riêng ở module.php (`apps`), ví dụ Chấm công:
  * mở app là vào thẳng trang của module; các trang khớp `match` gắn manifest của app đó.
  * Tên và ảnh của mọi app đổi được (Setting `app_<key>`, kể cả `app_main`), ảnh lưu ở public/uploads/branding.
+ * Biểu tượng nhỏ trên thông báo (`badge`): theo logo app (mặc định), hình có sẵn (`BadgeIcons`) hoặc ảnh riêng.
  * Đổi tên, ảnh app chính không đụng tới tên, logo trong app (vẫn theo Giao diện).
  */
 final class InstallableApps
 {
     public const NAME_MAX = 30;
+
+    /** Kiểu biểu tượng nhỏ trên thông báo: theo logo app, hình có sẵn, ảnh tải riêng. */
+    public const BADGE_TYPES = ['logo', 'icon', 'image'];
 
     /** Quyền đổi tên, ảnh app chính (giống trang Giao diện, Thiết lập cửa hàng). */
     private const MAIN_MANAGE = 'settings.manage';
@@ -56,7 +61,7 @@ final class InstallableApps
      *
      * `custom_image` = ảnh riêng của app; `default_image` = logo ở Giao diện (chỉ app chính); `image` = ảnh đang dùng.
      *
-     * @return array{key: string, name: string, default_name: string, custom_name: ?string, id: string, start_url: string, route: ?string, can: ?string, manage: ?string, image: ?string, custom_image: ?string, default_image: ?string, glyph: string, spec: array}|null
+     * @return array{key: string, name: string, default_name: string, custom_name: ?string, id: string, start_url: string, route: ?string, can: ?string, manage: ?string, image: ?string, custom_image: ?string, default_image: ?string, glyph: string, badge: array, spec: array}|null
      */
     public function get(string $key): ?array
     {
@@ -69,6 +74,7 @@ final class InstallableApps
         $own = Setting::json('app_'.$key, ['name' => null, 'image' => null]);
         $custom = is_string($own['name']) && trim($own['name']) !== '' ? trim($own['name']) : null;
         $customImage = $this->ownImage($own['image']);
+        $badge = $this->badge($own['badge'] ?? null);
 
         if ($key === 'main') {
             $branding = Setting::branding();
@@ -89,6 +95,7 @@ final class InstallableApps
                 'custom_image' => $customImage,
                 'default_image' => $logo,
                 'glyph' => $branding['logo']['icon'],
+                'badge' => $badge,
                 // chữ cái lấy theo tên ở Giao diện: chỉ đổi tên app thì biểu tượng giữ nguyên
                 'spec' => $this->spec($color, $branding['logo']['icon'], $branding['name'], $image),
             ];
@@ -111,6 +118,7 @@ final class InstallableApps
             'custom_image' => $customImage,
             'default_image' => null,
             'glyph' => $def['icon'] ?? 'pi-mobile',
+            'badge' => $badge,
             'spec' => $this->spec($color, $def['icon'] ?? 'letter', $name, $image),
         ];
     }
@@ -243,16 +251,64 @@ final class InstallableApps
         ];
     }
 
-    /** `badge` chỉ có một màu nên không vẽ từ ảnh tải lên: dùng biểu tượng hoặc chữ cái đầu. */
     private function specFor(array $app, string $variant): array
     {
-        return $variant === 'badge' ? $this->spec('#ffffff', $app['glyph'], $app['default_name'], null) : $app['spec'];
+        if ($variant !== 'badge') {
+            return $app['spec'];
+        }
+
+        return match ($app['badge']['type']) {
+            'icon' => $this->spec('#ffffff', $app['badge']['icon'], $app['name'], null),
+            'image' => $this->logoBadge($app, public_path($app['badge']['image'])),
+            default => $this->logoBadge($app, $app['image'] ? public_path($app['image']) : null),
+        };
+    }
+
+    /** Hình một màu tách từ ảnh; không có ảnh hoặc không tách được thì vẽ biểu tượng / chữ cái của app. */
+    private function logoBadge(array $app, ?string $image): array
+    {
+        return $this->spec('#ffffff', $app['glyph'], $app['default_name'], null) + ($image ? ['image' => $image] : []);
+    }
+
+    /** @return array{type: string, icon: ?string, image: ?string} biểu tượng nhỏ đang dùng; dữ liệu hỏng thì theo logo */
+    private function badge(mixed $own): array
+    {
+        $type = is_array($own) ? ($own['type'] ?? null) : null;
+        $icon = $type === 'icon' && in_array($own['icon'] ?? null, BadgeIcons::keys(), true) ? $own['icon'] : null;
+        $image = $type === 'image' ? $this->ownImage($own['image'] ?? null) : null;
+
+        return ['type' => $icon || $image ? $type : 'logo', 'icon' => $icon, 'image' => $image];
+    }
+
+    /**
+     * Xem trước biểu tượng nhỏ (PNG dạng data:) theo logo của app hoặc theo ảnh vừa chọn, chưa lưu gì.
+     * `null` = ảnh này không tách ra hình được.
+     */
+    public function badgePreview(string $key, ?string $path = null): ?string
+    {
+        if (! AppIcon::supported() || ($path && ! AppIcon::hasShape($path))) {
+            return null;
+        }
+        $app = $this->get($key);
+        $png = $path
+            ? AppIcon::png(['image' => $path], 'badge', 192)
+            : (string) file_get_contents(AppIcon::file($this->specFor(['badge' => $this->badge(null)] + $app, 'badge'), 'badge', 192));
+
+        return 'data:image/png;base64,'.base64_encode($png);
     }
 
     /** Quyền cần có để đổi tên, ảnh của app; null = không đổi được. */
     public function manageAbility(string $key): ?string
     {
         return $key === 'main' ? self::MAIN_MANAGE : ($this->definitions()[$key]['manage'] ?? null);
+    }
+
+    /** Logo có tách được thành hình một màu không (nhớ lại theo ảnh cho khỏi tính mỗi lần mở trang). */
+    private function logoHasShape(?string $image): bool
+    {
+        $path = $image ? public_path($image) : null;
+
+        return ! $path || Cache::remember('app-shape:'.md5($path.filemtime($path)), now()->addDays(30), fn () => AppIcon::hasShape($path));
     }
 
     /** Dữ liệu cho ô đổi tên, ảnh app (trang Hệ thống → Cài đặt app). */
@@ -271,11 +327,24 @@ final class InstallableApps
             'glyph' => $app['glyph'],
             'icon' => $this->iconUrl($app, 'any', 192),
             'name_max' => self::NAME_MAX,
+            // Biểu tượng nhỏ trên thông báo; máy chủ không có GD thì không vẽ được nên ẩn phần này
+            'badge' => AppIcon::supported() ? [
+                'type' => $app['badge']['type'],
+                'icon' => $app['badge']['icon'],
+                'has_image' => $app['badge']['image'] !== null,
+                'image_url' => $app['badge']['image'] ? $this->iconUrl($app, 'badge', 192) : null,
+                'logo_url' => $this->badgePreview($key), // hình khi chọn "Theo logo app"
+                'logo_ok' => $this->logoHasShape($app['image']),
+            ] : null,
         ];
     }
 
-    /** Đổi tên, ảnh của app. Tên trống hoặc trùng tên gốc = dùng tên gốc (app chính: tên ở Giao diện). */
-    public function save(string $key, ?string $name, ?UploadedFile $file, bool $removeImage): void
+    /**
+     * Đổi tên, ảnh của app. Tên trống hoặc trùng tên gốc = dùng tên gốc (app chính: tên ở Giao diện).
+     *
+     * @param  array{type: string, icon?: ?string, file?: ?UploadedFile}|null  $badge  biểu tượng nhỏ trên thông báo, null = giữ nguyên
+     */
+    public function save(string $key, ?string $name, ?UploadedFile $file, bool $removeImage, ?array $badge = null): void
     {
         $default = $this->get($key)['default_name'];
         $own = Setting::json('app_'.$key, ['name' => null, 'image' => null]);
@@ -283,13 +352,29 @@ final class InstallableApps
         $own['name'] = $name !== '' && $name !== $default ? $name : null;
 
         if ($file) {
-            $fileName = 'app-'.$key.'-'.Str::random(12).'.'.$file->extension();
-            $file->move(public_path('uploads/branding'), $fileName);
+            $path = $this->storeImage($file, 'app-'.$key);
             $this->deleteImage($own['image']);
-            $own['image'] = 'uploads/branding/'.$fileName;
+            $own['image'] = $path;
         } elseif ($removeImage) {
             $this->deleteImage($own['image']);
             $own['image'] = null;
+        }
+
+        if ($badge) {
+            $old = $own['badge']['image'] ?? null;
+            $upload = $badge['type'] === 'image' ? ($badge['file'] ?? null) : null;
+            $image = $upload ? $this->storeImage($upload, 'app-'.$key.'-badge') : ($badge['type'] === 'image' ? $old : null);
+            if ($old && $old !== $image) {
+                $this->deleteImage($old);
+            }
+            $own['badge'] = match ($badge['type']) {
+                'icon' => ['type' => 'icon', 'icon' => $badge['icon']],
+                'image' => ['type' => 'image', 'image' => $image],
+                default => null,
+            };
+            if (! $own['badge']) {
+                unset($own['badge']); // theo logo app = mặc định, không cần lưu
+            }
         }
 
         Setting::putJson('app_'.$key, $own);
@@ -327,6 +412,14 @@ final class InstallableApps
     private function ownImage(mixed $path): ?string
     {
         return is_string($path) && str_starts_with($path, 'uploads/branding/') && is_file(public_path($path)) ? $path : null;
+    }
+
+    private function storeImage(UploadedFile $file, string $prefix): string
+    {
+        $name = $prefix.'-'.Str::random(12).'.'.$file->extension();
+        $file->move(public_path('uploads/branding'), $name);
+
+        return 'uploads/branding/'.$name;
     }
 
     private function deleteImage(mixed $path): void
