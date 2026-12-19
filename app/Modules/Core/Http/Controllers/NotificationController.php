@@ -68,10 +68,24 @@ class NotificationController extends Controller
             'keys.p256dh' => ['required', 'string', 'max:120'],
             'keys.auth' => ['required', 'string', 'max:60'],
             'app' => ['nullable', 'string', 'max:40'],
+            'device' => ['nullable', 'string', 'max:40'],
+            'replaces' => ['nullable', 'string', 'max:2000'],
         ], [
             'endpoint.*' => 'Địa chỉ nhận thông báo không hợp lệ.',
             'keys.*' => 'Khóa nhận thông báo không hợp lệ.',
         ]);
+
+        $app = isset($data['app']) && $this->apps->exists($data['app']) ? $data['app'] : null;
+
+        // App riêng chuyển từ đăng ký chung của trang web sang đăng ký của riêng nó (phạm vi hẹp trên Android):
+        // chỉ chuyển khi đăng ký cũ không phải của app khác (vd. app chính đã cài trên cùng máy)
+        if (! empty($data['replaces'])) {
+            $old = PushSubscription::where('user_id', $request->user()->id)->where('endpoint_hash', hash('sha256', $data['replaces']))->first();
+            if (! $old || ($old->app !== null && $old->app !== $app)) {
+                return response()->json(['ok' => false]);
+            }
+            $old->delete();
+        }
 
         // Một máy chỉ thuộc một người: đăng nhập tài khoản khác trên cùng máy thì chuyển sang người mới
         PushSubscription::updateOrCreate(
@@ -81,7 +95,8 @@ class NotificationController extends Controller
                 'endpoint' => $data['endpoint'],
                 'p256dh' => $data['keys']['p256dh'],
                 'auth' => $data['keys']['auth'],
-                'app' => isset($data['app']) && $this->apps->exists($data['app']) ? $data['app'] : null,
+                'app' => $app,
+                'device' => $data['device'] ?? null,
                 'user_agent' => Str::limit((string) $request->userAgent(), 250, ''),
             ],
         );

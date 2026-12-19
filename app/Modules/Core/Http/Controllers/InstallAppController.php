@@ -79,14 +79,14 @@ class InstallAppController extends Controller
         ]);
     }
 
-    public function manifest(string $app = 'main'): JsonResponse
+    public function manifest(Request $request, string $app = 'main'): JsonResponse
     {
         abort_unless($this->apps->exists($app), 404);
 
         return response()->json(
-            $this->apps->manifest($app),
+            $this->apps->manifest($app, $request->userAgent()),
             200,
-            ['Content-Type' => 'application/manifest+json', 'Cache-Control' => 'no-cache'],
+            ['Content-Type' => 'application/manifest+json', 'Cache-Control' => 'no-cache', 'Vary' => 'User-Agent'],
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
         );
     }

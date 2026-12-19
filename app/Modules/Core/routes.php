@@ -47,8 +47,8 @@ Route::middleware('auth')->group(function () {
     // Chuông thông báo + thông báo đẩy (mỗi người chỉ thấy thông báo của mình)
     Route::get('/notifications', [NotificationController::class, 'feed'])->middleware('throttle:120,1')->name('notifications.feed');
     Route::post('/notifications/read', [NotificationController::class, 'read'])->middleware('throttle:60,1')->name('notifications.read');
-    Route::post('/notifications/push', [NotificationController::class, 'subscribe'])->middleware('throttle:20,1')->name('notifications.push.subscribe');
-    Route::delete('/notifications/push', [NotificationController::class, 'unsubscribe'])->middleware('throttle:20,1')->name('notifications.push.unsubscribe');
+    Route::post('/notifications/push', [NotificationController::class, 'subscribe'])->middleware('throttle:20,1,push')->name('notifications.push.subscribe');
+    Route::delete('/notifications/push', [NotificationController::class, 'unsubscribe'])->middleware('throttle:20,1,push')->name('notifications.push.unsubscribe');
 
     // Hệ thống → Cài đặt app (ai cũng mở được); đổi tên, ảnh app riêng cần quyền module khai báo (vd. attendance.settings)
     Route::get('/apps', [InstallAppController::class, 'index'])->name('apps.index');

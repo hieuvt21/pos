@@ -58,7 +58,7 @@ class HandleInertiaRequests extends Middleware
             // App cài lên màn hình chính gắn với trang này (app chính, hoặc app riêng như Chấm công)
             'pwa' => fn () => app(InstallableApps::class)->forRequest($request),
             // App riêng người dùng được dùng (để khi mở từ biểu tượng app riêng chỉ hiện trang của app đó)
-            'pwaApps' => fn () => $user ? app(InstallableApps::class)->scopes($user) : [],
+            'pwaApps' => fn () => $user ? app(InstallableApps::class)->scopes($user, $request->userAgent()) : [],
             // Bộ nhớ đệm trên máy người dùng: [enabled, version] (composables/useAppCache.js)
             'appCache' => fn () => AppCache::props(),
             'finance' => fn () => Setting::finance(),

@@ -1,6 +1,6 @@
 import { reactive } from 'vue';
-import { openedAppKey } from '@/composables/useInstallApp';
-import { registerWorker } from '@/utils/serviceWorker';
+import { openedAppKey, openedAppScope } from '@/composables/useInstallApp';
+import { registerWorker, whenActive, workerAt } from '@/utils/serviceWorker';
 import { xsrfFetch } from '@/utils/xsrfFetch';
 
 /**
@@ -120,11 +120,52 @@ function urlB64ToUint8Array(b64) {
 }
 
 // Kèm app đang mở để thông báo hiện đúng biểu tượng của app đã cài
-const saveSubscription = (sub) => api(route('notifications.push.subscribe'), 'POST', { ...sub.toJSON(), app: openedAppKey() });
+const saveSubscription = (sub, more = {}) =>
+    api(route('notifications.push.subscribe'), 'POST', { ...sub.toJSON(), app: openedAppKey(), device: deviceId(), ...more });
 
+// Mã ngẫu nhiên của máy này, các app cài từ cùng trang web dùng chung: server nhờ đó không báo trùng ở 2 app
+function deviceId() {
+    try {
+        let id = localStorage.getItem('pos.device');
+        if (!id) {
+            id = crypto.randomUUID();
+            localStorage.setItem('pos.device', id);
+        }
+        return id;
+    } catch {
+        return null;
+    }
+}
+
+// Android lấy tên trên thông báo theo phạm vi của service worker, nên app riêng có bản đăng ký riêng
 async function currentSubscription() {
-    const reg = await navigator.serviceWorker.getRegistration('/');
+    const reg = await workerAt(openedAppScope());
     return reg ? reg.pushManager.getSubscription() : null;
+}
+
+async function subscribeAt(scope, key) {
+    const reg = await registerWorker(scope);
+    await whenActive(reg);
+    return (await reg.pushManager.getSubscription()) ?? reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+}
+
+/**
+ * App riêng đã bật thông báo từ trước bằng đăng ký chung ('/'): chuyển sang đăng ký của app, người dùng không phải bật lại.
+ * Đăng ký chung đang là của app chính thì giữ nguyên (server trả ok = false).
+ */
+async function moveFromShared() {
+    const scope = openedAppScope();
+    if (scope === '/' || Notification.permission !== 'granted') return null;
+    const old = await (await workerAt('/'))?.pushManager.getSubscription();
+    if (!old) return null;
+    const sub = await subscribeAt(scope, old.options.applicationServerKey);
+    let ok = false;
+    try {
+        ({ ok } = await saveSubscription(sub, { replaces: old.endpoint }));
+    } finally {
+        await (ok ? old : sub).unsubscribe(); // lỗi mạng: bỏ bản mới, lần mở sau thử lại
+    }
+    return ok ? sub : null;
 }
 
 async function checkPush(userId) {
@@ -134,7 +175,7 @@ async function checkPush(userId) {
     }
     if (Notification.permission === 'denied') return (state.push = 'denied');
     try {
-        const sub = await currentSubscription();
+        const sub = (await currentSubscription()) ?? (await moveFromShared());
         state.push = sub && Notification.permission === 'granted' ? 'on' : 'off';
         // Máy dùng chung: đăng nhập người khác thì chuyển việc nhận thông báo của máy này sang người đó
         const key = `push-owner:${userId}`;
@@ -151,8 +192,6 @@ async function enablePush() {
     state.pushError = '';
     state.push = 'busy';
     try {
-        const reg = await registerWorker();
-        await navigator.serviceWorker.ready;
         const permission = await Notification.requestPermission();
         if (permission !== 'granted') {
             state.push = permission === 'denied' ? 'denied' : 'off';
@@ -160,8 +199,7 @@ async function enablePush() {
         }
         const { push_key: key } = await api(route('notifications.feed', { key: 1 }));
         if (!key) throw new Error('Máy chủ chưa tạo được khóa thông báo.');
-        let sub = await reg.pushManager.getSubscription();
-        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(key) });
+        const sub = await subscribeAt(openedAppScope(), urlB64ToUint8Array(key));
         await saveSubscription(sub);
         state.push = 'on';
     } catch (e) {

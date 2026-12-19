@@ -74,6 +74,20 @@ it('manifest app Chấm công: id riêng, mở thẳng trang chấm công, cùng
     $this->get('/apps/attendance/icon-tron-192.png')->assertNotFound();
 });
 
+it('Android: app Chấm công chỉ nhận phạm vi /attendance để cài được cạnh app chính; máy khác giữ "/"', function () {
+    $android = ['User-Agent' => 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/157.0 Mobile Safari/537.36'];
+    $iphone = ['User-Agent' => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1'];
+
+    $m = $this->get('/apps/attendance/manifest.webmanifest', $android)->assertOk()
+        ->assertJsonPath('scope', '/attendance')->assertJsonPath('id', '/app/attendance')->json();
+    expect($m['start_url'])->toStartWith($m['scope']);
+    $this->get('/manifest.webmanifest', $android)->assertJsonPath('scope', '/')->assertJsonPath('start_url', '/');
+    $this->get('/apps/attendance/manifest.webmanifest', $iphone)->assertJsonPath('scope', '/');
+
+    $this->actingAs($this->cashier)->get(route('attendance.index'), $android)->assertInertia(fn (Assert $p) => $p->where('pwaApps.0.scope', '/attendance'));
+    $this->actingAs($this->cashier)->get(route('attendance.index'), $iphone)->assertInertia(fn (Assert $p) => $p->where('pwaApps.0.scope', '/'));
+});
+
 it('trang Chấm công gắn manifest app Chấm công, trang khác gắn app chính', function () {
     $this->actingAs($this->cashier)->get(route('attendance.index'))->assertOk()
         ->assertSee('/apps/attendance/manifest.webmanifest', false)
