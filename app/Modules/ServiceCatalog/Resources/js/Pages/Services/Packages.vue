@@ -9,7 +9,6 @@ import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
-import Paginator from 'primevue/paginator';
 import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
 import Tag from 'primevue/tag';
@@ -22,7 +21,10 @@ import DurationInput from '@/Components/DurationInput.vue';
 import FieldLabel from '@/Components/FieldLabel.vue';
 import FieldStatus from '@/Components/FieldStatus.vue';
 import ImageInput from '@/Components/ImageInput.vue';
+import AppPaginator from '@/Components/AppPaginator.vue';
+import ViewSwitch from '@/Components/ViewSwitch.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useListView } from '@/composables/useListView';
 import { useFeatures } from '@/composables/useFeatures';
 import { useMoney } from '@/composables/useMoney';
 import { usePermission } from '@/composables/usePermission';
@@ -54,12 +56,8 @@ const title = computed(() => (isCombo.value ? 'Combo' : 'Liệu trình'));
 const indexRoute = computed(() => (isCombo.value ? 'service_combos.index' : 'service_courses.index'));
 const fractionDigits = computed(() => Number(config.value.decimals) || 0);
 
-/* ---------- Máy tính: bảng. Máy tính bảng / điện thoại: thẻ ---------- */
-const media = window.matchMedia('(min-width: 1024px)');
-const isDesktop = ref(media.matches);
-const onMedia = (e) => (isDesktop.value = e.matches);
-media.addEventListener('change', onMedia);
-onBeforeUnmount(() => media.removeEventListener('change', onMedia));
+/* ---------- Danh sách / thẻ (nhớ lựa chọn từng trang; điện thoại luôn là thẻ) ---------- */
+const { view, canSwitch, showTable } = useListView('service-packages');
 
 /* ---------- Tìm kiếm, lọc, phân trang (xử lý ở server) ---------- */
 const ALL = 'all'; // PrimeVue Select không hiện lựa chọn có giá trị null
@@ -385,21 +383,16 @@ function remove(p) {
                 </IconField>
                 <Select v-model="category" :options="categoryFilterOptions" optionLabel="label" optionValue="value" aria-label="Lọc theo danh mục" style="min-width: 11rem" />
                 <Select v-model="status" :options="statusOptions" optionLabel="label" optionValue="value" aria-label="Lọc theo trạng thái" style="min-width: 11rem" />
+                <ViewSwitch v-if="canSwitch" v-model="view" />
                 <Button v-if="can('service_packages.create')" icon="pi pi-plus" :label="`Thêm ${noun}`" @click="openCreate" />
             </div>
 
-            <!-- Máy tính: bảng -->
+            <!-- Dạng danh sách -->
             <DataTable
-                v-if="isDesktop"
+                v-if="showTable"
                 :value="packages.data"
                 dataKey="id"
                 lazy
-                paginator
-                :rowsPerPageOptions="PAGE_SIZES"
-                :rows="packages.per_page"
-                :first="first"
-                :totalRecords="packages.total"
-                @page="onPage"
             >
                 <template #empty>{{ emptyText }}</template>
 
@@ -436,7 +429,7 @@ function remove(p) {
                 </Column>
             </DataTable>
 
-            <!-- Máy tính bảng, điện thoại: thẻ -->
+            <!-- Dạng thẻ (điện thoại luôn dùng) -->
             <template v-else>
                 <div v-if="packages.data.length" class="sv-grid">
                     <article v-for="p in packages.data" :key="p.id" class="sv-card">
@@ -466,9 +459,9 @@ function remove(p) {
                     </article>
                 </div>
                 <p v-else class="sv-empty">{{ emptyText }}</p>
-
-                <Paginator :first="first" :rows="packages.per_page" :rowsPerPageOptions="PAGE_SIZES" :totalRecords="packages.total" @page="onPage" />
             </template>
+
+            <AppPaginator :first="first" :rows="packages.per_page" :total="packages.total" @page="onPage" />
         </div>
 
         <AppDialog v-model:visible="dialog" :header="editing ? `Sửa ${noun}` : `Thêm ${noun}`" :style="{ width: '40rem' }" :breakpoints="{ '640px': '94vw' }">

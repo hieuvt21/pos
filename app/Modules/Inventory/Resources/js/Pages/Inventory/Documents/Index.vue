@@ -7,10 +7,12 @@ import DataTable from 'primevue/datatable';
 import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
-import Paginator from 'primevue/paginator';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
+import AppPaginator from '@/Components/AppPaginator.vue';
+import ViewSwitch from '@/Components/ViewSwitch.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useListView } from '@/composables/useListView';
 import DateInput from '@/Components/DateInput.vue';
 import { usePermission } from '@/composables/usePermission';
 import '../inventory.css';
@@ -24,11 +26,8 @@ const props = defineProps({
 
 const { can } = usePermission();
 
-const media = window.matchMedia('(min-width: 1024px)');
-const isDesktop = ref(media.matches);
-const onMedia = (e) => (isDesktop.value = e.matches);
-media.addEventListener('change', onMedia);
-onBeforeUnmount(() => media.removeEventListener('change', onMedia));
+/* ---------- Danh sách / thẻ (nhớ lựa chọn từng trang; điện thoại luôn là thẻ) ---------- */
+const { view, canSwitch, showTable } = useListView('stock-documents');
 
 const ALL = 'all';
 const search = ref(props.filters.search ?? '');
@@ -127,6 +126,7 @@ const emptyText = computed(() => (hasFilter.value ? 'Không có phiếu nào kh�
                     Đến
                     <DateInput v-model="to" :min="from || null" ariaLabel="Đến ngày" showClear :fluid="false" class="iv-date-input" />
                 </label>
+                <ViewSwitch v-if="canSwitch" v-model="view" />
                 <Button v-if="can('inventory.receive')" icon="pi pi-download" label="Nhập kho" @click="router.visit(route('inventory.receipts.create'))" />
                 <Button
                     v-if="can('inventory.count')"
@@ -147,16 +147,10 @@ const emptyText = computed(() => (hasFilter.value ? 'Không có phiếu nào kh�
             </div>
 
             <DataTable
-                v-if="isDesktop"
+                v-if="showTable"
                 :value="documents.data"
                 dataKey="id"
                 lazy
-                paginator
-                :rowsPerPageOptions="PAGE_SIZES"
-                :rows="documents.per_page"
-                :first="first"
-                :totalRecords="documents.total"
-                @page="onPage"
             >
                 <template #empty>{{ emptyText }}</template>
 
@@ -208,9 +202,9 @@ const emptyText = computed(() => (hasFilter.value ? 'Không có phiếu nào kh�
                     </article>
                 </div>
                 <p v-else class="iv-empty">{{ emptyText }}</p>
-
-                <Paginator :first="first" :rows="documents.per_page" :rowsPerPageOptions="PAGE_SIZES" :totalRecords="documents.total" @page="onPage" />
             </template>
+
+            <AppPaginator :first="first" :rows="documents.per_page" :total="documents.total" @page="onPage" />
         </div>
     </AppLayout>
 </template>

@@ -5,14 +5,14 @@ import { useToast } from 'primevue/usetoast';
 import Button from 'primevue/button';
 import Popover from 'primevue/popover';
 import Toast from 'primevue/toast';
-import ToggleSwitch from 'primevue/toggleswitch';
+import PushDeviceSwitch from '@/Components/PushDeviceSwitch.vue';
 import { useNotifications } from '@/composables/useNotifications';
 
 /** Chuông thông báo trên thanh trên: số chưa đọc, danh sách gần nhất, bật/tắt thông báo đẩy trên máy này. */
 const props = defineProps({ userId: { type: Number, required: true } });
 
 const toast = useToast();
-const { state, attach, refresh, markRead, enablePush, disablePush } = useNotifications();
+const { state, attach, refresh, markRead } = useNotifications();
 const panel = ref();
 
 let detach = () => {};
@@ -55,19 +55,6 @@ function ago(iso) {
     const two = (x) => String(x).padStart(2, '0');
     return `${two(d.getDate())}/${two(d.getMonth() + 1)} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
-
-const PUSH_TEXT = {
-    insecure: 'Cần mở trang bằng địa chỉ https:// thì mới bật được thông báo trên máy.',
-    unsupported: 'Trình duyệt này không hỗ trợ thông báo đẩy.',
-    'ios-install': 'Trên iPhone/iPad: bấm nút Chia sẻ → “Thêm vào MH chính”, mở app từ biểu tượng đó rồi bật ở đây.',
-    denied: 'Bạn đã chặn thông báo của trang này. Mở cài đặt trình duyệt (biểu tượng ổ khóa cạnh địa chỉ) để cho phép lại.',
-};
-const pushOn = computed(() => state.push === 'on');
-const pushAvailable = computed(() => ['on', 'off', 'busy'].includes(state.push));
-function togglePush(v) {
-    if (v) enablePush();
-    else disablePush();
-}
 </script>
 
 <template>
@@ -95,19 +82,7 @@ function togglePush(v) {
             </header>
 
             <div class="app-notif-push">
-                <template v-if="pushAvailable">
-                    <label class="app-notif-switch">
-                        <ToggleSwitch :modelValue="pushOn" :disabled="state.push === 'busy'" @update:modelValue="togglePush" />
-                        <span>
-                            <strong>Thông báo trên máy này</strong>
-                            <small>{{ pushOn ? 'Đang bật: nhận thông báo cả khi đã tắt trang.' : 'Bật để nhận thông báo cả khi đã tắt trang.' }}</small>
-                        </span>
-                    </label>
-                    <small v-if="state.pushError" class="field-error">{{ state.pushError }}</small>
-                </template>
-                <p v-else-if="PUSH_TEXT[state.push]" class="app-notif-hint">
-                    <i class="pi pi-info-circle" aria-hidden="true" /> {{ PUSH_TEXT[state.push] }}
-                </p>
+                <PushDeviceSwitch />
             </div>
 
             <p v-if="!state.loaded" class="app-notif-empty"><i class="pi pi-spin pi-spinner" aria-hidden="true" /> Đang tải…</p>
@@ -138,11 +113,6 @@ function togglePush(v) {
 .app-notif { display: flex; flex-direction: column; max-height: min(34rem, 75vh); }
 .app-notif-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 3rem; padding: 0.4rem 0.6rem 0.4rem 1rem; border-bottom: 1px solid var(--app-line); }
 .app-notif-push { padding: 0.6rem 1rem; border-bottom: 1px solid var(--app-line); background: rgba(20, 35, 42, 0.025); }
-.app-notif-switch { display: flex; align-items: center; gap: 0.7rem; cursor: pointer; }
-.app-notif-switch > span { display: flex; flex-direction: column; line-height: 1.3; }
-.app-notif-switch strong { font-size: 0.88rem; }
-.app-notif-switch small, .app-notif-hint { color: var(--app-muted); font-size: 0.8rem; }
-.app-notif-hint { margin: 0; line-height: 1.45; }
 .app-notif-empty { margin: 0; padding: 1.5rem 1rem; color: var(--app-muted); text-align: center; font-size: 0.9rem; }
 .app-notif-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
 .app-notif-list li + li { border-top: 1px solid var(--app-line); }

@@ -129,3 +129,56 @@ it('gửi đẩy kèm VAPID; máy đã hủy (410) thì xóa đăng ký', functi
 it('manifest cho "Thêm vào màn hình chính"', function () {
     $this->get('/manifest.webmanifest')->assertOk()->assertJsonPath('display', 'standalone')->assertJsonPath('start_url', '/');
 });
+
+it('tắt thông báo qua app: không đẩy về máy, chuông vẫn ghi; Gửi thử vẫn đẩy', function () {
+    $this->withoutDefer();
+    $admin = User::factory()->create();
+    $admin->assignRole('admin');
+    $browser = tbBrowserKeys();
+    PushSubscription::create(['user_id' => $admin->id, 'endpoint_hash' => 'a', 'endpoint' => 'https://push.example.com/a', 'p256dh' => $browser['p256dh'], 'auth' => $browser['auth']]);
+    Http::fake(['push.example.com/*' => Http::response('', 201)]);
+
+    $this->actingAs($this->user)->put(route('notify-settings.app'), ['enabled' => false])->assertForbidden();
+    $this->actingAs($this->user)->postJson(route('notify-settings.app.test'))->assertForbidden();
+    $this->actingAs($admin)->put(route('notify-settings.app'), ['enabled' => false])->assertSessionHasNoErrors();
+    $this->get(route('notify-settings.edit'))->assertInertia(fn ($p) => $p->where('push.enabled', false));
+
+    Notifier::send([$admin->id], 'test', 'Tin khi đang tắt');
+    Http::assertNothingSent();
+    $this->getJson(route('notifications.feed'))->assertJsonPath('push_enabled', false)->assertJsonPath('items.0.title', 'Tin khi đang tắt');
+
+    $this->postJson(route('notify-settings.app.test'))->assertOk()->assertJsonPath('ok', true);
+    Http::assertSentCount(1);
+
+    $this->put(route('notify-settings.app'), ['enabled' => true]);
+    Notifier::send([$admin->id], 'test', 'Tin khi đã bật');
+    Http::assertSentCount(2);
+
+    PushSubscription::query()->delete();
+    $this->postJson(route('notify-settings.app.test'))->assertOk()->assertJsonPath('ok', false);
+});
+
+it('thông báo đẩy kèm biểu tượng của app đã cài trên máy đó', function () {
+    $browser = tbBrowserKeys();
+    $keys = ['p256dh' => $browser['p256dh'], 'auth' => $browser['auth']];
+    Http::fake(['push.example.com/*' => Http::response('', 201)]);
+
+    foreach (['cc' => 'attendance', 'chinh' => null, 'la' => 'khong-co'] as $device => $app) {
+        $this->actingAs($this->user)->postJson(route('notifications.push.subscribe'), ['endpoint' => "https://push.example.com/$device", 'keys' => $keys, 'app' => $app])->assertOk();
+    }
+    expect(PushSubscription::pluck('app', 'endpoint')->all())->toBe([
+        'https://push.example.com/cc' => 'attendance', 'https://push.example.com/chinh' => null, 'https://push.example.com/la' => null,
+    ]);
+
+    expect(Notifier::push([$this->user->id], ['title' => 'Thử']))->toBe(3);
+    $icons = [];
+    Http::assertSent(function (HttpRequest $req) use ($browser, &$icons) {
+        $icons[basename($req->url())] = json_decode(tbDecrypt($req->body(), $browser), true);
+
+        return true;
+    });
+    expect($icons['cc']['icon'])->toStartWith('/apps/attendance/icon-any-192.png')
+        ->and($icons['cc']['badge'])->toStartWith('/apps/attendance/icon-badge-192.png')
+        ->and($icons['chinh']['icon'])->toStartWith('/apps/main/icon-any-192.png');
+    $this->get($icons['chinh']['badge'])->assertOk()->assertHeader('Content-Type', 'image/png');
+});

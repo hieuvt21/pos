@@ -6,6 +6,7 @@ import InstallAppSettings from '@/Components/InstallAppSettings.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useInstallApp } from '@/composables/useInstallApp';
 import BackupPanel from './Partials/BackupPanel.vue';
+import CachePanel from './Partials/CachePanel.vue';
 import WipePanel from './Partials/WipePanel.vue';
 
 /*
@@ -13,6 +14,7 @@ import WipePanel from './Partials/WipePanel.vue';
  * Trình duyệt chỉ mời cài app của trang đang mở: app chính cài ngay tại đây,
  * app riêng thì mở trang của app đó (?cai-app=1) rồi bấm Cài app ở ô mời phía trên trang.
  * Nút "Đổi tên, ảnh" có ở mọi app người dùng được quản lý (`settings` khác null), kể cả app chính.
+ * Phần Bộ nhớ đệm: ai cũng xóa được cache của máy mình; bật / tắt và xóa mọi máy cần quyền cài đặt (`canBrand`).
  * Quản trị viên có thêm phần Sao lưu và Xóa dữ liệu ở cuối trang (`data`, người khác nhận null).
  */
 defineProps({
@@ -91,6 +93,8 @@ function installApp(a) {
                 </p>
             </div>
         </section>
+
+        <CachePanel :canManage="canBrand" />
 
         <template v-if="data">
             <BackupPanel :backups="data.backups" :keep="data.keep" :drive="data.drive" />

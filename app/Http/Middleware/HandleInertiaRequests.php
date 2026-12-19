@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Modules\Core\Models\Setting;
+use App\Modules\Core\Support\AppCache;
 use App\Modules\Core\Support\Features;
 use App\Modules\Core\Support\InstallableApps;
 use App\Modules\Core\Support\ModuleRegistry;
@@ -58,6 +59,8 @@ class HandleInertiaRequests extends Middleware
             'pwa' => fn () => app(InstallableApps::class)->forRequest($request),
             // App riêng người dùng được dùng (để khi mở từ biểu tượng app riêng chỉ hiện trang của app đó)
             'pwaApps' => fn () => $user ? app(InstallableApps::class)->scopes($user) : [],
+            // Bộ nhớ đệm trên máy người dùng: [enabled, version] (composables/useAppCache.js)
+            'appCache' => fn () => AppCache::props(),
             'finance' => fn () => Setting::finance(),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

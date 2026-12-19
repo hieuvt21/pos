@@ -107,25 +107,37 @@ final class Notifier
     }
 
     /**
-     * Đẩy tới mọi máy đã bật thông báo của những người này. Máy đã hủy đăng ký thì xóa.
+     * Đẩy tới mọi máy đã bật thông báo của những người này, kèm biểu tượng của app đã cài trên từng máy.
+     * Máy đã hủy đăng ký thì xóa. Cửa hàng tắt thông báo qua app thì không đẩy (trừ `$force`: nút Gửi thử).
      *
      * @param  array<int>  $userIds
      * @param  array<string, mixed>  $payload
+     * @return int số máy đã gửi được
      */
-    public static function push(array $userIds, array $payload): void
+    public static function push(array $userIds, array $payload, bool $force = false): int
     {
+        $sent = 0;
         try {
+            if (! $force && ! NotifyChannels::pushEnabled()) {
+                return 0;
+            }
+            $icons = [];
             foreach (PushSubscription::whereIn('user_id', $userIds)->get() as $sub) {
-                $result = WebPush::send($sub->endpoint, $sub->p256dh, $sub->auth, $payload);
+                $app = $sub->app ?? 'main';
+                $icons[$app] ??= app(InstallableApps::class)->notifyIcons($app);
+                $result = WebPush::send($sub->endpoint, $sub->p256dh, $sub->auth, $payload + $icons[$app]);
                 if ($result === 'gone') {
                     $sub->delete();
                 } elseif ($result === 'ok') {
+                    $sent++;
                     $sub->forceFill(['last_used_at' => now()])->saveQuietly();
                 }
             }
         } catch (Throwable $e) {
             report($e);
         }
+
+        return $sent;
     }
 
     /** Xóa thông báo cũ hơn 60 ngày. */

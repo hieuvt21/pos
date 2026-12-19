@@ -110,7 +110,7 @@ function submit() {
         <Button icon="pi pi-ellipsis-h" size="small" text rounded severity="secondary" aria-haspopup="true" :aria-label="`Thao tác với lượt của ${record.user_name}`" @click="(e) => menu.toggle(e)" />
         <Menu ref="menu" :model="items" popup />
 
-        <AppDialog v-model:visible="dialog.open" :header="dialog.title" :style="{ width: '28rem' }">
+        <AppDialog v-model:visible="dialog.open" :focusFirst="dialog.type !== 'edit'" :header="dialog.title" :style="{ width: '28rem' }">
             <form class="cc-form" @submit.prevent="submit">
                 <template v-if="dialog.type === 'edit'">
                     <div v-if="record.mode === 'shift' && shifts.length" class="field">

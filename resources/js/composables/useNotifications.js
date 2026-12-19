@@ -1,10 +1,11 @@
 import { reactive } from 'vue';
 import { openedAppKey } from '@/composables/useInstallApp';
+import { registerWorker } from '@/utils/serviceWorker';
 import { xsrfFetch } from '@/utils/xsrfFetch';
 
 /**
  * Thông báo trong app (chuông trên thanh trên) + thông báo đẩy về máy.
- * Trạng thái dùng chung cho cả app (layout được tạo lại mỗi lần chuyển trang nên không giữ trong component).
+ * Trạng thái dùng chung cho cả app (chuông trên thanh trên, Cài đặt → Thông báo).
  * Hỏi server khoảng 30 giây một lần khi trang đang mở; trang ẩn thì ngừng, mở lại thì hỏi ngay.
  */
 const POLL_MS = 30000;
@@ -16,6 +17,7 @@ const state = reactive({
     fresh: [], // thông báo mới đến kể từ lần hỏi trước (để hiện toast)
     push: 'checking', // checking | unsupported | insecure | ios-install | denied | off | on | busy
     pushError: '',
+    pushEnabled: true, // công tắc chung của cửa hàng (Cài đặt → Thông báo → App)
 });
 
 let users = 0;
@@ -56,6 +58,7 @@ async function refresh(force = false) {
             maxId = Math.max(maxId, newest);
             state.items = data.items;
             state.unread = data.unread;
+            state.pushEnabled = data.push_enabled !== false;
             state.loaded = true;
             lastFetch = Date.now();
         } catch {
@@ -108,6 +111,9 @@ function urlB64ToUint8Array(b64) {
     return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
 
+// Kèm app đang mở để thông báo hiện đúng biểu tượng của app đã cài
+const saveSubscription = (sub) => api(route('notifications.push.subscribe'), 'POST', { ...sub.toJSON(), app: openedAppKey() });
+
 async function currentSubscription() {
     const reg = await navigator.serviceWorker.getRegistration('/');
     return reg ? reg.pushManager.getSubscription() : null;
@@ -125,7 +131,7 @@ async function checkPush(userId) {
         // Máy dùng chung: đăng nhập người khác thì chuyển việc nhận thông báo của máy này sang người đó
         const key = `push-owner:${userId}`;
         if (sub && !sessionStorage.getItem(key)) {
-            await api(route('notifications.push.subscribe'), 'POST', sub.toJSON());
+            await saveSubscription(sub);
             sessionStorage.setItem(key, '1');
         }
     } catch {
@@ -137,7 +143,7 @@ async function enablePush() {
     state.pushError = '';
     state.push = 'busy';
     try {
-        const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+        const reg = await registerWorker();
         await navigator.serviceWorker.ready;
         const permission = await Notification.requestPermission();
         if (permission !== 'granted') {
@@ -148,7 +154,7 @@ async function enablePush() {
         if (!key) throw new Error('Máy chủ chưa tạo được khóa thông báo.');
         let sub = await reg.pushManager.getSubscription();
         if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(key) });
-        await api(route('notifications.push.subscribe'), 'POST', sub.toJSON());
+        await saveSubscription(sub);
         state.push = 'on';
     } catch (e) {
         state.pushError = e?.message ? `Không bật được: ${e.message}` : 'Không bật được thông báo trên máy này.';

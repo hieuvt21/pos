@@ -4,7 +4,9 @@ namespace App\Modules\Core\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Core\Models\NotificationDelivery;
+use App\Modules\Core\Models\PushSubscription;
 use App\Modules\Core\Support\ModuleRegistry;
+use App\Modules\Core\Support\Notifier;
 use App\Modules\Core\Support\NotifyChannels;
 use App\Modules\Core\Support\NotifyScheduler;
 use App\Modules\Core\Support\StaffDirectory;
@@ -20,7 +22,7 @@ use Inertia\Response;
 use RuntimeException;
 
 /**
- * Cài đặt > Thông báo: kênh Telegram, Email và bảng chọn loại thông báo nào gửi qua kênh nào.
+ * Cài đặt > Thông báo: kênh App (đẩy về máy), Telegram, Email và bảng chọn loại thông báo nào gửi qua kênh nào.
  * Mã bot / mật khẩu không bao giờ trả ra trình duyệt; để trống khi lưu = giữ mã cũ.
  */
 class NotifySettingsController extends Controller
@@ -33,6 +35,7 @@ class NotifySettingsController extends Controller
         $names = StaffDirectory::names($recent);
 
         return Inertia::render('NotifySettings/Edit', [
+            'push' => ['enabled' => (bool) $config['app']['enabled']],
             'telegram' => [
                 'enabled' => (bool) $config['telegram']['enabled'],
                 'has_token' => NotifyChannels::decrypt($config['telegram']['token']) !== null,
@@ -68,6 +71,37 @@ class NotifySettingsController extends Controller
                 'created_at' => $d->created_at->format('d/m H:i'),
             ]),
         ]);
+    }
+
+    /** Công tắc chung: có đẩy thông báo về máy nhân viên không (tắt thì chuông trong app vẫn ghi). */
+    public function updateApp(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        $config = NotifyChannels::config();
+        $config['app'] = ['enabled' => (bool) $data['enabled']];
+        NotifyChannels::save($config);
+
+        return back()->with('success', $data['enabled'] ? 'Đã bật thông báo qua app.' : 'Đã tắt thông báo qua app.');
+    }
+
+    /** Gửi thử tới các máy của chính người bấm (cả khi công tắc chung đang tắt). */
+    public function testApp(Request $request): JsonResponse
+    {
+        $id = (int) $request->user()->id;
+        if (! PushSubscription::where('user_id', $id)->exists()) {
+            return response()->json(['ok' => false, 'message' => 'Bạn chưa bật thông báo trên máy nào. Bật "Thông báo trên máy này" trước.']);
+        }
+
+        $sent = Notifier::push([$id], [
+            'title' => 'Thông báo thử',
+            'body' => 'Máy này nhận được thông báo của app. Gửi lúc '.now()->format('H:i d/m/Y').'.',
+            'url' => route('notify-settings.edit', [], false),
+            'tag' => 'test',
+        ], true);
+
+        return response()->json($sent > 0
+            ? ['ok' => true, 'message' => "Đã gửi tới {$sent} máy của bạn."]
+            : ['ok' => false, 'message' => 'Không gửi được. Tắt rồi bật lại "Thông báo trên máy này" và thử lại.']);
     }
 
     public function updateTelegram(Request $request): RedirectResponse

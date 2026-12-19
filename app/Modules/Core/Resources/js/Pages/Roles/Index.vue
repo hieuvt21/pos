@@ -9,7 +9,9 @@ import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
 import { useConfirm } from 'primevue/useconfirm';
 import AppDialog from '@/Components/AppDialog.vue';
+import ViewSwitch from '@/Components/ViewSwitch.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useListView } from '@/composables/useListView';
 import { roleLabel, roleSeverity } from '@/utils/labels';
 import FieldLabel from '@/Components/FieldLabel.vue';
 
@@ -20,6 +22,7 @@ defineProps({
 });
 
 const confirm = useConfirm();
+const { view, canSwitch, showTable } = useListView('roles');
 const dialog = ref(false);
 const editing = ref(null);
 
@@ -98,10 +101,11 @@ const deleteHint = (role) =>
                 <p class="app-toolbar-note">
                     Quản trị viên luôn có toàn quyền và không thể chỉnh sửa.
                 </p>
+                <ViewSwitch v-if="canSwitch" v-model="view" />
                 <Button label="Thêm vai trò" icon="pi pi-plus" @click="openCreate" />
             </div>
 
-            <DataTable :value="roles" dataKey="id">
+            <DataTable v-if="showTable" :value="roles" dataKey="id">
                 <Column header="Vai trò">
                     <template #body="{ data }">
                         <div style="display: flex; align-items: center; gap: 0.5rem">
@@ -141,6 +145,22 @@ const deleteHint = (role) =>
                     </template>
                 </Column>
             </DataTable>
+
+            <!-- Dạng thẻ (điện thoại luôn dùng) -->
+            <div v-else class="app-cards">
+                <article v-for="r in roles" :key="r.id" class="app-lcard">
+                    <header class="app-lcard-top">
+                        <Tag :value="roleLabel(r.name)" :severity="roleSeverity(r.name)" />
+                        <small v-if="r.system" class="field-hint">Mặc định</small>
+                    </header>
+                    <div class="app-lcard-row"><span>Người dùng</span><strong>{{ r.users_count }}</strong></div>
+                    <div class="app-lcard-row"><span>Quyền</span><strong>{{ r.locked ? 'Toàn quyền' : `${r.permissions.length} quyền` }}</strong></div>
+                    <div v-if="!r.locked" class="app-lcard-actions">
+                        <Button label="Sửa quyền" icon="pi pi-pencil" severity="secondary" outlined size="small" @click="openEdit(r)" />
+                        <Button v-if="!r.system && !r.users_count" label="Xóa" icon="pi pi-trash" severity="danger" text size="small" @click="remove(r)" />
+                    </div>
+                </article>
+            </div>
         </div>
 
         <AppDialog

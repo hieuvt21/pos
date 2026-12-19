@@ -12,11 +12,14 @@ import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import { useConfirm } from 'primevue/useconfirm';
 import AppDialog from '@/Components/AppDialog.vue';
+import AppPaginator from '@/Components/AppPaginator.vue';
 import AvatarPicker from '@/Components/AvatarPicker.vue';
 import FieldStatus from '@/Components/FieldStatus.vue';
 import PhoneInput from '@/Components/PhoneInput.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
+import ViewSwitch from '@/Components/ViewSwitch.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useListView } from '@/composables/useListView';
 import { usePermission } from '@/composables/usePermission';
 import { useUniqueCheck } from '@/composables/useUniqueCheck';
 import { formatPhone } from '@/utils/phone';
@@ -32,7 +35,27 @@ const props = defineProps({
 const { can, isAdmin, user: me } = usePermission();
 const confirm = useConfirm();
 
-const filters = ref({ global: { value: null, matchMode: 'contains' } });
+/* ---------- Danh sách / thẻ, tìm kiếm, phân trang (ít người nên lọc ngay trên trình duyệt) ---------- */
+const { view, canSwitch, showTable } = useListView('users');
+const search = ref('');
+const first = ref(0);
+const rows = ref(15);
+const fold = (s) => (s ?? '').toString().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
+const found = computed(() => {
+    const q = fold(search.value.trim());
+    if (!q) return props.users;
+    return props.users.filter((u) => [u.name, u.username, u.phone, u.email].some((v) => fold(v).includes(q)));
+});
+// Xóa bớt người làm trang đang xem không còn dòng nào thì lùi về trang cuối còn dữ liệu
+const start = computed(() => Math.min(first.value, Math.max(0, Math.ceil(found.value.length / rows.value) - 1) * rows.value));
+const shown = computed(() => found.value.slice(start.value, start.value + rows.value));
+watch(search, () => (first.value = 0));
+function onPage(e) {
+    rows.value = e.rows;
+    first.value = e.first;
+}
+const emptyText = 'Chưa có người dùng nào khớp với tìm kiếm.';
+
 const dialog = ref(false);
 const editing = ref(null);
 
@@ -140,37 +163,24 @@ function remove(u) {
 
     <AppLayout title="Người dùng">
         <div class="app-panel app-fill">
-            <!-- Server đã xếp tài khoản admin lên đầu, nên bảng không cho đổi thứ tự cột -->
-            <DataTable
-                :value="users"
-                v-model:filters="filters"
-                :globalFilterFields="['name', 'username', 'phone', 'email']"
-                dataKey="id"
-                paginator
-                :rows="15"
-                :rowsPerPageOptions="[15, 30, 50]"
-            >
-                <template #header>
-                    <div class="app-toolbar" style="padding: 0; border: 0">
-                        <IconField class="app-search">
-                            <InputIcon class="pi pi-search" />
-                            <InputText
-                                v-model="filters.global.value"
-                                placeholder="Tìm theo tên, tên đăng nhập, số điện thoại hoặc email"
-                                aria-label="Tìm người dùng"
-                                fluid
-                            />
-                        </IconField>
-                        <Button
-                            v-if="can('users.create')"
-                            label="Thêm người dùng"
-                            icon="pi pi-plus"
-                            @click="openCreate"
-                        />
-                    </div>
-                </template>
+            <div class="app-toolbar">
+                <IconField class="app-search">
+                    <InputIcon class="pi pi-search" />
+                    <InputText
+                        v-model="search"
+                        placeholder="Tìm theo tên, tên đăng nhập, số điện thoại hoặc email"
+                        aria-label="Tìm người dùng"
+                        data-nocap
+                        fluid
+                    />
+                </IconField>
+                <ViewSwitch v-if="canSwitch" v-model="view" />
+                <Button v-if="can('users.create')" label="Thêm người dùng" icon="pi pi-plus" @click="openCreate" />
+            </div>
 
-                <template #empty>Chưa có người dùng nào khớp với tìm kiếm.</template>
+            <!-- Dạng danh sách. Server đã xếp tài khoản admin lên đầu, nên không cho đổi thứ tự cột -->
+            <DataTable v-if="showTable" :value="shown" dataKey="id">
+                <template #empty>{{ emptyText }}</template>
 
                 <Column field="name" header="Họ tên">
                     <template #body="{ data }">
@@ -223,6 +233,39 @@ function remove(u) {
                     </template>
                 </Column>
             </DataTable>
+
+            <!-- Dạng thẻ (điện thoại luôn dùng) -->
+            <template v-else>
+                <div v-if="shown.length" class="app-cards">
+                    <article v-for="u in shown" :key="u.id" class="app-lcard">
+                        <header class="app-lcard-top">
+                            <div class="user-cell app-lcard-who">
+                                <UserAvatar :name="u.name" :url="u.avatar_url" />
+                                <div>
+                                    <h3 class="app-lcard-name">{{ u.name }}</h3>
+                                    <p class="app-lcard-sub">{{ u.username }}</p>
+                                </div>
+                            </div>
+                            <Tag v-if="u.role" :value="roleLabel(u.role)" :severity="roleSeverity(u.role)" />
+                            <span v-else class="field-hint">Chưa có vai trò</span>
+                        </header>
+                        <div class="app-lcard-row">
+                            <span>Số điện thoại</span>
+                            <a v-if="u.phone" :href="`tel:${u.phone}`">{{ formatPhone(u.phone) }}</a>
+                            <strong v-else>—</strong>
+                        </div>
+                        <div class="app-lcard-row"><span>Email</span><strong>{{ u.email || '—' }}</strong></div>
+                        <div class="app-lcard-row"><span>Ngày tạo</span><strong>{{ u.created_at }}</strong></div>
+                        <div v-if="canTouch(u) && (can('users.update') || (can('users.delete') && !isSelf(u)))" class="app-lcard-actions">
+                            <Button v-if="can('users.update')" label="Sửa" icon="pi pi-pencil" severity="secondary" outlined size="small" @click="openEdit(u)" />
+                            <Button v-if="can('users.delete') && !isSelf(u)" label="Xóa" icon="pi pi-trash" severity="danger" text size="small" @click="remove(u)" />
+                        </div>
+                    </article>
+                </div>
+                <p v-else class="app-cards-empty">{{ emptyText }}</p>
+            </template>
+
+            <AppPaginator :first="start" :rows="rows" :total="found.length" @page="onPage" />
         </div>
 
         <AppDialog

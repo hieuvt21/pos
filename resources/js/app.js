@@ -2,9 +2,11 @@ import '../css/ui.css';
 import 'primeicons/primeicons.css';
 import './composables/useUiSettings'; // áp dụng ảnh nền đã lưu ngay khi mở app
 import { getBrandName, setBrandName } from './composables/useBranding';
+import { applyAppCache } from './composables/useAppCache';
 import { applyPwa, rememberApp, startInstallApp } from './composables/useInstallApp';
 import { installAutoCapitalize } from './utils/autoCapitalize';
 import { viLocale } from './utils/primevueLocale';
+import AppShell from './Layouts/AppShell.vue';
 
 installAutoCapitalize(); // quy tắc chung: tự viết hoa chữ cái đầu ở mọi ô nhập chữ
 startInstallApp(); // bắt lời mời cài app của trình duyệt càng sớm càng tốt
@@ -69,6 +71,9 @@ const pageMap = Object.fromEntries(
     ]),
 );
 
+// Trang không dùng khung app: đăng nhập, đổi mật khẩu lần đầu, bản in
+const NO_SHELL = /^(Auth\/|Sales\/Print$)/;
+
 createInertiaApp({
     // Tiêu đề tab: "Trang - Tên cửa hàng" (tên lấy từ cài đặt Giao diện)
     title: (title) => (title ? `${title} - ${getBrandName()}` : getBrandName()),
@@ -77,17 +82,27 @@ createInertiaApp({
         if (!loader) throw new Error(`Không tìm thấy trang Vue: "${name}"`);
         return loader();
     },
+    // Khung app (menu, thanh trên) giữ nguyên khi đổi trang
+    layout: (name) => (NO_SHELL.test(name) ? null : AppShell),
     setup({ el, App, props, plugin }) {
         setBrandName(props.initialPage?.props?.branding?.name);
         // Đổi trang thì đổi manifest + biểu tượng app theo (vd. trang Chấm công gợi ý cài app Chấm công)
         applyPwa(props.initialPage?.props?.pwa);
         rememberApp(props.initialPage, true); // mở từ biểu tượng app riêng (vd. Chấm công) thì chỉ hiện trang của app đó
+        applyAppCache(props.initialPage); // bộ nhớ đệm: theo công tắc ở Hệ thống → Cài đặt app
+        // Sắp lưu / xóa gì đó thì bỏ các trang đã tải trước, không để hiện số liệu cũ
+        router.on('before', (event) => {
+            if (event.detail.visit.method !== 'get') router.flushAll();
+        });
         // navigate: đổi trang, lùi/tiến; success: cả khi lưu form ở lại trang (vd. đổi tên app)
         router.on('navigate', (event) => {
             applyPwa(event.detail.page.props.pwa);
             rememberApp(event.detail.page);
         });
-        router.on('success', (event) => applyPwa(event.detail.page.props.pwa));
+        router.on('success', (event) => {
+            applyPwa(event.detail.page.props.pwa);
+            applyAppCache(event.detail.page);
+        });
 
         return createApp({ render: () => h(App, props) })
             .use(plugin)

@@ -111,7 +111,7 @@ function submit() {
 </script>
 
 <template>
-    <AppDialog v-model:visible="visible" :header="title" :style="{ width: '28rem' }">
+    <AppDialog v-model:visible="visible" :focusFirst="false" :header="title" :style="{ width: '28rem' }">
         <form class="cc-form" @submit.prevent="submit">
             <p v-if="!asManager" class="cc-dialog-text cc-muted">Chọn lại giờ và ghi lý do. Quản lý duyệt xong mới áp dụng, bạn sẽ nhận được thông báo.</p>
             <p v-if="otherError" class="field-error cc-form-err" role="alert">{{ otherError }}</p>

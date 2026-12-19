@@ -9,11 +9,12 @@ use GdImage;
  * Nguồn: chữ cái đầu / biểu tượng PrimeIcons trên nền màu chủ đề, hoặc ảnh tải lên.
  * Kiểu: 'any' (bo góc, nền trong suốt ngoài góc), 'maskable' (tràn viền, hình nhỏ lại để Android cắt tròn),
  * 'apple' (tràn viền, không trong suốt; iPhone tự bo góc).
+ * 'badge' (hình trắng trên nền trong suốt, Android dùng làm biểu tượng nhỏ của thông báo).
  * Tệp tạo một lần rồi dùng lại (storage/app/app-icons); đổi màu, chữ, ảnh thì tên tệp đổi theo.
  */
 final class AppIcon
 {
-    public const VARIANTS = ['any', 'maskable', 'apple'];
+    public const VARIANTS = ['any', 'maskable', 'apple', 'badge'];
 
     public const SIZES = [180, 192, 512];
 
@@ -75,6 +76,11 @@ final class AppIcon
             imagefilledrectangle($im, 0, 0, $n - 1, $n - 1, imagecolorallocate($im, 255, 255, 255));
             // maskable: thu nhỏ để không bị cắt khi Android bo tròn; còn lại phủ kín ô vuông
             self::placeImage($im, $source, $variant === 'maskable' ? 0.74 : 1.0);
+        } elseif ($variant === 'badge') {
+            imagealphablending($im, false);
+            imagefill($im, 0, 0, imagecolorallocatealpha($im, 255, 255, 255, 127));
+            imagealphablending($im, true);
+            self::glyph($im, $spec, 0.78);
         } else {
             self::gradient($im, $spec['color'] ?? '#0d9488');
             self::glyph($im, $spec, $variant === 'any' ? 0.5 : 0.42);

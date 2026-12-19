@@ -50,13 +50,15 @@ final class NotifyChannels
     /**
      * Cài đặt đầy đủ (mã bí mật còn mã hóa).
      *
-     * @return array{telegram: array<string, mixed>, email: array<string, mixed>, types: array<string, array<string, bool>>, options: array<string, mixed>, cron_key: string}
+     * @return array{app: array{enabled: bool}, telegram: array<string, mixed>, email: array<string, mixed>, types: array<string, array<string, bool>>, options: array<string, mixed>, cron_key: string}
      */
     public static function config(): array
     {
         $c = Setting::json(self::KEY, []);
 
         return [
+            // Đẩy thông báo về máy đã bật; tắt thì chuông trong app vẫn ghi
+            'app' => ['enabled' => (bool) ($c['app']['enabled'] ?? true)],
             'telegram' => array_replace(
                 ['enabled' => false, 'token' => null, 'bot' => '', 'chat_id' => '', 'chat_title' => ''],
                 is_array($c['telegram'] ?? null) ? $c['telegram'] : [],
@@ -75,6 +77,12 @@ final class NotifyChannels
     public static function save(array $config): void
     {
         Setting::putJson(self::KEY, $config);
+    }
+
+    /** Cửa hàng có cho đẩy thông báo về máy không (công tắc chung ở Cài đặt > Thông báo > App). */
+    public static function pushEnabled(): bool
+    {
+        return self::config()['app']['enabled'];
     }
 
     /** @return array<string, mixed> */

@@ -8,11 +8,13 @@ import DataTable from 'primevue/datatable';
 import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
-import Paginator from 'primevue/paginator';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import AppDialog from '@/Components/AppDialog.vue';
+import AppPaginator from '@/Components/AppPaginator.vue';
+import ViewSwitch from '@/Components/ViewSwitch.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useListView } from '@/composables/useListView';
 import { useMoney } from '@/composables/useMoney';
 import { usePermission } from '@/composables/usePermission';
 import StockCard from './Partials/StockCard.vue';
@@ -34,12 +36,8 @@ const { money } = useMoney();
 const nf = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
 const qty = (n) => nf.format(n);
 
-/* ---------- Máy tính: bảng. Máy tính bảng / điện thoại: thẻ (cùng mốc 1024px với thanh bên) ---------- */
-const media = window.matchMedia('(min-width: 1024px)');
-const isDesktop = ref(media.matches);
-const onMedia = (e) => (isDesktop.value = e.matches);
-media.addEventListener('change', onMedia);
-onBeforeUnmount(() => media.removeEventListener('change', onMedia));
+/* ---------- Danh sách / thẻ (nhớ lựa chọn từng trang; điện thoại luôn là thẻ) ---------- */
+const { view, canSwitch, showTable } = useListView('inventory');
 
 /* ---------- Tìm kiếm, lọc, sắp xếp, phân trang (xử lý ở server) ---------- */
 const ALL = 'all'; // PrimeVue Select không hiện lựa chọn có giá trị null
@@ -170,6 +168,7 @@ function saveSettings() {
                 />
                 <Select v-model="sort" :options="sortOptions" optionLabel="label" optionValue="value" aria-label="Sắp xếp" style="min-width: 11.5rem" />
                 <Tag v-if="allowNegative" value="Cho phép tồn âm" severity="warn" />
+                <ViewSwitch v-if="canSwitch" v-model="view" />
                 <Button v-if="can('inventory.receive')" icon="pi pi-download" label="Nhập kho" @click="router.visit(route('inventory.receipts.create'))" />
                 <Button
                     v-if="can('inventory.issue')"
@@ -226,18 +225,12 @@ function saveSettings() {
                 </p>
             </div>
 
-            <!-- Máy tính: bảng -->
+            <!-- Dạng danh sách -->
             <DataTable
-                v-if="isDesktop"
+                v-if="showTable"
                 :value="products.data"
                 dataKey="id"
                 lazy
-                paginator
-                :rowsPerPageOptions="PAGE_SIZES"
-                :rows="products.per_page"
-                :first="first"
-                :totalRecords="products.total"
-                @page="onPage"
             >
                 <template #empty>{{ emptyText }}</template>
 
@@ -276,7 +269,7 @@ function saveSettings() {
                 </Column>
             </DataTable>
 
-            <!-- Máy tính bảng, điện thoại: thẻ -->
+            <!-- Dạng thẻ (điện thoại luôn dùng) -->
             <template v-else>
                 <div v-if="products.data.length" class="iv-grid">
                     <article v-for="p in products.data" :key="p.id" class="iv-card" @click="openCard(p)">
@@ -298,15 +291,9 @@ function saveSettings() {
                     </article>
                 </div>
                 <p v-else class="iv-empty">{{ emptyText }}</p>
-
-                <Paginator
-                    :first="first"
-                    :rows="products.per_page"
-                    :rowsPerPageOptions="PAGE_SIZES"
-                    :totalRecords="products.total"
-                    @page="onPage"
-                />
             </template>
+
+            <AppPaginator :first="first" :rows="products.per_page" :total="products.total" @page="onPage" />
         </div>
 
         <StockCard v-model:visible="cardOpen" :product="cardProduct" :canCost="canCost" />
