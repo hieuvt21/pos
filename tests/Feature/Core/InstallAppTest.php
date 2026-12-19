@@ -2,6 +2,9 @@
 
 use App\Models\User;
 use App\Modules\Core\Models\Setting;
+use App\Modules\Core\Support\AppIcon;
+use App\Modules\Core\Support\BadgeIcons;
+use App\Modules\Core\Support\InstallableApps;
 use App\Modules\Core\Support\ModuleRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -240,4 +243,103 @@ it('đăng nhập lại trong app Chấm công (không có trang định vào) t
     $nobody = iaUser(null);
     $this->post('/login', ['login' => $nobody->email, 'password' => 'password', 'app' => 'attendance'])
         ->assertRedirect(route($nobody->homeRoute(), absolute: false));
+});
+
+/** Ảnh PNG thử: nền màu (null = trong suốt) + hình tròn màu ở giữa. */
+function iaLogo(?array $bg, ?array $circle): UploadedFile
+{
+    $im = imagecreatetruecolor(300, 300);
+    imagealphablending($im, false);
+    imagesavealpha($im, true);
+    imagefill($im, 0, 0, $bg ? imagecolorallocate($im, ...$bg) : imagecolorallocatealpha($im, 0, 0, 0, 127));
+    if ($circle) {
+        imagefilledellipse($im, 150, 150, 120, 120, imagecolorallocate($im, ...$circle));
+    }
+    ob_start();
+    imagepng($im);
+
+    return UploadedFile::fake()->createWithContent('logo.png', (string) ob_get_clean());
+}
+
+/** Độ đục (0..1) ở giữa và ở góc của biểu tượng nhỏ, kèm kiểm tra chỉ có màu trắng. */
+function iaBadgeAlpha(string $png): array
+{
+    $im = imagecreatefromstring($png);
+    $at = function (int $x, int $y) use ($im) {
+        $c = imagecolorat($im, $x, $y);
+        $a = 1 - (($c >> 24) & 0x7F) / 127;
+        expect($a < 0.05 || ($c & 0xFFFFFF) === 0xFFFFFF)->toBeTrue();
+
+        return round($a);
+    };
+
+    return [$at(96, 96), $at(4, 4)];
+}
+
+it('biểu tượng nhỏ trên thông báo: mặc định tách từ logo app, bỏ nền', function () {
+    $badge = fn () => app(InstallableApps::class)->notifyIcons('attendance')['badge'];
+    $glyph = $badge();
+
+    foreach ([[[255, 255, 255], [0, 80, 160]], [[0, 80, 160], [255, 255, 255]], [null, [0, 80, 160]], [null, [255, 255, 255]]] as [$bg, $circle]) {
+        $this->actingAs($this->manager)->post(route('apps.update', 'attendance'), ['image' => iaLogo($bg, $circle)])->assertSessionHasNoErrors();
+        expect($badge())->not->toBe($glyph)
+            ->and(iaBadgeAlpha(iaPng($this->get($badge())->assertOk())))->toBe([1.0, 0.0]);
+    }
+
+    // Ảnh trơn không tách được hình: vẽ biểu tượng của app, báo cho trang cài đặt biết
+    $this->actingAs($this->manager)->post(route('apps.update', 'attendance'), ['image' => iaLogo([0, 80, 160], null)])->assertSessionHasNoErrors();
+    $this->get($badge())->assertOk();
+    $this->actingAs($this->manager)->get(route('apps.index'))
+        ->assertInertia(fn (Assert $p) => $p->where('apps.1.settings.badge.type', 'logo')->where('apps.1.settings.badge.logo_ok', false));
+});
+
+it('biểu tượng nhỏ: chọn hình có sẵn, tải hình riêng, quay về theo logo', function () {
+    $badge = fn (string $app = 'attendance') => app(InstallableApps::class)->notifyIcons($app)['badge'];
+    $send = fn (array $data) => $this->actingAs($this->manager)->post(route('apps.update', 'attendance'), $data);
+    $before = $badge();
+    $main = $badge('main');
+    $icon = app(InstallableApps::class)->notifyIcons('attendance')['icon'];
+
+    $send(['badge_type' => 'icon', 'badge_icon' => 'pi-khong-co'])->assertSessionHasErrors('badge_icon');
+    $send(['badge_type' => 'icon'])->assertSessionHasErrors('badge_icon');
+    $send(['badge_type' => 'image'])->assertSessionHasErrors('badge_image');
+    $send(['badge_type' => 'image', 'badge_image' => iaLogo([9, 9, 9], null)])->assertSessionHasErrors('badge_image');
+
+    $send(['badge_type' => 'icon', 'badge_icon' => 'pi-sparkles'])->assertSessionHasNoErrors();
+    expect(Setting::json('app_attendance', [])['badge'])->toBe(['type' => 'icon', 'icon' => 'pi-sparkles'])
+        ->and($badge())->not->toBe($before)->and($badge('main'))->toBe($main)
+        ->and(app(InstallableApps::class)->notifyIcons('attendance')['icon'])->toBe($icon); // biểu tượng app giữ nguyên
+
+    $send(['badge_type' => 'image', 'badge_image' => iaLogo(null, [0, 0, 0])])->assertSessionHasNoErrors();
+    $own = Setting::json('app_attendance', [])['badge']['image'];
+    expect($own)->toStartWith('uploads/branding/app-attendance-badge-')->and(is_file(public_path($own)))->toBeTrue()
+        ->and(iaBadgeAlpha(iaPng($this->get($badge())->assertOk())))->toBe([1.0, 0.0]);
+
+    // Đổi tên không gửi gì về biểu tượng nhỏ, hoặc gửi lại kiểu "ảnh" không kèm ảnh mới: giữ ảnh cũ
+    $send(['name' => 'Điểm danh'])->assertSessionHasNoErrors();
+    $send(['name' => 'Điểm danh', 'badge_type' => 'image'])->assertSessionHasNoErrors();
+    expect(Setting::json('app_attendance', [])['badge']['image'])->toBe($own)->and(is_file(public_path($own)))->toBeTrue();
+
+    $send(['badge_type' => 'logo'])->assertSessionHasNoErrors();
+    expect(Setting::json('app_attendance', []))->not->toHaveKey('badge')
+        ->and(is_file(public_path($own)))->toBeFalse()->and($badge())->toBe($before);
+});
+
+it('mọi hình có sẵn đều vẽ được và khác nhau', function () {
+    $hashes = collect(BadgeIcons::keys())->map(fn ($key) => md5(AppIcon::png(['glyph' => $key, 'text' => 'A'], 'badge', 180)));
+    expect($hashes->unique()->count())->toBe($hashes->count())->toBeGreaterThanOrEqual(60);
+    foreach (Setting::LOGO_ICONS as $key) {
+        expect(BadgeIcons::keys())->toContain($key); // biểu tượng ở Giao diện cũng vẽ bằng danh sách này
+    }
+});
+
+it('xem trước biểu tượng nhỏ: cần quyền, không lưu gì', function () {
+    $url = route('apps.badge-preview', 'attendance');
+    $this->actingAs($this->cashier)->postJson($url, ['badge_image' => iaLogo(null, [0, 0, 0])])->assertForbidden();
+    $this->actingAs($this->manager)->postJson($url, [])->assertJsonValidationErrors('badge_image');
+    $this->actingAs($this->manager)->postJson($url, ['badge_image' => iaLogo([9, 9, 9], null)])->assertJsonValidationErrors('badge_image');
+
+    $res = $this->actingAs($this->manager)->postJson($url, ['badge_image' => iaLogo([255, 255, 255], [200, 0, 0])])->assertOk();
+    expect(iaBadgeAlpha(base64_decode(substr($res->json('preview'), strlen('data:image/png;base64,')))))->toBe([1.0, 0.0])
+        ->and(Setting::json('app_attendance', []))->toBe([]);
 });
