@@ -7,6 +7,7 @@ use App\Modules\Core\Support\DocumentNumber;
 use App\Modules\Core\Support\ModuleRegistry;
 use App\Modules\Core\Support\Money;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
@@ -21,6 +22,42 @@ it('pos:sync tạo quyền, vai trò mặc định, admin và chạy lại an to
         ->and(Role::findByName('admin')->permissions)->toHaveCount(count($registry->permissionNames()))
         ->and(User::where('username', 'admin')->count())->toBe(1)
         ->and(User::where('username', 'admin')->first()->hasRole('admin'))->toBeTrue();
+});
+
+it('pos:sync không tạo lại tài khoản admin khi quản trị viên đã đổi tên đăng nhập', function () {
+    $this->artisan('pos:sync')->assertSuccessful();
+    $admin = User::where('username', 'admin')->first();
+    $admin->forceFill(['name' => 'Chủ cửa hàng', 'username' => 'chu-tiem', 'password' => 'mat-khau-moi'])->save();
+
+    $this->artisan('pos:sync')->assertSuccessful();
+
+    expect(User::count())->toBe(1)
+        ->and($admin->fresh()->username)->toBe('chu-tiem')
+        ->and($admin->fresh()->hasRole('admin'))->toBeTrue()
+        ->and(Hash::check('mat-khau-moi', $admin->fresh()->password))->toBeTrue();
+});
+
+it('pos:sync không nâng quyền tài khoản tên admin khi đã có quản trị viên khác', function () {
+    $this->artisan('pos:sync')->assertSuccessful();
+    User::factory()->create(['username' => 'chu-tiem'])->assignRole('admin');
+    $old = User::where('username', 'admin')->first();
+    $old->syncRoles(['cashier']);
+
+    $this->artisan('pos:sync')->assertSuccessful();
+
+    expect($old->fresh()->getRoleNames()->all())->toBe(['cashier']);
+});
+
+it('pos:sync tạo lại tài khoản admin khi không còn quản trị viên nào', function () {
+    $this->artisan('pos:sync')->assertSuccessful();
+    User::query()->delete();
+    User::factory()->create()->assignRole('cashier');
+
+    $this->artisan('pos:sync')->assertSuccessful();
+
+    $admin = User::where('username', 'admin')->first();
+    expect($admin?->hasRole('admin'))->toBeTrue()
+        ->and($admin->must_change_password)->toBeTrue();
 });
 
 it('cấp mã chứng từ tăng dần', function () {

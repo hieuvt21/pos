@@ -105,6 +105,7 @@ Cuối trang Cài đặt app, chỉ vai trò `admin` (Gate `data.manage` trong `
 - **Luôn ghi nhớ đăng nhập**, chỉ thoát khi bấm Đăng xuất. `KeepLoginAlive` (đầu nhóm `web`, chạy sau controller) mỗi ngày gửi lại cookie ghi nhớ hạn 400 ngày, tạo mới từ dữ liệu người dùng (đổi mật khẩu xong máy đang dùng vẫn giữ đăng nhập; tạo `remember_token` nếu chưa có). Đăng xuất dùng `logoutCurrentDevice()` nên các máy khác cùng tài khoản vẫn đăng nhập. Lỗi 419: yêu cầu trang quay lại trang cũ (303) + flash `error`; `fetch` qua `utils/xsrfFetch.js` tự tải ngầm (HEAD) lấy mã XSRF mới rồi gửi lại một lần.
 - `users.must_change_password = true` khi tài khoản mới tạo, hoặc quản trị viên đặt lại mật khẩu người khác. Middleware `EnsurePasswordIsChanged` chuyển mọi trang về `password.force` cho tới khi đổi xong.
 - Mật khẩu tối thiểu 6 ký tự. Màn đổi lần đầu không hỏi mật khẩu cũ.
+- `pos:sync` chỉ tạo tài khoản `admin` khi **chưa có ai giữ vai trò quản trị viên** (xét theo vai trò, không theo tên đăng nhập), nên đổi tên đăng nhập của quản trị viên thì deploy không tạo thêm tài khoản. Test: `SyncAndSupportTest`.
 - Không có đăng ký công khai, không có quên mật khẩu tự phục vụ (admin đặt lại ở trang Người dùng).
 
 ## Lịch sử

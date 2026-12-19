@@ -16,7 +16,7 @@ use Spatie\Permission\PermissionRegistrar;
  *  - admin: luôn đủ mọi quyền;
  *  - vai trò mặc định khác: chỉ gán quyền mặc định cho vai trò MỚI tạo hoặc cho quyền MỚI thêm,
  *    không ghi đè phần đã chỉnh trên giao diện;
- *  - tài khoản admin: chỉ tạo khi chưa có, không bao giờ đặt lại mật khẩu.
+ *  - tài khoản admin: chỉ tạo khi chưa có ai giữ vai trò quản trị viên, không bao giờ đặt lại mật khẩu.
  */
 class SyncCommand extends Command
 {
@@ -55,6 +55,20 @@ class SyncCommand extends Command
             }
         }
 
+        // Xét theo vai trò, không theo tên đăng nhập: quản trị viên có thể đã đổi tên "admin"
+        if (User::role('admin')->doesntExist()) {
+            $this->createAdmin();
+        }
+
+        $permissions->forgetCachedPermissions();
+
+        $this->info('Đã đồng bộ '.count($registry->permissionNames()).' quyền ('.count($created).' quyền mới).');
+
+        return self::SUCCESS;
+    }
+
+    private function createAdmin(): void
+    {
         $admin = User::firstOrCreate(
             ['username' => 'admin'],
             ['name' => 'Quản trị viên', 'password' => (string) $this->option('admin-password')],
@@ -65,14 +79,6 @@ class SyncCommand extends Command
             $this->warn('Đã tạo tài khoản "admin". Hệ thống sẽ bắt đổi mật khẩu ở lần đăng nhập đầu.');
         }
 
-        if (! $admin->hasRole('admin')) {
-            $admin->assignRole('admin');
-        }
-
-        $permissions->forgetCachedPermissions();
-
-        $this->info('Đã đồng bộ '.count($registry->permissionNames()).' quyền ('.count($created).' quyền mới).');
-
-        return self::SUCCESS;
+        $admin->assignRole('admin');
     }
 }
