@@ -14,6 +14,7 @@ const props = defineProps({ userId: { type: Number, required: true } });
 const toast = useToast();
 const { state, attach, refresh, markRead } = useNotifications();
 const panel = ref();
+const retrying = ref(false);
 
 let detach = () => {};
 onMounted(() => (detach = attach(props.userId)));
@@ -37,6 +38,12 @@ const badge = computed(() => (state.unread > 99 ? '99+' : String(state.unread)))
 function toggle(e) {
     panel.value.toggle(e);
     refresh(true);
+}
+
+async function retry() {
+    retrying.value = true;
+    await refresh(true);
+    retrying.value = false;
 }
 
 function open(n) {
@@ -85,7 +92,11 @@ function ago(iso) {
                 <PushDeviceSwitch />
             </div>
 
-            <p v-if="!state.loaded" class="app-notif-empty"><i class="pi pi-spin pi-spinner" aria-hidden="true" /> Đang tải…</p>
+            <div v-if="!state.loaded && state.failed" class="app-notif-empty" role="alert">
+                <p>Chưa tải được thông báo. Hãy kiểm tra mạng rồi thử lại.</p>
+                <Button label="Thử lại" icon="pi pi-refresh" size="small" outlined :loading="retrying" @click="retry" />
+            </div>
+            <p v-else-if="!state.loaded" class="app-notif-empty"><i class="pi pi-spin pi-spinner" aria-hidden="true" /> Đang tải…</p>
             <p v-else-if="!state.items.length" class="app-notif-empty">Chưa có thông báo nào.</p>
             <ul v-else class="app-notif-list">
                 <li v-for="n in state.items" :key="n.id">
@@ -114,6 +125,7 @@ function ago(iso) {
 .app-notif-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 3rem; padding: 0.4rem 0.6rem 0.4rem 1rem; border-bottom: 1px solid var(--app-line); }
 .app-notif-push { padding: 0.6rem 1rem; border-bottom: 1px solid var(--app-line); background: rgba(20, 35, 42, 0.025); }
 .app-notif-empty { margin: 0; padding: 1.5rem 1rem; color: var(--app-muted); text-align: center; font-size: 0.9rem; }
+.app-notif-empty p { margin: 0 0 var(--app-gap-sm); }
 .app-notif-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
 .app-notif-list li + li { border-top: 1px solid var(--app-line); }
 .app-notif-item { display: flex; gap: 0.6rem; width: 100%; padding: 0.7rem 1rem; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }

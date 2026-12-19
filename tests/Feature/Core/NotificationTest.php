@@ -61,11 +61,11 @@ it('mở trong app Chấm công: chuông chỉ có thông báo chấm công, đ�
     Notifier::send([$this->user->id], 'attendance.request', 'Lan xin sửa giờ');
     Notifier::send([$this->user->id], 'test', 'Tin khác');
 
-    $this->actingAs($this->user)->getJson(route('notifications.feed', ['app' => 'attendance']))
+    $this->actingAs($this->user)->getJson(route('notifications.feed', ['pwa' => 'attendance']))
         ->assertOk()->assertJsonPath('unread', 2)->assertJsonCount(2, 'items')
         ->assertJsonPath('items.0.title', 'Lan xin sửa giờ')->assertJsonPath('items.1.title', 'Lan đã chấm công');
     // app không có hoặc không khai loại thông báo: như bình thường
-    $this->actingAs($this->user)->getJson(route('notifications.feed', ['app' => 'khong-co']))->assertJsonPath('unread', 3);
+    $this->actingAs($this->user)->getJson(route('notifications.feed', ['pwa' => 'khong-co']))->assertJsonPath('unread', 3);
 
     $this->actingAs($this->user)->postJson(route('notifications.read'), ['app' => 'attendance'])->assertOk();
     expect(AppNotification::where('user_id', $this->user->id)->whereNull('read_at')->pluck('type')->all())->toBe(['test']);

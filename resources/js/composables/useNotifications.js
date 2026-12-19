@@ -9,11 +9,13 @@ import { xsrfFetch } from '@/utils/xsrfFetch';
  * Hỏi server khoảng 30 giây một lần khi trang đang mở; trang ẩn thì ngừng, mở lại thì hỏi ngay.
  */
 const POLL_MS = 30000;
+const FEED_TIMEOUT = 15000; // mạng treo thì bỏ, báo lỗi để bấm thử lại
 
 const state = reactive({
     items: [],
     unread: 0,
     loaded: false,
+    failed: false, // lần hỏi gần nhất bị lỗi
     fresh: [], // thông báo mới đến kể từ lần hỏi trước (để hiện toast)
     push: 'checking', // checking | unsupported | insecure | ios-install | denied | off | on | busy
     pushError: '',
@@ -33,7 +35,7 @@ function appKey() {
     return key && key !== 'main' ? key : null;
 }
 
-async function api(url, method = 'GET', body = null) {
+async function api(url, method = 'GET', body = null, signal = undefined) {
     const res = await xsrfFetch(url, {
         method,
         headers: {
@@ -41,6 +43,7 @@ async function api(url, method = 'GET', body = null) {
             ...(body ? { 'Content-Type': 'application/json' } : {}),
         },
         body: body ? JSON.stringify(body) : null,
+        signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
@@ -50,9 +53,12 @@ async function refresh(force = false) {
     if (inflight) return inflight;
     if (!force && Date.now() - lastFetch < 10000) return Promise.resolve();
     inflight = (async () => {
+        const abort = new AbortController();
+        const stop = setTimeout(() => abort.abort(), FEED_TIMEOUT);
         try {
-            const app = appKey();
-            const data = await api(route('notifications.feed', app ? { app } : {}));
+            // Tham số là `pwa`, không phải `app`: tường lửa của hosting chặn mọi địa chỉ có ?app= (lỗi 406)
+            const pwa = appKey();
+            const data = await api(route('notifications.feed', pwa ? { pwa } : {}), 'GET', null, abort.signal);
             const newest = data.items.reduce((m, n) => Math.max(m, n.id), 0);
             if (state.loaded) state.fresh = data.items.filter((n) => n.id > maxId && !n.read);
             maxId = Math.max(maxId, newest);
@@ -60,10 +66,12 @@ async function refresh(force = false) {
             state.unread = data.unread;
             state.pushEnabled = data.push_enabled !== false;
             state.loaded = true;
+            state.failed = false;
             lastFetch = Date.now();
         } catch {
-            // Mất mạng / hết phiên: lần sau hỏi lại
+            state.failed = true; // mất mạng / hết phiên: lần sau hỏi lại
         } finally {
+            clearTimeout(stop);
             inflight = null;
         }
     })();

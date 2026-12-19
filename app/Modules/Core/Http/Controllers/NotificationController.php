@@ -16,7 +16,8 @@ use Throwable;
 
 /**
  * Chuông thông báo trên thanh trên (trình duyệt hỏi lại khoảng 30 giây một lần) và đăng ký thông báo đẩy theo máy.
- * Mỗi người chỉ thấy thông báo của mình. Mở trong app riêng (`?app=attendance`) thì chỉ các loại của app đó.
+ * Mỗi người chỉ thấy thông báo của mình. Mở trong app riêng (`?pwa=attendance`) thì chỉ các loại của app đó.
+ * Không đặt tên tham số là `app` trên địa chỉ: tường lửa của hosting chặn (lỗi 406).
  */
 class NotificationController extends Controller
 {
@@ -24,7 +25,7 @@ class NotificationController extends Controller
 
     public function feed(Request $request): JsonResponse
     {
-        $types = $this->apps->notifyTypes($request->string('app')->toString() ?: null);
+        $types = $this->apps->notifyTypes($request->string('pwa')->toString() ?: null);
         $mine = fn () => $this->ofTypes(AppNotification::where('user_id', $request->user()->id), $types);
 
         $items = $mine()->orderByDesc('id')->limit(20)->get()
