@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import { useInstallApp } from '@/composables/useInstallApp';
@@ -13,6 +13,7 @@ const { app, standalone, install } = useInstallApp();
 const closed = ref(false);
 
 const asked = computed(() => new URLSearchParams(page.url.split('?')[1] ?? '').has('cai-app'));
+watch(asked, () => (closed.value = false)); // khung app giữ nguyên khi đổi trang: lần mời sau vẫn hiện
 const show = computed(() => asked.value && !standalone.value && !closed.value && !!app.value);
 
 async function go() {

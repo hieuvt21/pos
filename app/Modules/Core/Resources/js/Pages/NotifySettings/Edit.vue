@@ -15,13 +15,16 @@ import ToggleSwitch from 'primevue/toggleswitch';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import FieldLabel from '@/Components/FieldLabel.vue';
 import HelpTip from '@/Components/HelpTip.vue';
+import PushDeviceSwitch from '@/Components/PushDeviceSwitch.vue';
 import InputNumber from 'primevue/inputnumber';
 import TimeSelect from '@/Components/TimeSelect.vue';
 import { postJson } from '@/utils/postJson';
 import { useFeatures } from '@/composables/useFeatures';
 import { useMoney } from '@/composables/useMoney';
+import { useNotifications } from '@/composables/useNotifications';
 
 const props = defineProps({
+    push: { type: Object, required: true }, // { enabled }: công tắc chung của thông báo qua app
     telegram: { type: Object, required: true },
     email: { type: Object, required: true },
     types: { type: Array, default: () => [] },
@@ -77,6 +80,27 @@ async function copy(text, what) {
 function resetCron() {
     if (!confirm('Tạo đường dẫn mới? Đường dẫn cũ sẽ không dùng được nữa.')) return;
     router.post(route('notify-settings.cron_key'), {}, saveOptions);
+}
+
+/* ============ App (đẩy về máy) ============ */
+const { state: notif, refresh: refreshNotif } = useNotifications();
+const pushBusy = ref('');
+const pushResult = ref(null); // { ok, message }
+function togglePushAll(enabled) {
+    pushBusy.value = 'save';
+    router.put(route('notify-settings.app'), { enabled }, { ...saveOptions, onSuccess: () => refreshNotif(true), onFinish: () => (pushBusy.value = '') });
+}
+async function testPush() {
+    pushBusy.value = 'test';
+    pushResult.value = null;
+    try {
+        const r = await post(route('notify-settings.app.test'), {});
+        pushResult.value = { ok: !!r.ok, message: r.message };
+    } catch {
+        pushResult.value = { ok: false, message: 'Không gửi được yêu cầu. Kiểm tra mạng.' };
+    } finally {
+        pushBusy.value = '';
+    }
 }
 
 /* ============ Telegram ============ */
@@ -196,6 +220,9 @@ const failedCount = computed(() => props.deliveries.filter((d) => d.status === '
             <Tabs v-model:value="tab" scrollable>
                 <TabList>
                     <Tab value="types">Loại thông báo</Tab>
+                    <Tab value="app">
+                        App <i v-if="push.enabled" class="pi pi-check-circle nt-on" aria-label="đang bật" />
+                    </Tab>
                     <Tab value="telegram">
                         Telegram <i v-if="ready.telegram" class="pi pi-check-circle nt-on" aria-label="đang bật" />
                     </Tab>
@@ -251,6 +278,43 @@ const failedCount = computed(() => props.deliveries.filter((d) => d.status === '
                                 <Button type="submit" label="Lưu" icon="pi pi-check" :loading="typesForm.processing" :disabled="!types.length" />
                             </div>
                         </form>
+                    </TabPanel>
+
+                    <!-- ============ App (đẩy về máy) ============ -->
+                    <TabPanel value="app">
+                        <div class="st-form">
+                            <div class="st-switch-row nt-switch">
+                                <ToggleSwitch :modelValue="push.enabled" inputId="push-enabled" :disabled="pushBusy === 'save'" @update:modelValue="togglePushAll" />
+                                <label for="push-enabled">Gửi thông báo qua app</label>
+                                <HelpTip label="Gửi thông báo qua app là gì">
+                                    Công tắc chung của cửa hàng: đẩy thông báo về điện thoại, máy tính của nhân viên đã bật, kể cả khi đang tắt app.
+                                    Tắt đi thì chuông trong app vẫn ghi bình thường.
+                                </HelpTip>
+                            </div>
+
+                            <div class="nt-device">
+                                <PushDeviceSwitch />
+                                <HelpTip label="Hiện tên và biểu tượng app">
+                                    Để thông báo hiện tên app thay vì tên trình duyệt: cài app lên màn hình chính (Hệ thống → Cài đặt app),
+                                    mở app từ biểu tượng đó rồi bật công tắc này. Đã bật trong trình duyệt từ trước thì tắt ở trình duyệt đi.
+                                </HelpTip>
+                            </div>
+
+                            <p v-if="pushResult" :class="pushResult.ok ? 'field-hint' : 'field-error'" role="status">{{ pushResult.message }}</p>
+
+                            <div class="dialog-actions">
+                                <Button
+                                    type="button"
+                                    label="Gửi thử"
+                                    icon="pi pi-send"
+                                    severity="secondary"
+                                    outlined
+                                    :loading="pushBusy === 'test'"
+                                    :disabled="notif.push !== 'on'"
+                                    @click="testPush"
+                                />
+                            </div>
+                        </div>
                     </TabPanel>
 
                     <!-- ============ Telegram ============ -->
@@ -556,6 +620,7 @@ const failedCount = computed(() => props.deliveries.filter((d) => d.status === '
 .nt-badge { margin-left: 0.3rem; padding: 0 0.4rem; border-radius: 999px; background: #dc2626; color: #fff; font-size: 0.72rem; font-weight: 600; }
 .nt-form { max-width: 52rem; }
 .nt-switch { margin-bottom: 1rem; }
+.nt-device { display: flex; align-items: flex-start; gap: 0.35rem; margin-bottom: 1rem; }
 .nt-inline { display: flex; gap: 0.5rem; align-items: flex-start; }
 .nt-inline > .p-inputtext, .nt-inline > .p-select { flex: 1; min-width: 0; }
 .nt-inline > .p-button { flex: none; }

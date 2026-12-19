@@ -51,7 +51,7 @@ function submit() {
 </script>
 
 <template>
-    <AppDialog v-model:visible="visible" header="Thêm công" :style="{ width: '30rem' }">
+    <AppDialog v-model:visible="visible" :focusFirst="false" header="Thêm công" :style="{ width: '30rem' }">
         <form class="cc-form" @submit.prevent="submit">
             <div class="field">
                 <label for="md-user">Nhân viên<span class="app-req" aria-hidden="true">*</span></label>

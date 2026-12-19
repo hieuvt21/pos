@@ -10,6 +10,8 @@ import Tag from 'primevue/tag';
 import { useConfirm } from 'primevue/useconfirm';
 import AppDialog from '@/Components/AppDialog.vue';
 import FieldStatus from '@/Components/FieldStatus.vue';
+import ViewSwitch from '@/Components/ViewSwitch.vue';
+import { useListView } from '@/composables/useListView';
 import { useUniqueCheck } from '@/composables/useUniqueCheck';
 import { usePermission } from '@/composables/usePermission';
 
@@ -23,6 +25,7 @@ const props = defineProps({
 
 const { can } = usePermission();
 const confirm = useConfirm();
+const { view, canSwitch, showTable } = useListView('catalog');
 
 const dialog = ref(false);
 const editing = ref(null);
@@ -96,14 +99,13 @@ function remove(item) {
 </script>
 
 <template>
-    <DataTable :value="items" dataKey="id">
-        <template #header>
-            <div class="app-toolbar" style="padding: 0; border: 0">
-                <p class="app-toolbar-note">{{ items.length }} {{ noun }}</p>
-                <Button v-if="can('catalog.manage')" :label="`Thêm ${noun}`" icon="pi pi-plus" @click="openCreate" />
-            </div>
-        </template>
+    <div class="app-toolbar">
+        <p class="app-toolbar-note">{{ items.length }} {{ noun }}</p>
+        <ViewSwitch v-if="canSwitch" v-model="view" />
+        <Button v-if="can('catalog.manage')" :label="`Thêm ${noun}`" icon="pi pi-plus" @click="openCreate" />
+    </div>
 
+    <DataTable v-if="showTable" :value="items" dataKey="id">
         <template #empty>Chưa có {{ noun }} nào.</template>
 
         <Column field="name" header="Tên">
@@ -149,6 +151,29 @@ function remove(item) {
             </template>
         </Column>
     </DataTable>
+
+    <!-- Dạng thẻ (điện thoại luôn dùng) -->
+    <template v-else>
+        <div v-if="items.length" class="app-cards">
+            <article v-for="i in items" :key="i.id" class="app-lcard">
+                <header class="app-lcard-top">
+                    <h3 class="app-lcard-name">{{ i.name }}</h3>
+                    <Tag :value="i.is_active ? 'Đang dùng' : 'Ngừng dùng'" :severity="i.is_active ? 'success' : 'secondary'" />
+                </header>
+                <p v-if="i.is_default || (isUnit && i.allow_decimal)" class="app-lcard-tags">
+                    <Tag v-if="i.is_default" value="Mặc định" severity="info" />
+                    <Tag v-if="isUnit && i.allow_decimal" value="Cho phép số lẻ" severity="secondary" />
+                </p>
+                <p v-if="isCategory && i.description" class="app-lcard-sub">{{ i.description }}</p>
+                <div class="app-lcard-row"><span>{{ countLabel }}</span><strong>{{ i[countField] }}</strong></div>
+                <div v-if="can('catalog.manage')" class="app-lcard-actions">
+                    <Button label="Sửa" icon="pi pi-pencil" severity="secondary" outlined size="small" @click="openEdit(i)" />
+                    <Button v-if="!i.is_default" label="Xóa" icon="pi pi-trash" severity="danger" text size="small" @click="remove(i)" />
+                </div>
+            </article>
+        </div>
+        <p v-else class="app-cards-empty">Chưa có {{ noun }} nào.</p>
+    </template>
 
     <AppDialog
         v-model:visible="dialog"

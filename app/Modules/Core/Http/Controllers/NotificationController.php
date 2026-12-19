@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Core\Models\AppNotification;
 use App\Modules\Core\Models\PushSubscription;
 use App\Modules\Core\Support\InstallableApps;
+use App\Modules\Core\Support\NotifyChannels;
 use App\Modules\Core\Support\WebPush;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -41,6 +42,7 @@ class NotificationController extends Controller
         return response()->json([
             'unread' => $mine()->whereNull('read_at')->count(),
             'items' => $items,
+            'push_enabled' => NotifyChannels::pushEnabled(), // công tắc chung của cửa hàng
             'push_key' => $request->boolean('key') ? $this->pushKey() : null,
         ]);
     }
@@ -64,6 +66,7 @@ class NotificationController extends Controller
             'endpoint' => ['required', 'string', 'max:2000', 'url:https'],
             'keys.p256dh' => ['required', 'string', 'max:120'],
             'keys.auth' => ['required', 'string', 'max:60'],
+            'app' => ['nullable', 'string', 'max:40'],
         ], [
             'endpoint.*' => 'Địa chỉ nhận thông báo không hợp lệ.',
             'keys.*' => 'Khóa nhận thông báo không hợp lệ.',
@@ -77,6 +80,7 @@ class NotificationController extends Controller
                 'endpoint' => $data['endpoint'],
                 'p256dh' => $data['keys']['p256dh'],
                 'auth' => $data['keys']['auth'],
+                'app' => isset($data['app']) && $this->apps->exists($data['app']) ? $data['app'] : null,
                 'user_agent' => Str::limit((string) $request->userAgent(), 250, ''),
             ],
         );

@@ -53,14 +53,14 @@ function ccPunch(User $u, string $action, array $loc = [], array $extra = [])
     return test()->actingAs($u)->post(route('attendance.punch'), ['action' => $action] + $loc + $extra);
 }
 
-it('chặn người không có quyền; menu và nút tắt hiện cho nhân viên chấm công (có Bảng công của mình)', function () {
+it('chặn người không có quyền; menu hiện cho nhân viên chấm công, không có nút tắt (có Bảng công của mình)', function () {
     $this->get(route('attendance.index'))->assertRedirect(route('login'));
     $this->actingAs(ccUser(null))->get(route('attendance.index'))->assertForbidden();
     $this->actingAs($this->cashier)->get(route('attendance.index'))->assertOk();
 
     $labels = collect(app(ModuleRegistry::class)->navigation($this->cashier))->pluck('items')->flatten(1)->pluck('label');
     expect($labels)->toContain('Chấm công')->toContain('Bảng công')->not->toContain('Theo ngày')->not->toContain('Cài đặt chấm công');
-    expect(collect(app(ModuleRegistry::class)->shortcuts($this->cashier))->pluck('label'))->toContain('Chấm công');
+    expect(collect(app(ModuleRegistry::class)->shortcuts($this->cashier))->pluck('label'))->not->toContain('Chấm công');
 });
 
 it('phân loại vị trí: trong bán kính, công tác, chưa rõ', function () {

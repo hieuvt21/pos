@@ -8,10 +8,13 @@ import Drawer from 'primevue/drawer';
 import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
-import Paginator from 'primevue/paginator';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
+import AppPaginator from '@/Components/AppPaginator.vue';
+import ViewSwitch from '@/Components/ViewSwitch.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useListView } from '@/composables/useListView';
+import { useMedia } from '@/composables/useMedia';
 import HelpTip from '@/Components/HelpTip.vue';
 import PeriodBar from '@/Components/PeriodBar.vue';
 import { useMoney } from '@/composables/useMoney';
@@ -41,16 +44,9 @@ const nf = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
 const two = (n) => String(n).padStart(2, '0');
 
 /* ---------------- Khổ màn hình ---------------- */
-function useMedia(query) {
-    const mq = window.matchMedia(query);
-    const on = ref(mq.matches);
-    const fn = (e) => (on.value = e.matches);
-    mq.addEventListener('change', fn);
-    onBeforeUnmount(() => mq.removeEventListener('change', fn));
-    return on;
-}
-const wide = useMedia('(min-width: 1024px)'); // bảng + ô lọc hiện sẵn
+const wide = useMedia('(min-width: 1024px)'); // ô lọc hiện sẵn
 const roomy = useMedia('(min-width: 768px)'); // đủ chỗ cho panel xem nhanh
+const { view, canSwitch, showTable } = useListView('sales'); // danh sách / thẻ, dùng chung 2 tab
 
 /* ---------------- Bộ lọc ---------------- */
 const TYPE_LABEL = { product: 'Sản phẩm', service: 'Dịch vụ', package: 'Combo / liệu trình' };
@@ -358,6 +354,7 @@ const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
                         <i class="pi pi-box" aria-hidden="true" /> Mặt hàng đã bán
                     </button>
                 </div>
+                <ViewSwitch v-if="canSwitch" v-model="view" class="sl-view" />
                 <div v-if="tab === 'invoices'" class="sl-sort">
                     <label for="sl-sort" class="app-sr">Sắp xếp</label>
                     <Select :modelValue="sort" inputId="sl-sort" :options="SORTS" optionLabel="label" optionValue="value" @update:modelValue="setSort" />
@@ -376,7 +373,7 @@ const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
 
             <!-- Tab Hóa đơn -->
             <template v-else-if="tab === 'invoices'">
-                <DataTable v-if="wide" :value="sales.data" dataKey="id" rowHover :rowClass="rowClass" class="sl-table" @row-click="(e) => openSale(e.data)">
+                <DataTable v-if="showTable" :value="sales.data" dataKey="id" rowHover :rowClass="rowClass" class="sl-table" @row-click="(e) => openSale(e.data)">
                     <Column header="Hóa đơn">
                         <template #body="{ data }">
                             <span class="sl-code">{{ data.code }}</span>
@@ -418,7 +415,7 @@ const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
                     </Column>
                 </DataTable>
 
-                <!-- Điện thoại / máy tính bảng dọc: thẻ, nhóm theo ngày -->
+                <!-- Dạng thẻ (điện thoại luôn dùng), nhóm theo ngày -->
                 <div v-else class="sl-cards">
                     <section v-for="g in groups" :key="g.key" class="sl-group">
                         <h3 v-if="g.label" class="sl-day">{{ g.label }}</h3>
@@ -441,7 +438,7 @@ const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
 
             <!-- Tab Mặt hàng đã bán -->
             <template v-else>
-                <DataTable v-if="wide" :value="items.data" dataKey="key" rowHover class="sl-table" @row-click="(e) => showItemInvoices(e.data)">
+                <DataTable v-if="showTable" :value="items.data" dataKey="key" rowHover class="sl-table" @row-click="(e) => showItemInvoices(e.data)">
                     <Column header="Mặt hàng">
                         <template #body="{ data }">
                             <strong class="sl-item-name">{{ data.name }}</strong>
@@ -481,16 +478,7 @@ const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
                 </div>
             </template>
 
-            <Paginator
-                v-if="page.total > page.per_page || page.per_page !== 15"
-                :first="first"
-                :rows="page.per_page"
-                :totalRecords="page.total"
-                :rowsPerPageOptions="[10, 15, 30, 50, 100]"
-                template="RowsPerPageDropdown PrevPageLink CurrentPageReport NextPageLink"
-                currentPageReportTemplate="{first}–{last} / {totalRecords}"
-                @page="onPage"
-            />
+            <AppPaginator :first="first" :rows="page.per_page" :total="page.total" @page="onPage" />
         </section>
 
         <!-- Bộ lọc trên điện thoại -->

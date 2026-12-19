@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Core\Http\Controllers\AppCacheController;
 use App\Modules\Core\Http\Controllers\AppearanceController;
 use App\Modules\Core\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Modules\Core\Http\Controllers\Auth\PasswordController;
@@ -25,7 +26,7 @@ Route::get('/manifest.webmanifest', [InstallAppController::class, 'manifest'])->
 Route::get('/apps/{app}/manifest.webmanifest', [InstallAppController::class, 'manifest'])
     ->where('app', '[a-z][a-z0-9-]*')->name('apps.manifest');
 Route::get('/apps/{app}/icon-{variant}-{size}.png', [InstallAppController::class, 'icon'])
-    ->where(['app' => '[a-z][a-z0-9-]*', 'variant' => 'any|maskable|apple', 'size' => '[0-9]+'])->name('apps.icon');
+    ->where(['app' => '[a-z][a-z0-9-]*', 'variant' => 'any|maskable|apple|badge', 'size' => '[0-9]+'])->name('apps.icon');
 
 // Gọi theo lịch (Cron Jobs của cPanel / cron-job.org): chạy tin theo giờ. Khóa bí mật trong đường dẫn.
 Route::get('/cron/notify/{key}', [NotifySettingsController::class, 'cron'])
@@ -100,9 +101,17 @@ Route::middleware('auth')->group(function () {
         Route::put('/', [MemberTierController::class, 'update'])->name('update');
     });
 
-    // Thông báo: kênh Telegram / Email và loại thông báo đi kênh nào
+    // Bộ nhớ đệm trên máy người dùng (Hệ thống → Cài đặt app)
+    Route::middleware('can:settings.manage')->prefix('app-cache')->name('app-cache.')->group(function () {
+        Route::put('/', [AppCacheController::class, 'update'])->middleware('throttle:20,1')->name('update');
+        Route::post('/clear', [AppCacheController::class, 'clear'])->middleware('throttle:20,1')->name('clear');
+    });
+
+    // Thông báo: kênh App / Telegram / Email và loại thông báo đi kênh nào
     Route::middleware('can:settings.manage')->prefix('notify-settings')->name('notify-settings.')->group(function () {
         Route::get('/', [NotifySettingsController::class, 'edit'])->name('edit');
+        Route::put('/app', [NotifySettingsController::class, 'updateApp'])->name('app');
+        Route::post('/app/test', [NotifySettingsController::class, 'testApp'])->middleware('throttle:10,1')->name('app.test');
         Route::put('/telegram', [NotifySettingsController::class, 'updateTelegram'])->name('telegram');
         Route::put('/email', [NotifySettingsController::class, 'updateEmail'])->name('email');
         Route::put('/types', [NotifySettingsController::class, 'updateTypes'])->name('types');

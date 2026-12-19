@@ -220,12 +220,33 @@ final class InstallableApps
             return $app['image'] ? asset($app['image']) : null;
         }
 
-        return route('apps.icon', ['app' => $app['key'], 'variant' => $variant, 'size' => $size, 'v' => AppIcon::version($app['spec'])], false);
+        return route('apps.icon', ['app' => $app['key'], 'variant' => $variant, 'size' => $size, 'v' => AppIcon::version($this->specFor($app, $variant))], false);
     }
 
     public function iconFile(string $key, string $variant, int $size): string
     {
-        return AppIcon::file($this->get($key)['spec'], $variant, $size);
+        return AppIcon::file($this->specFor($this->get($key), $variant), $variant, $size);
+    }
+
+    /**
+     * Biểu tượng gửi kèm thông báo đẩy; app không còn thì dùng app chính.
+     *
+     * @return array{icon: ?string, badge: ?string}
+     */
+    public function notifyIcons(string $key): array
+    {
+        $app = $this->get($this->exists($key) ? $key : 'main');
+
+        return [
+            'icon' => $this->iconUrl($app, 'any', 192),
+            'badge' => AppIcon::supported() ? $this->iconUrl($app, 'badge', 192) : null,
+        ];
+    }
+
+    /** `badge` chỉ có một màu nên không vẽ từ ảnh tải lên: dùng biểu tượng hoặc chữ cái đầu. */
+    private function specFor(array $app, string $variant): array
+    {
+        return $variant === 'badge' ? $this->spec('#ffffff', $app['glyph'], $app['default_name'], null) : $app['spec'];
     }
 
     /** Quyền cần có để đổi tên, ảnh của app; null = không đổi được. */

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
@@ -10,7 +10,9 @@ import Tag from 'primevue/tag';
 import { useConfirm } from 'primevue/useconfirm';
 import AppDialog from '@/Components/AppDialog.vue';
 import FieldStatus from '@/Components/FieldStatus.vue';
+import ViewSwitch from '@/Components/ViewSwitch.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useListView } from '@/composables/useListView';
 import { useUniqueCheck } from '@/composables/useUniqueCheck';
 import './services.css';
 
@@ -20,11 +22,8 @@ defineProps({
 
 const confirm = useConfirm();
 
-const media = window.matchMedia('(min-width: 1024px)');
-const isDesktop = ref(media.matches);
-const onMedia = (e) => (isDesktop.value = e.matches);
-media.addEventListener('change', onMedia);
-onBeforeUnmount(() => media.removeEventListener('change', onMedia));
+/* ---------- Danh sách / thẻ (nhớ lựa chọn từng trang; điện thoại luôn là thẻ) ---------- */
+const { view, canSwitch, showTable } = useListView('service-categories');
 
 const dialog = ref(false);
 const editing = ref(null);
@@ -93,10 +92,11 @@ function remove(c) {
         <div class="app-panel app-fill">
             <div class="app-toolbar">
                 <p class="app-toolbar-note">{{ categories.length }} danh mục</p>
+                <ViewSwitch v-if="canSwitch" v-model="view" />
                 <Button icon="pi pi-plus" label="Thêm danh mục" @click="openCreate" />
             </div>
 
-            <DataTable v-if="isDesktop" :value="categories" dataKey="id">
+            <DataTable v-if="showTable" :value="categories" dataKey="id">
                 <template #empty>Chưa có danh mục dịch vụ nào. Bấm "Thêm danh mục" để bắt đầu.</template>
 
                 <Column header="Tên danh mục">

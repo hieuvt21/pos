@@ -52,7 +52,7 @@ Quyền: `appointments.view`, `appointments.manage`. Quản lý và thu ngân m�
 Giao diện: tiêu đề ngày là "Hôm nay / Ngày mai / Hôm qua" (dòng dưới là ngày đầy đủ), ngày khác thì ngày đầy đủ kèm "Sau N ngày nữa" / "N ngày trước". Máy tính bảng / điện thoại: lịch tháng ẩn sau nút "Chọn ngày", chọn ngày xong tự đóng. Giờ hẹn dùng `Components/TimeSelect.vue` (danh sách 24 giờ, 06:00–22:00 mỗi 15 phút, gõ "930" / "9:30" để lọc), không dùng `<input type="time">` vì trình duyệt hiện SA/CH theo máy và khó gõ trên máy tính bảng.
 
 ## Nút tắt trên thanh trên (Core)
-Khóa `shortcuts` trong `module.php` của module bất kỳ: `['label', 'icon', 'route', 'match', 'can', 'order', 'dark' => bool, 'badge' => [Class::class, 'method'], 'badge_label']`. `ModuleRegistry::shortcuts($user)` lọc theo quyền, chia sẻ qua prop `shortcuts`, `AppLayout` vẽ. Hiện có: POS (Sales, order 10, nền tối), Gói của khách (Packages, 20), Lịch hẹn (Appointments, 30, có số). Điện thoại chỉ hiện biểu tượng + số.
+Khóa `shortcuts` trong `module.php` của module bất kỳ: `['label', 'icon', 'route', 'match', 'can', 'order', 'dark' => bool, 'badge' => [Class::class, 'method'], 'badge_label']`. `ModuleRegistry::shortcuts($user)` lọc theo quyền, chia sẻ qua prop `shortcuts`, `AppShell` vẽ. Hiện có: POS (Sales, order 10, nền màu chủ đề), Gói của khách (Packages, 20), Lịch hẹn (Appointments, 30, có số). Điện thoại chỉ hiện biểu tượng + số.
 
 ## API công khai (module khác được gọi)
 - `AppointmentService::create(array $data, ?int $actorId)`: đặt lịch (Portal sau này dùng `source = portal`).

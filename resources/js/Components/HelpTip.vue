@@ -6,6 +6,7 @@ import Popover from 'primevue/popover';
  * Biểu tượng ? đặt cạnh tiêu đề; bấm vào thì hiện nội dung chú thích trong một khung nổi
  * (bấm ra ngoài hoặc nhấn Esc để đóng). Dùng thay cho các dòng chú thích nhỏ dưới ô nhập.
  * Dùng trực tiếp cạnh tiêu đề/nhãn dạng công tắc, hoặc qua <FieldLabel> cho nhãn của ô nhập.
+ * Phím Tab bỏ qua biểu tượng này (tabindex -1) để chuyển thẳng sang ô nhập kế tiếp; vẫn bấm / chạm được.
  * `hover`: có chuột thì rê vào là hiện, rời ra là ẩn (bấm thì giữ mở); máy cảm ứng vẫn chạm để mở. `icon` đổi biểu tượng.
  */
 const props = defineProps({
@@ -45,6 +46,7 @@ function onHide() {
     <span class="help-tip">
         <button
             type="button"
+            tabindex="-1"
             class="help-tip-btn"
             :aria-label="label"
             aria-haspopup="true"

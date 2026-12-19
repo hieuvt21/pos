@@ -60,10 +60,6 @@ return [
         ],
     ],
 
-    'shortcuts' => [
-        ['label' => 'Chấm công', 'icon' => 'pi pi-map-marker', 'route' => 'attendance.index', 'can' => 'attendance.checkin', 'order' => 40],
-    ],
-
     // App riêng cài lên màn hình chính: mở là vào thẳng trang Chấm công (Core lo manifest, biểu tượng).
     // Cài, đổi tên, ảnh ở Hệ thống → Cài đặt app. Các trang khớp 'match' gắn manifest của app này.
     'apps' => [

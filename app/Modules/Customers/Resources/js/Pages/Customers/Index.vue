@@ -11,9 +11,7 @@ import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
 import Menu from 'primevue/menu';
-import Paginator from 'primevue/paginator';
 import Select from 'primevue/select';
-import SelectButton from 'primevue/selectbutton';
 import Textarea from 'primevue/textarea';
 import Popover from 'primevue/popover';
 import Tooltip from 'primevue/tooltip';
@@ -24,7 +22,10 @@ import FieldStatus from '@/Components/FieldStatus.vue';
 import PhoneInput from '@/Components/PhoneInput.vue';
 import TierBadge from '@/Components/TierBadge.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
+import AppPaginator from '@/Components/AppPaginator.vue';
+import ViewSwitch from '@/Components/ViewSwitch.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useListView } from '@/composables/useListView';
 import { useMoney } from '@/composables/useMoney';
 import { usePermission } from '@/composables/usePermission';
 import { useUniqueCheck } from '@/composables/useUniqueCheck';
@@ -49,37 +50,8 @@ const { can } = usePermission();
 const { money } = useMoney();
 const confirm = useConfirm();
 
-/* ---------- Kiểu hiển thị ----------
-   Máy tính (>= 1024px, cùng mốc với thanh bên): chọn Bảng hoặc Thẻ, nhớ lại ở lần mở sau.
-   Máy tính bảng / điện thoại: luôn là Thẻ. */
-const VIEW_KEY = 'pos.customers.view';
-const loadView = () => {
-    try {
-        return localStorage.getItem(VIEW_KEY) === 'card' ? 'card' : 'table';
-    } catch {
-        return 'table';
-    }
-};
-const view = ref(loadView());
-watch(view, (v) => {
-    try {
-        localStorage.setItem(VIEW_KEY, v);
-    } catch {
-        // trình duyệt chặn lưu trữ: bỏ qua
-    }
-});
-const viewOptions = [
-    { value: 'table', icon: 'pi pi-table', label: 'Dạng bảng' },
-    { value: 'card', icon: 'pi pi-th-large', label: 'Dạng thẻ' },
-];
-
-const media = window.matchMedia('(min-width: 1024px)');
-const isDesktop = ref(media.matches);
-const onMedia = (e) => (isDesktop.value = e.matches);
-media.addEventListener('change', onMedia);
-onBeforeUnmount(() => media.removeEventListener('change', onMedia));
-
-const showTable = computed(() => isDesktop.value && view.value === 'table');
+/* ---------- Danh sách / thẻ (nhớ lựa chọn từng trang; điện thoại luôn là thẻ) ---------- */
+const { view, canSwitch, showTable } = useListView('customers');
 
 /* ---------- Tìm kiếm, sắp xếp, lọc hạng, phân trang (xử lý ở server) ---------- */
 const sortOptions = [
@@ -450,19 +422,7 @@ function openDetail(c) {
                     aria-label="Lọc theo hạng"
                     style="min-width: 9.5rem"
                 />
-                <SelectButton
-                    v-if="isDesktop"
-                    v-model="view"
-                    :options="viewOptions"
-                    optionValue="value"
-                    :allowEmpty="false"
-                    aria-label="Kiểu hiển thị"
-                >
-                    <template #option="{ option }">
-                        <i :class="option.icon" aria-hidden="true" :title="option.label" />
-                        <span class="sr-only">{{ option.label }}</span>
-                    </template>
-                </SelectButton>
+                <ViewSwitch v-if="canSwitch" v-model="view" />
                 <template v-if="showExcel">
                     <Button
                         label="Excel"
@@ -477,18 +437,12 @@ function openDetail(c) {
                 <Button v-if="can('customers.create')" label="Thêm khách hàng" icon="pi pi-plus" @click="openCreate" />
             </div>
 
-            <!-- Dạng bảng (chỉ trên máy tính) -->
+            <!-- Dạng danh sách -->
             <DataTable
                 v-if="showTable"
                 :value="customers.data"
                 dataKey="id"
                 lazy
-                paginator
-                :rowsPerPageOptions="PAGE_SIZES"
-                :rows="customers.per_page"
-                :first="first"
-                :totalRecords="customers.total"
-                @page="onPage"
             >
                 <template #empty>Chưa có khách hàng nào khớp với tìm kiếm.</template>
 
@@ -517,13 +471,13 @@ function openDetail(c) {
                         <i v-if="birthdayText(data)" class="pi pi-gift cu-gift" :title="birthdayText(data)" :aria-label="birthdayText(data)" />
                     </template>
                 </Column>
-                <Column field="occupation" header="Nghề nghiệp">
+                <Column field="occupation" header="Nghề nghiệp" headerClass="cu-hide-md" bodyClass="cu-hide-md">
                     <template #body="{ data }">{{ data.occupation || '—' }}</template>
                 </Column>
-                <Column field="address" header="Địa chỉ">
+                <Column field="address" header="Địa chỉ" headerClass="cu-hide-md" bodyClass="cu-hide-md">
                     <template #body="{ data }">{{ data.address || '—' }}</template>
                 </Column>
-                <Column field="note" header="Ghi chú" style="max-width: 16rem">
+                <Column field="note" header="Ghi chú" style="max-width: 16rem" headerClass="cu-hide-md" bodyClass="cu-hide-md">
                     <template #body="{ data }">
                         <span v-if="data.note" class="cu-note-cell" :title="data.note">{{ data.note }}</span>
                         <span v-else>—</span>
@@ -555,7 +509,7 @@ function openDetail(c) {
                 </Column>
             </DataTable>
 
-            <!-- Dạng thẻ (máy tính chọn Thẻ, máy tính bảng và điện thoại luôn dùng) -->
+            <!-- Dạng thẻ (điện thoại luôn dùng) -->
             <template v-else>
                 <div v-if="customers.data.length" class="cu-grid">
                     <article v-for="c in customers.data" :key="c.id" class="cu-card" @click="openDetail(c)">
@@ -635,15 +589,9 @@ function openDetail(c) {
                     </article>
                 </div>
                 <p v-else class="dash-empty">Chưa có khách hàng nào khớp với tìm kiếm.</p>
-
-                <Paginator
-                    :first="first"
-                    :rows="customers.per_page"
-                    :rowsPerPageOptions="PAGE_SIZES"
-                    :totalRecords="customers.total"
-                    @page="onPage"
-                />
             </template>
+
+            <AppPaginator :first="first" :rows="customers.per_page" :total="customers.total" @page="onPage" />
         </div>
 
         <Popover ref="spentPop">
@@ -798,6 +746,10 @@ function openDetail(c) {
 </template>
 
 <style>
+/* Máy tính bảng dọc xem dạng danh sách: bớt cột phụ (bấm tên để xem đủ) */
+@media (max-width: 1023px) {
+    .cu-hide-md { display: none !important; }
+}
 .req { margin-left: 0.15rem; color: #dc2626; font-weight: 700; }
 .cu-toggle { display: flex; align-items: center; gap: 0.7rem; margin-top: 0.5rem; }
 .cu-toggle label { font-weight: 400; cursor: pointer; }

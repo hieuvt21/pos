@@ -256,7 +256,7 @@ it('nút tắt trên thanh trên: POS, Gói của khách, Lịch hẹn (kèm s�
     lhBook(['date' => now()->toDateString()]);
 
     $shortcuts = collect(app(ModuleRegistry::class)->shortcuts($this->cashier));
-    expect($shortcuts->pluck('route')->all())->toBe(['pos.index', 'customer_packages.index', 'appointments.index', 'attendance.index'])
+    expect($shortcuts->pluck('route')->all())->toBe(['pos.index', 'customer_packages.index', 'appointments.index'])
         ->and($shortcuts->firstWhere('route', 'appointments.index')['badge'])->toBe(1)
         ->and($shortcuts->firstWhere('route', 'pos.index')['dark'])->toBeTrue();
 

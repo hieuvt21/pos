@@ -2,9 +2,9 @@
 import { ref, watch } from 'vue';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
-import Paginator from 'primevue/paginator';
 import Tag from 'primevue/tag';
 import AppDialog from '@/Components/AppDialog.vue';
+import AppPaginator from '@/Components/AppPaginator.vue';
 import { useMoney } from '@/composables/useMoney';
 import '../inventory.css';
 
@@ -112,11 +112,12 @@ const onPage = (e) => load(e.page + 1);
             </Column>
         </DataTable>
 
-        <Paginator
+        <AppPaginator
             v-if="data && data.movements.total > data.movements.per_page"
             :first="(data.movements.current_page - 1) * data.movements.per_page"
             :rows="data.movements.per_page"
-            :totalRecords="data.movements.total"
+            :total="data.movements.total"
+            :sizes="[]"
             @page="onPage"
         />
     </AppDialog>

@@ -5,11 +5,12 @@
  *   "nguyễn văn a" -> "Nguyễn Văn A"
  *
  * Tự bỏ qua: mật khẩu, email, số, điện thoại, tìm kiếm, mã (code/barcode), tên đăng nhập, mã màu,
+ * ô mật khẩu đang bấm con mắt để hiện (lúc đó là type=text) cũng bỏ qua,
  * ô có spellcheck="false" hoặc data-nocap. Ô tùy biệt khác cũng có thể thêm data-nocap để tắt.
  */
 const SKIP_TYPES = new Set(['password', 'email', 'number', 'search', 'tel', 'url', 'color', 'file', 'date', 'hidden', 'checkbox', 'radio']);
 const SKIP_AUTOCOMPLETE = /^(username|current-password|new-password|email|tel|one-time-code|url)/;
-const SKIP_ID = /(code|barcode|username|login|email|iconname|hex|phone|tax)/i;
+const SKIP_ID = /(code|barcode|username|login|email|iconname|hex|phone|tax|passw)/i;
 const SKIP_CLASS = /(p-inputnumber-input|p-datepicker-input|p-select-filter|p-autocomplete-input|tr-hex)/;
 
 function eligible(el) {
@@ -21,7 +22,7 @@ function eligible(el) {
     if (el.getAttribute('spellcheck') === 'false') return false;
     if (SKIP_ID.test(el.id || '')) return false;
     if (SKIP_CLASS.test(el.className || '')) return false;
-    if (el.closest('.p-iconfield, .p-select-overlay, .p-popover, .p-datepicker-panel')) return false;
+    if (el.closest('.p-password, .p-iconfield, .p-select-overlay, .p-popover, .p-datepicker-panel')) return false;
     return true;
 }
 
@@ -50,7 +51,16 @@ function apply(el) {
     el.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+// Ô mật khẩu đang hiện chữ là type=text: báo bàn phím điện thoại không tự viết hoa, không tự sửa chữ
+function plainPassword(el) {
+    if (!(el instanceof HTMLInputElement) || !(el.type === 'password' || el.closest('.p-password'))) return;
+    el.setAttribute('autocapitalize', 'none');
+    el.setAttribute('autocorrect', 'off');
+    el.setAttribute('spellcheck', 'false');
+}
+
 export function installAutoCapitalize() {
+    document.addEventListener('focusin', (e) => plainPassword(e.target));
     // Đang gõ dấu bằng bộ gõ (isComposing) thì chờ gõ xong để không phá chữ đang ghép
     document.addEventListener('input', (e) => {
         if (e.isComposing || !eligible(e.target)) return;

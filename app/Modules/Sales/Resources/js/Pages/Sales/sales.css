@@ -255,6 +255,13 @@
 
 /* Thẻ (điện thoại, máy tính bảng dọc) */
 .sl-cards { display: flex; flex-direction: column; }
+/* Từ 768px, chọn dạng thẻ: xếp lưới, mỗi hóa đơn / mặt hàng một thẻ rời */
+@media (min-width: 768px) {
+    .sl-cards { padding: 1rem; gap: var(--app-gap-card); }
+    .sl-cards > .sl-group, .sl-cards:not(:has(.sl-group)) { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: var(--app-gap-sm); }
+    .sl-cards .sl-day { grid-column: 1 / -1; }
+    .sl-cards .sl-card { border: 1px solid var(--app-glass-border); border-radius: 16px; background: rgba(255, 255, 255, 0.72); box-shadow: 0 2px 10px rgba(28, 58, 68, 0.06); }
+}
 .sl-day { margin: 0; padding: 0.55rem 1rem; font-size: 0.82rem; font-weight: 700; color: var(--app-muted); background: rgba(255, 255, 255, 0.35); border-bottom: 1px solid var(--app-line); position: sticky; top: 0; z-index: 1; }
 .sl-card { display: flex; flex-direction: column; gap: 0.3rem; width: 100%; padding: 0.75rem 1rem; border: 0; border-bottom: 1px solid var(--app-line); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .sl-card:hover, .sl-card.is-active { background: rgba(255, 255, 255, 0.55); }

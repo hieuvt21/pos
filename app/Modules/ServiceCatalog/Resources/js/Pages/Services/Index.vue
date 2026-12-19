@@ -9,7 +9,6 @@ import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
-import Paginator from 'primevue/paginator';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
@@ -19,7 +18,10 @@ import CommissionField from '@/Components/CommissionField.vue';
 import CommissionTip from '@/Components/CommissionTip.vue';
 import FieldStatus from '@/Components/FieldStatus.vue';
 import ImageInput from '@/Components/ImageInput.vue';
+import AppPaginator from '@/Components/AppPaginator.vue';
+import ViewSwitch from '@/Components/ViewSwitch.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useListView } from '@/composables/useListView';
 import { useMoney } from '@/composables/useMoney';
 import { usePermission } from '@/composables/usePermission';
 import { useUniqueCheck } from '@/composables/useUniqueCheck';
@@ -39,12 +41,8 @@ const confirm = useConfirm();
 const fractionDigits = computed(() => Number(config.value.decimals) || 0);
 const nf = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 
-/* ---------- Máy tính: bảng. Máy tính bảng / điện thoại: thẻ ---------- */
-const media = window.matchMedia('(min-width: 1024px)');
-const isDesktop = ref(media.matches);
-const onMedia = (e) => (isDesktop.value = e.matches);
-media.addEventListener('change', onMedia);
-onBeforeUnmount(() => media.removeEventListener('change', onMedia));
+/* ---------- Danh sách / thẻ (nhớ lựa chọn từng trang; điện thoại luôn là thẻ) ---------- */
+const { view, canSwitch, showTable } = useListView('services');
 
 /* ---------- Tìm kiếm, lọc, phân trang (xử lý ở server) ---------- */
 const ALL = 'all'; // PrimeVue Select không hiện lựa chọn có giá trị null
@@ -226,21 +224,16 @@ function remove(s) {
                 </IconField>
                 <Select v-model="category" :options="categoryFilterOptions" optionLabel="label" optionValue="value" aria-label="Lọc theo danh mục" style="min-width: 11rem" />
                 <Select v-model="status" :options="statusOptions" optionLabel="label" optionValue="value" aria-label="Lọc theo trạng thái" style="min-width: 11rem" />
+                <ViewSwitch v-if="canSwitch" v-model="view" />
                 <Button v-if="can('services.create')" icon="pi pi-plus" label="Thêm dịch vụ" @click="openCreate" />
             </div>
 
-            <!-- Máy tính: bảng -->
+            <!-- Dạng danh sách -->
             <DataTable
-                v-if="isDesktop"
+                v-if="showTable"
                 :value="services.data"
                 dataKey="id"
                 lazy
-                paginator
-                :rowsPerPageOptions="PAGE_SIZES"
-                :rows="services.per_page"
-                :first="first"
-                :totalRecords="services.total"
-                @page="onPage"
             >
                 <template #empty>{{ emptyText }}</template>
 
@@ -271,7 +264,7 @@ function remove(s) {
                 </Column>
             </DataTable>
 
-            <!-- Máy tính bảng, điện thoại: thẻ -->
+            <!-- Dạng thẻ (điện thoại luôn dùng) -->
             <template v-else>
                 <div v-if="services.data.length" class="sv-grid">
                     <article v-for="s in services.data" :key="s.id" class="sv-card">
@@ -292,9 +285,9 @@ function remove(s) {
                     </article>
                 </div>
                 <p v-else class="sv-empty">{{ emptyText }}</p>
-
-                <Paginator :first="first" :rows="services.per_page" :rowsPerPageOptions="PAGE_SIZES" :totalRecords="services.total" @page="onPage" />
             </template>
+
+            <AppPaginator :first="first" :rows="services.per_page" :total="services.total" @page="onPage" />
         </div>
 
         <AppDialog v-model:visible="dialog" :header="editing ? 'Sửa dịch vụ' : 'Thêm dịch vụ'" :style="{ width: '34rem' }" :breakpoints="{ '640px': '94vw' }">

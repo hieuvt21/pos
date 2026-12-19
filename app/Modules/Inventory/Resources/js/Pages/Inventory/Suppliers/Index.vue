@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
@@ -13,7 +13,9 @@ import Textarea from 'primevue/textarea';
 import { useConfirm } from 'primevue/useconfirm';
 import AppDialog from '@/Components/AppDialog.vue';
 import FieldStatus from '@/Components/FieldStatus.vue';
+import ViewSwitch from '@/Components/ViewSwitch.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useListView } from '@/composables/useListView';
 import { useUniqueCheck } from '@/composables/useUniqueCheck';
 import { formatPhone } from '@/utils/phone';
 import '../inventory.css';
@@ -24,11 +26,8 @@ const props = defineProps({
 
 const confirm = useConfirm();
 
-const media = window.matchMedia('(min-width: 1024px)');
-const isDesktop = ref(media.matches);
-const onMedia = (e) => (isDesktop.value = e.matches);
-media.addEventListener('change', onMedia);
-onBeforeUnmount(() => media.removeEventListener('change', onMedia));
+/* ---------- Danh sách / thẻ (nhớ lựa chọn từng trang; điện thoại luôn là thẻ) ---------- */
+const { view, canSwitch, showTable } = useListView('suppliers');
 
 /* ---------- Tìm trong danh sách (danh sách nhỏ nên lọc ngay trên trình duyệt) ---------- */
 const search = ref('');
@@ -116,10 +115,11 @@ const emptyText = computed(() => (search.value ? 'Không có nhà cung cấp nà
                     <InputText v-model="search" placeholder="Tìm theo tên, mã, điện thoại hoặc địa chỉ" aria-label="Tìm nhà cung cấp" fluid />
                 </IconField>
                 <p class="app-toolbar-note">{{ suppliers.length }} nhà cung cấp</p>
+                <ViewSwitch v-if="canSwitch" v-model="view" />
                 <Button icon="pi pi-plus" label="Thêm nhà cung cấp" @click="openCreate" />
             </div>
 
-            <DataTable v-if="isDesktop" :value="rows" dataKey="id">
+            <DataTable v-if="showTable" :value="rows" dataKey="id">
                 <template #empty>{{ emptyText }}</template>
 
                 <Column field="code" header="Mã" style="width: 8rem" />

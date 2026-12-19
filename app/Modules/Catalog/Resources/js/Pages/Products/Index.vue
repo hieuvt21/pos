@@ -9,10 +9,8 @@ import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
-import Paginator from 'primevue/paginator';
 import Popover from 'primevue/popover';
 import Select from 'primevue/select';
-import SelectButton from 'primevue/selectbutton';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import { useConfirm } from 'primevue/useconfirm';
@@ -21,7 +19,10 @@ import CommissionField from '@/Components/CommissionField.vue';
 import FieldStatus from '@/Components/FieldStatus.vue';
 import ProductDetail from './Partials/ProductDetail.vue';
 import ImageInput from '@/Components/ImageInput.vue';
+import AppPaginator from '@/Components/AppPaginator.vue';
+import ViewSwitch from '@/Components/ViewSwitch.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useListView } from '@/composables/useListView';
 import { useFeatures } from '@/composables/useFeatures';
 import { usePermission } from '@/composables/usePermission';
 import { useMoney } from '@/composables/useMoney';
@@ -109,33 +110,8 @@ onMounted(() => {
 });
 const first = computed(() => (props.products.current_page - 1) * props.products.per_page);
 
-/* ---------- Kiểu hiển thị: máy tính chọn Bảng hoặc Thẻ (nhớ lại), tablet/điện thoại luôn là Thẻ ---------- */
-const VIEW_KEY = 'pos.products.view';
-const loadView = () => {
-    try {
-        return localStorage.getItem(VIEW_KEY) === 'card' ? 'card' : 'table';
-    } catch {
-        return 'table';
-    }
-};
-const view = ref(loadView());
-watch(view, (v) => {
-    try {
-        localStorage.setItem(VIEW_KEY, v);
-    } catch {
-        // trình duyệt chặn lưu trữ: bỏ qua
-    }
-});
-const viewOptions = [
-    { value: 'table', icon: 'pi pi-table', label: 'Dạng bảng' },
-    { value: 'card', icon: 'pi pi-th-large', label: 'Dạng thẻ' },
-];
-const media = window.matchMedia('(min-width: 1024px)');
-const isDesktop = ref(media.matches);
-const onMedia = (e) => (isDesktop.value = e.matches);
-media.addEventListener('change', onMedia);
-onBeforeUnmount(() => media.removeEventListener('change', onMedia));
-const showTable = computed(() => isDesktop.value && view.value === 'table');
+/* ---------- Danh sách / thẻ (nhớ lựa chọn từng trang; điện thoại luôn là thẻ) ---------- */
+const { view, canSwitch, showTable } = useListView('products');
 
 /* ---------- Form thêm / sửa ---------- */
 const dialog = ref(false);
@@ -434,19 +410,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                     aria-label="Lọc theo trạng thái"
                     class="pr-filter"
                 />
-                <SelectButton
-                    v-if="isDesktop"
-                    v-model="view"
-                    :options="viewOptions"
-                    optionValue="value"
-                    :allowEmpty="false"
-                    aria-label="Kiểu hiển thị"
-                >
-                    <template #option="{ option }">
-                        <i :class="option.icon" aria-hidden="true" :title="option.label" />
-                        <span class="sr-only">{{ option.label }}</span>
-                    </template>
-                </SelectButton>
+                <ViewSwitch v-if="canSwitch" v-model="view" />
                 <Button v-if="can('products.create')" label="Thêm sản phẩm" icon="pi pi-plus" @click="openCreate" />
             </div>
 
@@ -455,12 +419,6 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                 :value="products.data"
                 dataKey="id"
                 lazy
-                paginator
-                :rowsPerPageOptions="PAGE_SIZES"
-                :rows="products.per_page"
-                :first="first"
-                :totalRecords="products.total"
-                @page="onPage"
             >
                 <template #empty>Chưa có sản phẩm nào khớp với tìm kiếm.</template>
 
@@ -524,7 +482,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                 </Column>
             </DataTable>
 
-            <!-- Dạng thẻ (máy tính chọn Thẻ; máy tính bảng và điện thoại luôn dùng) -->
+            <!-- Dạng thẻ (điện thoại luôn dùng) -->
             <template v-else>
                 <div v-if="products.data.length" class="pr-cards">
                     <article v-for="p in products.data" :key="p.id" class="pr-card" @click="openDetail(p)">
@@ -581,9 +539,9 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                     </article>
                 </div>
                 <p v-else class="dash-empty">Chưa có sản phẩm nào khớp với tìm kiếm.</p>
-
-                <Paginator :first="first" :rows="products.per_page" :rowsPerPageOptions="PAGE_SIZES" :totalRecords="products.total" @page="onPage" />
             </template>
+
+            <AppPaginator :first="first" :rows="products.per_page" :total="products.total" @page="onPage" />
         </div>
 
         <ProductDetail
