@@ -118,9 +118,10 @@ self.addEventListener('notificationclick', (event) => {
 
     event.waitUntil(
         (async () => {
+            // App riêng (phạm vi hẹp, vd. /attendance) chỉ dùng lại cửa sổ của nó, không chiếm cửa sổ app chính
             const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
             for (const c of windows) {
-                if (new URL(c.url).origin !== self.location.origin) continue;
+                if (!c.url.startsWith(self.registration.scope)) continue;
                 await c.focus();
                 try {
                     await c.navigate(url);

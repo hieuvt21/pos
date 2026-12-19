@@ -158,9 +158,9 @@ final class InstallableApps
      * App riêng người dùng được dùng, chia sẻ cho mọi trang (`pwaApps`): mở từ biểu tượng app riêng thì
      * giao diện chỉ còn các trang khớp `match` (menu, nút tắt; trang khác tự quay về `home`).
      *
-     * @return list<array{key: string, name: string, home: string, match: string, icon: ?string}>
+     * @return list<array{key: string, name: string, home: string, scope: string, match: string, icon: ?string}>
      */
-    public function scopes(?Authenticatable $user): array
+    public function scopes(?Authenticatable $user, ?string $userAgent = null): array
     {
         $list = [];
         foreach ($this->definitions() as $key => $def) {
@@ -172,6 +172,7 @@ final class InstallableApps
                 'key' => $key,
                 'name' => $app['name'],
                 'home' => route($def['route'], [], false),
+                'scope' => $this->scope($key, $userAgent), // service worker của app đăng ký cùng phạm vi để thông báo mang tên app
                 'match' => $def['match'] ?? $def['route'],
                 'icon' => $this->iconUrl($app, 'any', 192), // logo ở thanh bên khi mở trong app riêng
             ];
@@ -192,8 +193,20 @@ final class InstallableApps
         return is_array($types) && $types !== [] ? $types : null;
     }
 
+    /**
+     * Phạm vi (`scope`) của app. Chrome Android coi trang nằm trong phạm vi của app đã cài là "đã cài rồi", nên app riêng
+     * chỉ nhận phần đường dẫn của nó (vd `/attendance`) thì mới cài được cạnh app chính (cài app riêng trước).
+     * Máy khác giữ "/": iPhone mở trang ngoài phạm vi (đăng nhập, hồ sơ) sang cửa sổ khác nên không thu hẹp.
+     */
+    public function scope(string $key, ?string $userAgent): string
+    {
+        $def = $this->definitions()[$key] ?? null;
+
+        return $def && str_contains((string) $userAgent, 'Android') ? route($def['route'], [], false) : '/';
+    }
+
     /** Nội dung manifest.webmanifest. */
-    public function manifest(string $key): array
+    public function manifest(string $key, ?string $userAgent = null): array
     {
         $app = $this->get($key);
 
@@ -212,7 +225,7 @@ final class InstallableApps
             'name' => $app['name'],
             'short_name' => Str::limit($app['name'], 12, ''),
             'start_url' => $app['start_url'],
-            'scope' => '/', // cả app riêng cũng dùng "/": trang đăng nhập, menu sang trang khác vẫn nằm trong app
+            'scope' => $this->scope($key, $userAgent),
             'display' => 'standalone',
             'background_color' => '#ffffff',
             'theme_color' => Setting::themeColor(),

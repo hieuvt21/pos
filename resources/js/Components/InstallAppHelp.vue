@@ -41,6 +41,9 @@ const { app, helpOpen, platform } = useInstallApp();
             </ol>
 
             <p class="app-install-note">
+                <template v-if="platform === 'android' && app && app.key !== 'main'">
+                    Chrome báo “đã cài” dù chưa có app {{ app.name }}: gỡ app chính ra, cài {{ app.name }} trước rồi cài lại app chính.
+                </template>
                 Đã cài rồi thì mở app từ màn hình chính. Muốn cài app khác (vd. app chính / app Chấm công), vào Hệ thống → Cài đặt
                 app.
             </p>

@@ -24,7 +24,7 @@ defineProps({
     data: { type: Object, default: null },
 });
 
-const { standalone, install } = useInstallApp();
+const { standalone, install, platform } = useInstallApp();
 const editing = reactive({});
 
 function installApp(a) {
@@ -85,6 +85,13 @@ function installApp(a) {
                     </div>
                 </article>
 
+                <p v-if="platform === 'android' && apps.length > 1" class="ap-note ia-order">
+                    <i class="pi pi-info-circle" aria-hidden="true" />
+                    <span>
+                        Muốn có cả hai app trên máy này: cài <b>{{ apps[1].name }}</b> trước, rồi mới cài <b>{{ apps[0].name }}</b>.
+                        Đã cài {{ apps[0].name }} rồi mà không cài được {{ apps[1].name }} thì gỡ cả hai ra và cài lại theo thứ tự này.
+                    </span>
+                </p>
                 <p v-if="canBrand" class="ia-hint">
                     Ở đây chỉ đổi tên và biểu tượng trên màn hình chính. Tên, logo hiện bên trong app đổi ở
                     <Link :href="route('appearance.edit')">Giao diện</Link>.
@@ -106,7 +113,9 @@ function installApp(a) {
 
 <style>
 .ia-list { display: grid; gap: 0.9rem; }
-.ia-standalone { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
+.ia-standalone, .ia-order { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
+.ia-order { align-items: flex-start; line-height: 1.45; }
+.ia-order .pi { margin-top: 0.2rem; color: var(--app-primary); }
 .ia-standalone .pi { color: var(--app-primary); }
 .ia-card { padding: 0.9rem 1rem; border-radius: 1rem; background: rgba(255, 255, 255, 0.6); border: 1px solid var(--app-line); }
 .ia-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.6rem 0.9rem; }

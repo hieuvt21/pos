@@ -11,6 +11,7 @@ const state = reactive({ app: null, standalone: false, tick: 0, helpOpen: false,
 // manifest -> lời mời cài của trình duyệt (để ngoài reactive: prompt() cần đúng đối tượng gốc)
 const prompts = new Map();
 let started = false;
+let ownApps = []; // app riêng người dùng được dùng (prop chung `pwaApps`)
 
 const manifestHref = () => document.querySelector('link[rel="manifest"]')?.getAttribute('href') ?? '';
 
@@ -67,6 +68,9 @@ export function openedAppKey() {
     }
 }
 
+/** Phạm vi của app đang mở: '/' hoặc phần riêng của app (vd. '/attendance', chỉ Android). */
+export const openedAppScope = () => ownApps.find((a) => a.key === openedAppKey())?.scope ?? '/';
+
 /**
  * Gọi mỗi lần đổi trang. Chỉ khi đang chạy dạng app (standalone): đường dẫn có ?pwa= thì nhớ app đó.
  * Lúc vừa mở app từ màn hình chính (trang đầu, không có trang trước) mà đã đăng nhập và chưa nhớ gì
@@ -74,6 +78,7 @@ export function openedAppKey() {
  * app chính mở ở "/" thì nhớ 'main', sau đó tải lại ở trang Chấm công cũng không bị đổi.
  */
 export function rememberApp(page, initial = false) {
+    ownApps = page?.props?.pwaApps ?? ownApps;
     if (!state.standalone || !page) return;
     const key = new URLSearchParams((page.url ?? '').split('?')[1] ?? '').get('pwa');
     if (key) saveOpened(key);

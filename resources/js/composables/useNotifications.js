@@ -1,6 +1,6 @@
 import { reactive } from 'vue';
-import { openedAppKey } from '@/composables/useInstallApp';
-import { registerWorker } from '@/utils/serviceWorker';
+import { openedAppKey, openedAppScope } from '@/composables/useInstallApp';
+import { registerWorker, whenActive, workerAt } from '@/utils/serviceWorker';
 import { xsrfFetch } from '@/utils/xsrfFetch';
 
 /**
@@ -9,11 +9,13 @@ import { xsrfFetch } from '@/utils/xsrfFetch';
  * Hỏi server khoảng 30 giây một lần khi trang đang mở; trang ẩn thì ngừng, mở lại thì hỏi ngay.
  */
 const POLL_MS = 30000;
+const FEED_TIMEOUT = 15000; // mạng treo thì bỏ, báo lỗi để bấm thử lại
 
 const state = reactive({
     items: [],
     unread: 0,
     loaded: false,
+    failed: false, // lần hỏi gần nhất bị lỗi
     fresh: [], // thông báo mới đến kể từ lần hỏi trước (để hiện toast)
     push: 'checking', // checking | unsupported | insecure | ios-install | denied | off | on | busy
     pushError: '',
@@ -33,7 +35,7 @@ function appKey() {
     return key && key !== 'main' ? key : null;
 }
 
-async function api(url, method = 'GET', body = null) {
+async function api(url, method = 'GET', body = null, signal = undefined) {
     const res = await xsrfFetch(url, {
         method,
         headers: {
@@ -41,6 +43,7 @@ async function api(url, method = 'GET', body = null) {
             ...(body ? { 'Content-Type': 'application/json' } : {}),
         },
         body: body ? JSON.stringify(body) : null,
+        signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
@@ -50,9 +53,12 @@ async function refresh(force = false) {
     if (inflight) return inflight;
     if (!force && Date.now() - lastFetch < 10000) return Promise.resolve();
     inflight = (async () => {
+        const abort = new AbortController();
+        const stop = setTimeout(() => abort.abort(), FEED_TIMEOUT);
         try {
-            const app = appKey();
-            const data = await api(route('notifications.feed', app ? { app } : {}));
+            // Tham số là `pwa`, không phải `app`: tường lửa của hosting chặn mọi địa chỉ có ?app= (lỗi 406)
+            const pwa = appKey();
+            const data = await api(route('notifications.feed', pwa ? { pwa } : {}), 'GET', null, abort.signal);
             const newest = data.items.reduce((m, n) => Math.max(m, n.id), 0);
             if (state.loaded) state.fresh = data.items.filter((n) => n.id > maxId && !n.read);
             maxId = Math.max(maxId, newest);
@@ -60,10 +66,12 @@ async function refresh(force = false) {
             state.unread = data.unread;
             state.pushEnabled = data.push_enabled !== false;
             state.loaded = true;
+            state.failed = false;
             lastFetch = Date.now();
         } catch {
-            // Mất mạng / hết phiên: lần sau hỏi lại
+            state.failed = true; // mất mạng / hết phiên: lần sau hỏi lại
         } finally {
+            clearTimeout(stop);
             inflight = null;
         }
     })();
@@ -112,11 +120,52 @@ function urlB64ToUint8Array(b64) {
 }
 
 // Kèm app đang mở để thông báo hiện đúng biểu tượng của app đã cài
-const saveSubscription = (sub) => api(route('notifications.push.subscribe'), 'POST', { ...sub.toJSON(), app: openedAppKey() });
+const saveSubscription = (sub, more = {}) =>
+    api(route('notifications.push.subscribe'), 'POST', { ...sub.toJSON(), app: openedAppKey(), device: deviceId(), ...more });
 
+// Mã ngẫu nhiên của máy này, các app cài từ cùng trang web dùng chung: server nhờ đó không báo trùng ở 2 app
+function deviceId() {
+    try {
+        let id = localStorage.getItem('pos.device');
+        if (!id) {
+            id = crypto.randomUUID();
+            localStorage.setItem('pos.device', id);
+        }
+        return id;
+    } catch {
+        return null;
+    }
+}
+
+// Android lấy tên trên thông báo theo phạm vi của service worker, nên app riêng có bản đăng ký riêng
 async function currentSubscription() {
-    const reg = await navigator.serviceWorker.getRegistration('/');
+    const reg = await workerAt(openedAppScope());
     return reg ? reg.pushManager.getSubscription() : null;
+}
+
+async function subscribeAt(scope, key) {
+    const reg = await registerWorker(scope);
+    await whenActive(reg);
+    return (await reg.pushManager.getSubscription()) ?? reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+}
+
+/**
+ * App riêng đã bật thông báo từ trước bằng đăng ký chung ('/'): chuyển sang đăng ký của app, người dùng không phải bật lại.
+ * Đăng ký chung đang là của app chính thì giữ nguyên (server trả ok = false).
+ */
+async function moveFromShared() {
+    const scope = openedAppScope();
+    if (scope === '/' || Notification.permission !== 'granted') return null;
+    const old = await (await workerAt('/'))?.pushManager.getSubscription();
+    if (!old) return null;
+    const sub = await subscribeAt(scope, old.options.applicationServerKey);
+    let ok = false;
+    try {
+        ({ ok } = await saveSubscription(sub, { replaces: old.endpoint }));
+    } finally {
+        await (ok ? old : sub).unsubscribe(); // lỗi mạng: bỏ bản mới, lần mở sau thử lại
+    }
+    return ok ? sub : null;
 }
 
 async function checkPush(userId) {
@@ -126,7 +175,7 @@ async function checkPush(userId) {
     }
     if (Notification.permission === 'denied') return (state.push = 'denied');
     try {
-        const sub = await currentSubscription();
+        const sub = (await currentSubscription()) ?? (await moveFromShared());
         state.push = sub && Notification.permission === 'granted' ? 'on' : 'off';
         // Máy dùng chung: đăng nhập người khác thì chuyển việc nhận thông báo của máy này sang người đó
         const key = `push-owner:${userId}`;
@@ -143,8 +192,6 @@ async function enablePush() {
     state.pushError = '';
     state.push = 'busy';
     try {
-        const reg = await registerWorker();
-        await navigator.serviceWorker.ready;
         const permission = await Notification.requestPermission();
         if (permission !== 'granted') {
             state.push = permission === 'denied' ? 'denied' : 'off';
@@ -152,8 +199,7 @@ async function enablePush() {
         }
         const { push_key: key } = await api(route('notifications.feed', { key: 1 }));
         if (!key) throw new Error('Máy chủ chưa tạo được khóa thông báo.');
-        let sub = await reg.pushManager.getSubscription();
-        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(key) });
+        const sub = await subscribeAt(openedAppScope(), urlB64ToUint8Array(key));
         await saveSubscription(sub);
         state.push = 'on';
     } catch (e) {

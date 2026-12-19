@@ -5,6 +5,7 @@ namespace App\Modules\Core\Support;
 use App\Models\User;
 use App\Modules\Core\Models\AppNotification;
 use App\Modules\Core\Models\PushSubscription;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -103,7 +104,7 @@ final class Notifier
             self::prune();
         }
 
-        defer(fn () => self::push($ids, ['title' => $title, 'body' => $body, 'url' => $url, 'tag' => $type.'-'.$now->timestamp]));
+        defer(fn () => self::push($ids, ['title' => $title, 'body' => $body, 'url' => $url, 'tag' => $type.'-'.$now->timestamp], type: $type));
     }
 
     /**
@@ -112,9 +113,10 @@ final class Notifier
      *
      * @param  array<int>  $userIds
      * @param  array<string, mixed>  $payload
+     * @param  ?string  $type  loại thông báo: máy cài nhiều app thì chỉ báo ở app hợp với loại đó (null = mọi app)
      * @return int số máy đã gửi được
      */
-    public static function push(array $userIds, array $payload, bool $force = false): int
+    public static function push(array $userIds, array $payload, bool $force = false, ?string $type = null): int
     {
         $sent = 0;
         try {
@@ -122,7 +124,7 @@ final class Notifier
                 return 0;
             }
             $icons = [];
-            foreach (PushSubscription::whereIn('user_id', $userIds)->get() as $sub) {
+            foreach (self::onePerDevice(PushSubscription::whereIn('user_id', $userIds)->get(), $type) as $sub) {
                 $app = $sub->app ?? 'main';
                 $icons[$app] ??= app(InstallableApps::class)->notifyIcons($app);
                 $result = WebPush::send($sub->endpoint, $sub->p256dh, $sub->auth, $payload + $icons[$app]);
@@ -138,6 +140,31 @@ final class Notifier
         }
 
         return $sent;
+    }
+
+    /**
+     * Máy cài cả app chính và app riêng có 2 đăng ký: loại của app riêng (vd chấm công) báo ở app riêng, còn lại ở app chính.
+     *
+     * @param  Collection<int, PushSubscription>  $subs
+     * @return Collection<int, PushSubscription>
+     */
+    private static function onePerDevice(Collection $subs, ?string $type): Collection
+    {
+        if ($type === null) {
+            return $subs;
+        }
+        $apps = app(InstallableApps::class);
+
+        return $subs->groupBy(fn (PushSubscription $s) => $s->device ? $s->user_id.'|'.$s->device : 'sub-'.$s->id)
+            ->flatMap(function (Collection $group) use ($apps, $type) {
+                if ($group->count() < 2) {
+                    return $group;
+                }
+                $own = $group->filter(fn (PushSubscription $s) => Str::is($apps->notifyTypes($s->app) ?? [], $type));
+                $main = $group->filter(fn (PushSubscription $s) => $apps->notifyTypes($s->app) === null);
+
+                return $own->isNotEmpty() ? $own : ($main->isNotEmpty() ? $main : $group);
+            })->values();
     }
 
     /** Xóa thông báo cũ hơn 60 ngày. */

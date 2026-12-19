@@ -16,7 +16,8 @@ use Throwable;
 
 /**
  * Chuông thông báo trên thanh trên (trình duyệt hỏi lại khoảng 30 giây một lần) và đăng ký thông báo đẩy theo máy.
- * Mỗi người chỉ thấy thông báo của mình. Mở trong app riêng (`?app=attendance`) thì chỉ các loại của app đó.
+ * Mỗi người chỉ thấy thông báo của mình. Mở trong app riêng (`?pwa=attendance`) thì chỉ các loại của app đó.
+ * Không đặt tên tham số là `app` trên địa chỉ: tường lửa của hosting chặn (lỗi 406).
  */
 class NotificationController extends Controller
 {
@@ -24,7 +25,7 @@ class NotificationController extends Controller
 
     public function feed(Request $request): JsonResponse
     {
-        $types = $this->apps->notifyTypes($request->string('app')->toString() ?: null);
+        $types = $this->apps->notifyTypes($request->string('pwa')->toString() ?: null);
         $mine = fn () => $this->ofTypes(AppNotification::where('user_id', $request->user()->id), $types);
 
         $items = $mine()->orderByDesc('id')->limit(20)->get()
@@ -67,10 +68,24 @@ class NotificationController extends Controller
             'keys.p256dh' => ['required', 'string', 'max:120'],
             'keys.auth' => ['required', 'string', 'max:60'],
             'app' => ['nullable', 'string', 'max:40'],
+            'device' => ['nullable', 'string', 'max:40'],
+            'replaces' => ['nullable', 'string', 'max:2000'],
         ], [
             'endpoint.*' => 'Địa chỉ nhận thông báo không hợp lệ.',
             'keys.*' => 'Khóa nhận thông báo không hợp lệ.',
         ]);
+
+        $app = isset($data['app']) && $this->apps->exists($data['app']) ? $data['app'] : null;
+
+        // App riêng chuyển từ đăng ký chung của trang web sang đăng ký của riêng nó (phạm vi hẹp trên Android):
+        // chỉ chuyển khi đăng ký cũ không phải của app khác (vd. app chính đã cài trên cùng máy)
+        if (! empty($data['replaces'])) {
+            $old = PushSubscription::where('user_id', $request->user()->id)->where('endpoint_hash', hash('sha256', $data['replaces']))->first();
+            if (! $old || ($old->app !== null && $old->app !== $app)) {
+                return response()->json(['ok' => false]);
+            }
+            $old->delete();
+        }
 
         // Một máy chỉ thuộc một người: đăng nhập tài khoản khác trên cùng máy thì chuyển sang người mới
         PushSubscription::updateOrCreate(
@@ -80,7 +95,8 @@ class NotificationController extends Controller
                 'endpoint' => $data['endpoint'],
                 'p256dh' => $data['keys']['p256dh'],
                 'auth' => $data['keys']['auth'],
-                'app' => isset($data['app']) && $this->apps->exists($data['app']) ? $data['app'] : null,
+                'app' => $app,
+                'device' => $data['device'] ?? null,
                 'user_agent' => Str::limit((string) $request->userAgent(), 250, ''),
             ],
         );

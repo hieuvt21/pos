@@ -1,6 +1,6 @@
 import { computed, reactive } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
-import { isCurrentWorker, registerWorker, setCacheVersion, swSupported, whenActive } from '@/utils/serviceWorker';
+import { allWorkers, isCurrentWorker, registerWorker, setCacheVersion, swSupported, whenActive, workerAt } from '@/utils/serviceWorker';
 
 /**
  * Bộ nhớ đệm trên máy này (bật / tắt ở Hệ thống → Cài đặt app, prop chung `appCache`).
@@ -40,7 +40,7 @@ async function precache(build) {
     if (navigator.connection?.saveData) return;
     try {
         if (localStorage.getItem(DONE_KEY) === build) return;
-        const reg = await navigator.serviceWorker.getRegistration('/');
+        const reg = await workerAt('/');
         const worker = reg && (await whenActive(reg));
         if (!worker) return;
         const channel = new MessageChannel();
@@ -65,13 +65,15 @@ export async function applyAppCache(page) {
 
     setCacheVersion(version);
     try {
-        const reg = await navigator.serviceWorker.getRegistration('/');
+        // Bản đã đăng ký (cả bản riêng của app Chấm công) mà khác mã thì cài lại; giữ service worker để vẫn nhận thông báo đẩy
+        for (const reg of await allWorkers()) {
+            if (!isCurrentWorker(reg)) await registerWorker(new URL(reg.scope).pathname);
+        }
         if (version) {
-            if (!reg || !isCurrentWorker(reg)) await registerWorker();
+            if (!(await workerAt('/'))) await registerWorker();
             if ('requestIdleCallback' in window) requestIdleCallback(() => precache(build), { timeout: 5000 });
             else setTimeout(() => precache(build), 2000);
         } else {
-            if (reg && !isCurrentWorker(reg)) await registerWorker(); // giữ service worker để vẫn nhận thông báo đẩy
             await dropCaches();
             countFiles();
         }

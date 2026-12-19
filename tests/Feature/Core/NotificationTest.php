@@ -61,11 +61,11 @@ it('mở trong app Chấm công: chuông chỉ có thông báo chấm công, đ�
     Notifier::send([$this->user->id], 'attendance.request', 'Lan xin sửa giờ');
     Notifier::send([$this->user->id], 'test', 'Tin khác');
 
-    $this->actingAs($this->user)->getJson(route('notifications.feed', ['app' => 'attendance']))
+    $this->actingAs($this->user)->getJson(route('notifications.feed', ['pwa' => 'attendance']))
         ->assertOk()->assertJsonPath('unread', 2)->assertJsonCount(2, 'items')
         ->assertJsonPath('items.0.title', 'Lan xin sửa giờ')->assertJsonPath('items.1.title', 'Lan đã chấm công');
     // app không có hoặc không khai loại thông báo: như bình thường
-    $this->actingAs($this->user)->getJson(route('notifications.feed', ['app' => 'khong-co']))->assertJsonPath('unread', 3);
+    $this->actingAs($this->user)->getJson(route('notifications.feed', ['pwa' => 'khong-co']))->assertJsonPath('unread', 3);
 
     $this->actingAs($this->user)->postJson(route('notifications.read'), ['app' => 'attendance'])->assertOk();
     expect(AppNotification::where('user_id', $this->user->id)->whereNull('read_at')->pluck('type')->all())->toBe(['test']);
@@ -181,4 +181,46 @@ it('thông báo đẩy kèm biểu tượng của app đã cài trên máy đó'
         ->and($icons['cc']['badge'])->toStartWith('/apps/attendance/icon-badge-192.png')
         ->and($icons['chinh']['icon'])->toStartWith('/apps/main/icon-any-192.png');
     $this->get($icons['chinh']['badge'])->assertOk()->assertHeader('Content-Type', 'image/png');
+});
+
+it('app riêng trên Android chuyển từ đăng ký chung sang đăng ký của nó, không lấy của app chính', function () {
+    $keys = ['p256dh' => tbBrowserKeys()['p256dh'], 'auth' => 'YWJjZGVmZ2hpamtsbW5vcA'];
+    $save = fn (string $name, ?string $app, array $more = []) => $this->actingAs($this->user)
+        ->postJson(route('notifications.push.subscribe'), ['endpoint' => "https://push.example.com/$name", 'keys' => $keys, 'app' => $app, 'device' => 'may-1', ...$more])->assertOk();
+    $names = fn () => PushSubscription::orderBy('id')->get()->map(fn ($s) => basename($s->endpoint).':'.$s->app)->all();
+
+    // Đăng ký chung của app Chấm công, hoặc chưa rõ app: chuyển
+    foreach (['attendance', null] as $app) {
+        PushSubscription::query()->delete();
+        $save('chung', $app);
+        $save('rieng', 'attendance', ['replaces' => 'https://push.example.com/chung'])->assertJsonPath('ok', true);
+        expect($names())->toBe(['rieng:attendance']);
+    }
+
+    // Của app chính, hoặc của người khác: giữ nguyên, không lưu đăng ký mới
+    PushSubscription::query()->delete();
+    $save('chung', 'main');
+    $save('rieng', 'attendance', ['replaces' => 'https://push.example.com/chung'])->assertJsonPath('ok', false);
+    expect($names())->toBe(['chung:main']);
+    PushSubscription::query()->update(['user_id' => $this->other->id, 'app' => null]);
+    $save('rieng', 'attendance', ['replaces' => 'https://push.example.com/chung'])->assertJsonPath('ok', false);
+    expect(PushSubscription::sole()->user_id)->toBe($this->other->id);
+});
+
+it('một máy cài cả hai app: mỗi thông báo chỉ báo một lần, đúng app', function () {
+    $browser = tbBrowserKeys();
+    Http::fake(['push.example.com/*' => Http::response('', 201)]);
+    foreach ([['chinh', 'main', 'may-1'], ['cc', 'attendance', 'may-1'], ['cc2', 'attendance', 'may-2'], ['cu', null, null]] as [$name, $app, $device]) {
+        PushSubscription::create(['user_id' => $this->user->id, 'endpoint_hash' => $name, 'endpoint' => "https://push.example.com/$name", 'p256dh' => $browser['p256dh'], 'auth' => $browser['auth'], 'app' => $app, 'device' => $device]);
+    }
+    $sent = function (?string $type): array {
+        $before = Http::recorded()->count();
+        Notifier::push([$this->user->id], ['title' => 'Thử'], type: $type);
+
+        return Http::recorded()->slice($before)->map(fn ($r) => basename($r[0]->url()))->sort()->values()->all();
+    };
+
+    expect($sent('attendance.in'))->toBe(['cc', 'cc2', 'cu'])
+        ->and($sent('sale.created'))->toBe(['cc2', 'chinh', 'cu']) // máy chỉ có app Chấm công vẫn nhận đủ
+        ->and($sent(null))->toHaveCount(4); // Gửi thử: mọi app
 });
