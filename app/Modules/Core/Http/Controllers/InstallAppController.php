@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Modules\Core\Support\AppIcon;
 use App\Modules\Core\Support\DataWiper;
 use App\Modules\Core\Support\InstallableApps;
@@ -15,7 +16,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * Cài app lên màn hình chính: trang Hệ thống → Cài đặt app, manifest, biểu tượng PNG của app chính
- * và các app riêng của module (ví dụ Chấm công), đổi tên / ảnh app riêng.
+ * và các app riêng của module (ví dụ Chấm công), đổi tên / ảnh từng app.
  */
 class InstallAppController extends Controller
 {
@@ -37,7 +38,7 @@ class InstallAppController extends Controller
             'icon' => $this->apps->iconUrl($main, 'any', 192),
             'glyph' => 'pi-shop',
             'url' => null, // cài ngay tại trang này (trang của app chính)
-            'settings' => null,
+            'settings' => $this->settingsFor($user, 'main'),
         ]];
 
         foreach ($this->apps->definitions() as $key => $def) {
@@ -54,13 +55,13 @@ class InstallAppController extends Controller
                 // Trình duyệt chỉ mời cài app của trang đang mở, nên sang trang của app rồi mới cài (?cai-app hiện ô mời).
                 // Kèm ?pwa= để iPhone ("Thêm vào MH chính" lưu địa chỉ đang mở) mở lên cũng biết là app riêng.
                 'url' => route($def['route'], ['pwa' => $key, 'cai-app' => 1], false),
-                'settings' => ! empty($def['manage']) && $user->can($def['manage']) ? $this->apps->settings($key) : null,
+                'settings' => $this->settingsFor($user, $key),
             ];
         }
 
         return Inertia::render('Apps/Index', [
             'apps' => $apps,
-            'canBrand' => $user->can('settings.manage'), // tên, logo app chính đổi ở Giao diện
+            'canBrand' => $user->can('settings.manage'), // nhắc chỗ đổi tên, logo hiện trong app (Giao diện)
             'data' => $user->can('data.manage') ? DataController::props($wiper) : null, // sao lưu, xóa dữ liệu: chỉ quản trị viên
         ]);
     }
@@ -94,18 +95,19 @@ class InstallAppController extends Controller
 
     public function update(Request $request, string $app): RedirectResponse
     {
-        $def = $this->apps->definitions()[$app] ?? null;
-        abort_unless($def, 404);
-        abort_unless(! empty($def['manage']) && $request->user()->can($def['manage']), 403);
+        abort_unless($this->apps->exists($app), 404);
+        $ability = $this->apps->manageAbility($app);
+        abort_unless($ability && $request->user()->can($ability), 403);
 
+        // Không nhận SVG (có thể chứa mã độc): trình duyệt đã đổi SVG thành PNG trước khi gửi (utils/svgToPng.js)
         $data = $request->validate([
             'name' => ['nullable', 'string', 'max:'.InstallableApps::NAME_MAX],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048', 'dimensions:min_width=192,min_height=192'],
             'remove_image' => ['boolean'],
         ], [
             'name.max' => 'Tên app tối đa '.InstallableApps::NAME_MAX.' ký tự.',
-            'image.image' => 'Ảnh phải là JPG, PNG hoặc WebP.',
-            'image.mimes' => 'Ảnh phải là JPG, PNG hoặc WebP.',
+            'image.image' => 'Ảnh phải là JPG, PNG, WebP hoặc SVG.',
+            'image.mimes' => 'Ảnh phải là JPG, PNG, WebP hoặc SVG.',
             'image.max' => 'Ảnh tối đa 2 MB.',
             'image.dimensions' => 'Ảnh tối thiểu 192 × 192 px (nên dùng ảnh vuông 512 × 512 px).',
         ]);
@@ -113,5 +115,13 @@ class InstallAppController extends Controller
         $this->apps->save($app, $data['name'] ?? null, $request->file('image'), (bool) ($data['remove_image'] ?? false));
 
         return back()->with('success', 'Đã lưu app '.$this->apps->get($app)['name'].'.');
+    }
+
+    /** Dữ liệu ô đổi tên, ảnh; null khi người dùng không có quyền đổi app này. */
+    private function settingsFor(User $user, string $key): ?array
+    {
+        $ability = $this->apps->manageAbility($key);
+
+        return $ability && $user->can($ability) ? $this->apps->settings($key) : null;
     }
 }

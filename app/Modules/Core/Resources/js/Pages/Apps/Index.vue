@@ -12,6 +12,7 @@ import WipePanel from './Partials/WipePanel.vue';
  * Hệ thống → Cài đặt app: cài app chính và các app riêng (vd. Chấm công) lên màn hình chính.
  * Trình duyệt chỉ mời cài app của trang đang mở: app chính cài ngay tại đây,
  * app riêng thì mở trang của app đó (?cai-app=1) rồi bấm Cài app ở ô mời phía trên trang.
+ * Nút "Đổi tên, ảnh" có ở mọi app người dùng được quản lý (`settings` khác null), kể cả app chính.
  * Quản trị viên có thêm phần Sao lưu và Xóa dữ liệu ở cuối trang (`data`, người khác nhận null).
  */
 defineProps({
@@ -82,7 +83,8 @@ function installApp(a) {
                 </article>
 
                 <p v-if="canBrand" class="ia-hint">
-                    Tên, logo của app {{ apps[0]?.name }} đổi ở <Link :href="route('appearance.edit')">Giao diện</Link>.
+                    Ở đây chỉ đổi tên và biểu tượng trên màn hình chính. Tên, logo hiện bên trong app đổi ở
+                    <Link :href="route('appearance.edit')">Giao diện</Link>.
                 </p>
                 <p class="ia-hint">
                     Trên iPhone dùng Safari: bấm Cài app sẽ hiện hướng dẫn. Đã cài rồi thì mở app từ màn hình chính.

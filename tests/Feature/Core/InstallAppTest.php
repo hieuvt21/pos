@@ -19,7 +19,7 @@ beforeEach(function () {
 
 afterEach(function () {
     // ảnh app tải lên trong test
-    foreach (glob(public_path('uploads/branding/app-attendance-*')) ?: [] as $file) {
+    foreach (glob(public_path('uploads/branding/app-{attendance,main}-*'), GLOB_BRACE) ?: [] as $file) {
         @unlink($file);
     }
 });
@@ -86,7 +86,7 @@ it('quản lý đổi tên, ảnh app Chấm công; nhân viên không đổi đ
     $before = $this->get('/apps/attendance/manifest.webmanifest')->json('icons.0.src');
 
     $this->actingAs($this->cashier)->post(route('apps.update', 'attendance'), ['name' => 'Điểm danh'])->assertForbidden();
-    $this->actingAs($this->manager)->post(route('apps.update', 'main'), ['name' => 'X'])->assertNotFound();
+    $this->actingAs($this->manager)->post(route('apps.update', 'khong-co'), ['name' => 'X'])->assertNotFound();
 
     $this->actingAs($this->manager)->post(route('apps.update', 'attendance'), [
         'name' => '  Điểm danh ',
@@ -110,6 +110,60 @@ it('quản lý đổi tên, ảnh app Chấm công; nhân viên không đổi đ
     $this->get('/apps/attendance/manifest.webmanifest')->assertJsonPath('name', 'Chấm công')->assertJsonPath('icons.0.src', $before);
 });
 
+it('app full: đổi tên, ảnh riêng trên màn hình chính, không đổi tên và logo trong app; để trống thì theo Giao diện', function () {
+    Setting::write(['shop_name' => 'Đông Á']);
+    $before = $this->get('/manifest.webmanifest')->json('icons.0.src');
+
+    // Cần quyền settings.manage
+    $this->actingAs($this->cashier)->post(route('apps.update', 'main'), ['name' => 'X'])->assertForbidden();
+    $this->actingAs($this->manager)->post(route('apps.update', 'main'), ['name' => 'X'])->assertForbidden();
+    $this->manager->givePermissionTo('settings.manage');
+    $boss = $this->manager->fresh();
+
+    // Chỉ đổi tên: biểu tượng giữ nguyên
+    $this->actingAs($boss)->post(route('apps.update', 'main'), ['name' => ' Tạp hoá Ngọc '])->assertRedirect()->assertSessionHas('success');
+    $this->get('/manifest.webmanifest')->assertJsonPath('name', 'Tạp hoá Ngọc')->assertJsonPath('id', '/')->assertJsonPath('icons.0.src', $before);
+
+    $this->actingAs($boss)->post(route('apps.update', 'main'), [
+        'name' => 'Tạp hoá Ngọc',
+        'image' => UploadedFile::fake()->image('logo.png', 1024, 1024),
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $own = Setting::json('app_main', []);
+    expect($own['image'])->toStartWith('uploads/branding/app-main-')->and(is_file(public_path($own['image'])))->toBeTrue();
+
+    $m = $this->get('/manifest.webmanifest')->json();
+    expect($m['icons'][0]['src'])->not->toBe($before);
+    expect(getimagesizefromstring(iaPng($this->get($m['icons'][1]['src'])->assertOk())))->toMatchArray([0 => 512, 1 => 512]);
+
+    // Tên, logo trong app vẫn theo Giao diện; app Chấm công không đổi theo
+    $this->actingAs($boss)->get(route('apps.index'))->assertOk()
+        ->assertInertia(fn (Assert $p) => $p->where('branding.name', 'Đông Á')->where('branding.logo.image_url', null)
+            ->where('pwa.name', 'Tạp hoá Ngọc')
+            ->where('apps.0.name', 'Tạp hoá Ngọc')->where('apps.0.settings.key', 'main')
+            ->where('apps.0.settings.default_name', 'Đông Á')->where('apps.0.settings.custom_name', 'Tạp hoá Ngọc')
+            ->where('apps.0.settings.has_image', true)->where('apps.1.name', 'Chấm công')->where('apps.1.settings.has_image', false));
+
+    // Dùng mặc định: về lại tên, logo ở Giao diện và đổi theo Giao diện
+    $this->actingAs($boss)->post(route('apps.update', 'main'), ['name' => '', 'remove_image' => true])->assertRedirect();
+    expect(Setting::json('app_main', []))->toBe(['name' => null, 'image' => null])
+        ->and(is_file(public_path($own['image'])))->toBeFalse();
+    $this->get('/manifest.webmanifest')->assertJsonPath('name', 'Đông Á')->assertJsonPath('icons.0.src', $before);
+    Setting::write(['shop_name' => 'Tây Á']);
+    $this->get('/manifest.webmanifest')->assertJsonPath('name', 'Tây Á');
+});
+
+it('máy chủ không nhận file SVG gốc (trình duyệt đã đổi sang PNG), kể cả khi đổi đuôi', function () {
+    $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><script>alert(1)</script><rect width="512" height="512"/></svg>';
+
+    foreach (['logo.svg', 'logo.png'] as $name) {
+        $this->actingAs($this->manager)->post(route('apps.update', 'attendance'), [
+            'image' => UploadedFile::fake()->createWithContent($name, $svg),
+        ])->assertSessionHasErrors('image');
+    }
+    expect(Setting::json('app_attendance', []))->toBe([]);
+});
+
 it('kiểm tra ảnh và tên app', function () {
     $this->actingAs($this->manager)->post(route('apps.update', 'attendance'), [
         'name' => str_repeat('a', 31),
@@ -125,7 +179,8 @@ it('Hệ thống → Cài đặt app: ai cũng mở được, app riêng theo qu
     $nobody = iaUser(null);
     $this->actingAs($nobody)->get(route('apps.index'))->assertOk()
         ->assertInertia(fn (Assert $p) => $p->component('Apps/Index', false)
-            ->has('apps', 1)->where('apps.0.key', 'main')->where('apps.0.url', null)->where('canBrand', false));
+            ->has('apps', 1)->where('apps.0.key', 'main')->where('apps.0.url', null)
+            ->where('apps.0.settings', null)->where('canBrand', false));
 
     $this->actingAs($this->cashier)->get(route('apps.index'))->assertOk()
         ->assertInertia(fn (Assert $p) => $p->has('apps', 2)

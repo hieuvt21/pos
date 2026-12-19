@@ -10,14 +10,18 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 /**
- * App cài lên màn hình chính (PWA). 'main' = app chính (tên, logo, màu của cửa hàng).
+ * App cài lên màn hình chính (PWA). 'main' = app chính (app full): mặc định theo tên, logo, màu ở Giao diện.
  * Module khai báo thêm app riêng ở module.php (`apps`), ví dụ Chấm công:
  * mở app là vào thẳng trang của module; các trang khớp `match` gắn manifest của app đó.
- * Tên và ảnh của app riêng đổi được (Setting `app_<key>`), ảnh lưu ở public/uploads/branding.
+ * Tên và ảnh của mọi app đổi được (Setting `app_<key>`, kể cả `app_main`), ảnh lưu ở public/uploads/branding.
+ * Đổi tên, ảnh app chính không đụng tới tên, logo trong app (vẫn theo Giao diện).
  */
 final class InstallableApps
 {
     public const NAME_MAX = 30;
+
+    /** Quyền đổi tên, ảnh app chính (giống trang Giao diện, Thiết lập cửa hàng). */
+    private const MAIN_MANAGE = 'settings.manage';
 
     private ?array $definitions = null;
 
@@ -50,39 +54,47 @@ final class InstallableApps
     /**
      * Thông tin đầy đủ của một app (đã áp tên, ảnh riêng).
      *
-     * @return array{key: string, name: string, default_name: string, custom_name: ?string, id: string, start_url: string, route: ?string, can: ?string, manage: ?string, image: ?string, spec: array}|null
+     * `custom_image` = ảnh riêng của app; `default_image` = logo ở Giao diện (chỉ app chính); `image` = ảnh đang dùng.
+     *
+     * @return array{key: string, name: string, default_name: string, custom_name: ?string, id: string, start_url: string, route: ?string, can: ?string, manage: ?string, image: ?string, custom_image: ?string, default_image: ?string, glyph: string, spec: array}|null
      */
     public function get(string $key): ?array
     {
+        $def = $key === 'main' ? null : ($this->definitions()[$key] ?? null);
+        if ($key !== 'main' && ! $def) {
+            return null;
+        }
+
         $color = Setting::themeColor();
+        $own = Setting::json('app_'.$key, ['name' => null, 'image' => null]);
+        $custom = is_string($own['name']) && trim($own['name']) !== '' ? trim($own['name']) : null;
+        $customImage = $this->ownImage($own['image']);
 
         if ($key === 'main') {
             $branding = Setting::branding();
-            $image = $branding['logo']['type'] === 'image' ? $this->ownImage(Setting::read('logo_image')) : null;
+            $logo = $branding['logo']['type'] === 'image' ? $this->ownImage(Setting::read('logo_image')) : null;
+            $image = $customImage ?? $logo;
 
             return [
                 'key' => 'main',
-                'name' => $branding['name'],
+                'name' => $custom ?? $branding['name'],
                 'default_name' => $branding['name'],
-                'custom_name' => null,
+                'custom_name' => $custom,
                 'id' => '/',
                 'start_url' => '/',
                 'route' => null,
                 'can' => null,
-                'manage' => null,
+                'manage' => self::MAIN_MANAGE,
                 'image' => $image,
+                'custom_image' => $customImage,
+                'default_image' => $logo,
+                'glyph' => $branding['logo']['icon'],
+                // chữ cái lấy theo tên ở Giao diện: chỉ đổi tên app thì biểu tượng giữ nguyên
                 'spec' => $this->spec($color, $branding['logo']['icon'], $branding['name'], $image),
             ];
         }
 
-        $def = $this->definitions()[$key] ?? null;
-        if (! $def) {
-            return null;
-        }
-
-        $own = Setting::json('app_'.$key, ['name' => null, 'image' => null]);
-        $custom = is_string($own['name']) && trim($own['name']) !== '' ? trim($own['name']) : null;
-        $image = $this->ownImage($own['image']);
+        $image = $customImage;
         $name = $custom ?? $def['name'];
 
         return [
@@ -96,6 +108,9 @@ final class InstallableApps
             'can' => $def['can'] ?? null,
             'manage' => $def['manage'] ?? null,
             'image' => $image,
+            'custom_image' => $customImage,
+            'default_image' => null,
+            'glyph' => $def['icon'] ?? 'pi-mobile',
             'spec' => $this->spec($color, $def['icon'] ?? 'letter', $name, $image),
         ];
     }
@@ -213,7 +228,13 @@ final class InstallableApps
         return AppIcon::file($this->get($key)['spec'], $variant, $size);
     }
 
-    /** Dữ liệu cho ô đổi tên, ảnh app riêng (trang Hệ thống → Cài đặt app). */
+    /** Quyền cần có để đổi tên, ảnh của app; null = không đổi được. */
+    public function manageAbility(string $key): ?string
+    {
+        return $key === 'main' ? self::MAIN_MANAGE : ($this->definitions()[$key]['manage'] ?? null);
+    }
+
+    /** Dữ liệu cho ô đổi tên, ảnh app (trang Hệ thống → Cài đặt app). */
     public function settings(string $key): array
     {
         $app = $this->get($key);
@@ -223,20 +244,22 @@ final class InstallableApps
             'name' => $app['name'],
             'default_name' => $app['default_name'],
             'custom_name' => $app['custom_name'],
-            'has_image' => $app['image'] !== null,
-            'glyph' => $this->definitions()[$key]['icon'] ?? 'pi-mobile', // biểu tượng mặc định (khi bỏ ảnh)
+            'has_image' => $app['custom_image'] !== null,
+            // Biểu tượng mặc định (khi bỏ ảnh riêng): logo ở Giao diện, chữ cái đầu ('letter') hoặc biểu tượng PrimeIcons
+            'default_image' => $app['default_image'] ? asset($app['default_image']) : null,
+            'glyph' => $app['glyph'],
             'icon' => $this->iconUrl($app, 'any', 192),
             'name_max' => self::NAME_MAX,
         ];
     }
 
-    /** Đổi tên, ảnh của app riêng. Tên trống hoặc trùng tên gốc = dùng tên gốc. */
+    /** Đổi tên, ảnh của app. Tên trống hoặc trùng tên gốc = dùng tên gốc (app chính: tên ở Giao diện). */
     public function save(string $key, ?string $name, ?UploadedFile $file, bool $removeImage): void
     {
-        $def = $this->definitions()[$key];
+        $default = $this->get($key)['default_name'];
         $own = Setting::json('app_'.$key, ['name' => null, 'image' => null]);
         $name = trim((string) $name);
-        $own['name'] = $name !== '' && $name !== $def['name'] ? $name : null;
+        $own['name'] = $name !== '' && $name !== $default ? $name : null;
 
         if ($file) {
             $fileName = 'app-'.$key.'-'.Str::random(12).'.'.$file->extension();

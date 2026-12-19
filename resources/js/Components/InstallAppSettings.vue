@@ -4,16 +4,20 @@ import { useForm } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
 import FieldLabel from '@/Components/FieldLabel.vue';
+import { isSvg, svgToPng } from '@/utils/svgToPng';
 
 /*
- * Tên + ảnh biểu tượng của app riêng cài lên màn hình chính (vd. app Chấm công).
+ * Tên + ảnh biểu tượng của app cài lên màn hình chính (app chính và app riêng, vd. Chấm công).
  * Dùng ở Hệ thống → Cài đặt app; `app` lấy từ InstallableApps::settings('<key>').
+ * Chọn SVG thì đổi thành PNG ngay trên máy, máy chủ chỉ nhận PNG.
  */
 const props = defineProps({ app: { type: Object, required: true } });
 
 const form = useForm({ name: props.app.custom_name ?? '', image: null, remove_image: false });
 const fileInput = ref();
 const preview = ref(null);
+const converting = ref(false);
+let picked = 0; // lượt chọn ảnh mới nhất: đổi SVG xong mà đã chọn ảnh khác / bỏ ảnh thì thôi
 
 function clearPreview() {
     if (preview.value) URL.revokeObjectURL(preview.value);
@@ -22,24 +26,46 @@ function clearPreview() {
 }
 onBeforeUnmount(clearPreview);
 
-function pick(e) {
-    const file = e.target.files?.[0];
+async function pick(e) {
+    let file = e.target.files?.[0];
+    e.target.value = ''; // chọn lại đúng file vừa sửa vẫn nhận
     if (!file) return;
+    const turn = ++picked;
+    form.clearErrors('image');
+
+    if (isSvg(file)) {
+        converting.value = true;
+        try {
+            file = await svgToPng(file);
+        } catch (err) {
+            if (turn === picked) form.setError('image', err?.message || 'Không đổi được SVG sang ảnh. Hãy dùng ảnh PNG.');
+            return;
+        } finally {
+            if (turn === picked) converting.value = false;
+        }
+        if (turn !== picked) return;
+    } else {
+        converting.value = false;
+    }
+
     clearPreview();
     form.image = file;
     form.remove_image = false;
-    form.clearErrors('image');
     preview.value = URL.createObjectURL(file);
 }
 
 function useDefault() {
+    picked++;
+    converting.value = false;
     clearPreview();
+    form.clearErrors('image');
     form.image = null;
     form.remove_image = props.app.has_image;
 }
 
 // Đang xem: ảnh vừa chọn, biểu tượng hiện tại, hoặc biểu tượng mặc định (khi bỏ ảnh)
-const iconSrc = computed(() => preview.value ?? (form.remove_image ? null : props.app.icon));
+const iconSrc = computed(() => preview.value ?? (form.remove_image ? props.app.default_image : props.app.icon));
+const defaultLetter = computed(() => (props.app.default_name || 'A').trim().charAt(0).toUpperCase() || 'A');
 const showDefault = computed(() => !!form.image || (props.app.has_image && !form.remove_image));
 
 function save() {
@@ -61,33 +87,38 @@ function save() {
         <div class="app-iapp-icon">
             <img v-if="iconSrc" :src="iconSrc" :alt="`Biểu tượng app ${app.name}`" width="72" height="72" />
             <span v-else class="app-iapp-default" role="img" :aria-label="`Biểu tượng mặc định của app ${app.name}`">
-                <i :class="['pi', app.glyph]" aria-hidden="true" />
+                <span v-if="app.glyph === 'letter'" class="app-iapp-letter" aria-hidden="true">{{ defaultLetter }}</span>
+                <i v-else :class="['pi', app.glyph]" aria-hidden="true" />
             </span>
             <div class="app-iapp-btns">
-                <Button type="button" label="Đổi ảnh" icon="pi pi-image" size="small" outlined @click="fileInput.click()" />
+                <Button type="button" label="Đổi ảnh" icon="pi pi-image" size="small" outlined :loading="converting" @click="fileInput.click()" />
                 <Button v-if="showDefault" type="button" label="Dùng mặc định" size="small" text severity="secondary" @click="useDefault" />
             </div>
-            <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="pick" />
+            <input ref="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" hidden @change="pick" />
         </div>
 
         <div class="app-iapp-fields">
             <div class="field">
                 <FieldLabel :for="`iapp-${app.key}`">
                     Tên app
-                    <template #help>Tên hiện dưới biểu tượng trên màn hình chính. Để trống thì dùng “{{ app.default_name }}”.</template>
+                    <template #help>
+                        Tên hiện dưới biểu tượng trên màn hình chính, nên ngắn (khoảng 12 ký tự) để không bị cắt. Để trống thì dùng “{{ app.default_name }}”{{
+                            app.key === 'main' ? ' (tên ở trang Giao diện)' : ''
+                        }}.
+                    </template>
                 </FieldLabel>
                 <InputText :id="`iapp-${app.key}`" v-model="form.name" :placeholder="app.default_name" :maxlength="app.name_max" fluid :invalid="!!form.errors.name" />
                 <small v-if="form.errors.name" class="field-error">{{ form.errors.name }}</small>
             </div>
             <small v-if="form.errors.image" class="field-error">{{ form.errors.image }}</small>
             <small class="app-iapp-hint">
-                Ảnh vuông, tối thiểu 192 × 192 px (nên 512 × 512), JPG, PNG hoặc WebP, tối đa 2 MB. Máy đã cài: Android tự cập nhật sau ít lâu, iPhone cần xóa
-                rồi thêm lại.
+                Ảnh JPG, PNG, WebP hoặc SVG, tối đa 2 MB, nên vuông 512 × 512 px (tối thiểu 192 × 192). SVG có chữ thì chuyển chữ thành nét trước để đúng kiểu chữ.
+                Máy đã cài: Android tự cập nhật sau ít lâu, iPhone cần xóa rồi thêm lại.
             </small>
         </div>
 
         <div class="app-iapp-actions">
-            <Button type="submit" label="Lưu" icon="pi pi-check" :loading="form.processing" :disabled="!form.isDirty" />
+            <Button type="submit" label="Lưu" icon="pi pi-check" :loading="form.processing" :disabled="!form.isDirty || converting" />
         </div>
     </form>
 </template>
@@ -99,6 +130,7 @@ function save() {
 .app-iapp-default { flex: none; width: 4.5rem; height: 4.5rem; border-radius: 1rem; object-fit: cover; box-shadow: 0 4px 12px rgba(28, 58, 68, 0.18); }
 .app-iapp-default { display: grid; place-items: center; background: linear-gradient(135deg, var(--p-primary-500), var(--p-primary-700)); color: #fff; }
 .app-iapp-default .pi { font-size: 2rem; }
+.app-iapp-letter { font-size: 2rem; font-weight: 700; line-height: 1; }
 .app-iapp-btns { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; }
 .app-iapp-fields { display: grid; gap: 0.35rem; }
 .app-iapp-fields .field { margin: 0; }
