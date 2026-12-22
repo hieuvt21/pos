@@ -129,13 +129,14 @@ const result = computed(() => {
 </template>
 
 <style>
-.dap { display: flex; flex-direction: column; gap: 0.45rem; min-width: 0; }
+.dap { display: flex; flex-direction: column; gap: var(--app-gap-btn); min-width: 0; }
 .dap-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 0.75rem; }
 .dap-label { font-weight: 500; }
-.dap-days { display: flex; align-items: center; gap: 0.5rem; }
-.dap-days .p-inputnumber { flex: 0 1 11rem; min-width: 0; }
-.dap-presets { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.dap-chip { min-height: 2.4rem; padding: 0.35rem 0.85rem; border: 1px solid var(--app-glass-border); border-radius: 999px; background: rgba(255, 255, 255, 0.7); color: var(--app-text); font: inherit; font-size: 0.88rem; cursor: pointer; }
+.dap-days { display: flex; align-items: center; gap: var(--app-gap-btn); }
+.dap-days .p-inputnumber { flex: 0 1 9rem; min-width: 0; }
+.dap-days .p-inputnumber-input { width: 100%; min-width: 0; } /* ô số không tràn đè lên chữ "ngày" */
+.dap-presets { display: flex; flex-wrap: wrap; gap: var(--app-gap-btn); }
+.dap-chip { min-height: 2.4rem; padding: 0.35rem 0.85rem; border: 1px solid var(--app-line); border-radius: 999px; background: rgba(255, 255, 255, 0.7); color: var(--app-text); font: inherit; font-size: 0.88rem; cursor: pointer; }
 .dap-chip:hover { background: #fff; }
 .dap-chip[aria-pressed='true'] { border-color: var(--app-primary); background: var(--app-primary-soft); color: var(--app-primary); font-weight: 600; }
 .dap-chip:focus-visible { outline: 2px solid var(--app-primary); outline-offset: 2px; }

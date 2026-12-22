@@ -4,6 +4,8 @@ import AutoComplete from 'primevue/autocomplete';
 import Select from 'primevue/select';
 import { useFeatures } from '@/composables/useFeatures';
 import { formatPhone } from '@/utils/phone';
+import TypeTag from './TypeTag.vue';
+import { typeLabel } from './types';
 
 /**
  * Các ô lọc của trang Hóa đơn. v-model là đối tượng bộ lọc:
@@ -20,16 +22,11 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue']);
 
 const { on } = useFeatures();
-const TYPES = [
-    { value: 'product', label: 'Sản phẩm' },
-    { value: 'service', label: 'Dịch vụ' },
-    ...(on('packages') ? [{ value: 'package', label: 'Combo / liệu trình' }] : []),
-];
+const TYPES = ['product', 'service', ...(on('packages') ? ['combo', 'course'] : [])].map((value) => ({ value, label: typeLabel(value) }));
 const STATUSES = [
     { value: 'debt', label: 'Có ghi nợ' },
     { value: 'returned', label: 'Có trả hàng' },
 ];
-const TYPE_TAG = { product: 'Sản phẩm', service: 'Dịch vụ', package: 'Gói' };
 const WALKIN = { id: 'walkin', name: 'Khách lẻ', phone: null, hint: 'Hóa đơn không chọn khách' };
 
 const set = (patch) => emit('update:modelValue', { ...props.modelValue, ...patch });
@@ -163,7 +160,7 @@ function onItemInput(v) {
                 <template #option="{ option }">
                     <div class="sf-opt">
                         <strong>{{ option.name }}</strong>
-                        <small><span class="sd-type" :class="`is-${option.type}`">{{ TYPE_TAG[option.type] }}</span><template v-if="option.code"> {{ option.code }}</template></small>
+                        <small class="sd-meta"><TypeTag :tag="option.tag" /><span v-if="option.code">{{ option.code }}</span></small>
                     </div>
                 </template>
                 <template #empty>Không thấy mặt hàng nào đã bán.</template>

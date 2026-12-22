@@ -14,6 +14,7 @@ use App\Modules\Core\Support\StaffDirectory;
 use App\Modules\Customers\Services\CustomerService;
 use App\Modules\Inventory\Exceptions\StockException;
 use App\Modules\Inventory\Services\StockService;
+use App\Modules\Packages\Services\PackageActivity;
 use App\Modules\Packages\Services\PackageService;
 use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleLine;
@@ -44,6 +45,7 @@ class SaleService
         private readonly StockService $stock,
         private readonly CustomerService $customers,
         private readonly PackageService $packages,
+        private readonly PackageActivity $activity,
     ) {}
 
     /**
@@ -91,6 +93,8 @@ class SaleService
 
     /**
      * Chi tiết một hóa đơn dạng mảng thuần cho trang xem và in.
+     * `lines[].tag`: nhãn loại (product | service | combo | course | package). `lines[].package`: gói đã cấp từ dòng này kèm
+     * các lượt đã dùng / bảo hành (xem PackageActivity::forPackages), null nếu không phải dòng gói.
      *
      * @return array<string, mixed>
      */
@@ -98,6 +102,9 @@ class SaleService
     {
         $sale->loadMissing(['lines', 'payments']);
         $names = StaffDirectory::names([$sale->sold_by, $sale->created_by, ...$sale->lines->pluck('staff_id')->all()]);
+        $packageLines = $sale->lines->where('type', SaleLine::PACKAGE);
+        $types = $this->services->packageTypes($packageLines->pluck('item_id')->all());
+        $owned = Features::on('packages') ? $this->activity->forPackages($packageLines->pluck('customer_package_id')->all()) : [];
 
         return [
             'id' => $sale->id,
@@ -129,6 +136,7 @@ class SaleService
             'lines' => $sale->lines->map(fn (SaleLine $l) => [
                 'id' => $l->id,
                 'type' => $l->type,
+                'tag' => SaleSearch::tag($l->type, $l->item_id, $types),
                 'code' => $l->item_code,
                 'name' => $l->item_name,
                 'unit' => $l->unit_name,
@@ -146,6 +154,7 @@ class SaleService
                 'commission_amount' => $l->commission_amount,
                 'returned_qty' => $l->returned_qty,
                 'customer_package_id' => $l->customer_package_id,
+                'package' => $owned[$l->customer_package_id] ?? null,
             ])->values()->all(),
             'payments' => $sale->payments->map(fn ($p) => [
                 'method' => $p->method,

@@ -17,6 +17,7 @@ Route::middleware('auth')->group(function () {
     // Hóa đơn đã lập
     Route::get('/sales', [SaleController::class, 'index'])->middleware('can:sales.view')->name('sales.index');
     Route::get('/sales/lookup', [SaleController::class, 'filterLookup'])->middleware(['can:sales.view', 'throttle:120,1'])->name('sales.lookup');
+    Route::get('/sales/packages/{package}', [SaleController::class, 'package'])->whereNumber('package')->middleware(['can:sales.view', 'throttle:120,1'])->name('sales.package');
     Route::get('/sales/{sale}/preview', [SaleController::class, 'preview'])->whereNumber('sale')->middleware(['can:sales.view', 'throttle:120,1'])->name('sales.preview');
     Route::get('/sales/{sale}', [SaleController::class, 'show'])->whereNumber('sale')->middleware('can:sales.view')->name('sales.show');
     Route::get('/sales/{sale}/print', [SaleController::class, 'print'])->whereNumber('sale')->middleware('can:sales.view')->name('sales.print');

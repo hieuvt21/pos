@@ -1,5 +1,6 @@
 /* Style dùng chung cho các trang module Dịch vụ (tải một lần dù vào trang nào trước). */
-.sv-search { position: relative; flex: 1 1 18rem; }
+.sv-search { position: relative; flex: 1 1 14rem; }
+.sv-name-col { min-width: 12rem; } /* tên combo / dịch vụ không bị ép thành 3, 4 dòng */
 .sv-sub { color: var(--app-muted); font-size: 0.84rem; }
 .sv-tag { margin-left: 0.4rem; }
 .sv-col-right { text-align: right !important; }
@@ -17,11 +18,20 @@
 .sv-card-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
 .sv-card-row span { color: var(--app-muted); font-size: 0.86rem; }
 /* Giá ở dòng cuối thẻ (màu chủ đạo), hoa hồng ẩn trong icon (i) cạnh giá */
-.sv-price { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.2rem; white-space: nowrap; }
+.sv-price { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.3rem; white-space: nowrap; }
+.sv-price .help-tip { order: -1; } /* icon hoa hồng bên trái, số tiền thẳng hàng với tiêu đề cột Giá */
 .sv-price-row { align-items: center; margin-top: auto; padding-top: 0.5rem; border-top: 1px dashed var(--app-line); }
 .sv-price-row .sv-strong { font-size: 1.08rem; }
 
 /* Combo / Liệu trình (Packages.vue) */
+.sv-cat-sub { display: none; }
+@media (max-width: 1279px) {
+    /* Máy tính bảng ngang: danh mục xuống dưới tên để bảng vừa màn hình, không phải kéo ngang */
+    .pk-table .sv-cat-col { display: none; }
+    .pk-table .sv-cat-sub { display: block; }
+    .pk-table .p-datatable-thead > tr > th, .pk-table .p-datatable-tbody > tr > td { padding-inline: 0.6rem; }
+    .pk-table .p-datatable-thead > tr > th { white-space: nowrap; }
+}
 .pk-lines { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.25rem; }
 .pk-lines li { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; font-size: 0.92rem; }
 .pk-items { display: flex; flex-direction: column; gap: 0.75rem; margin-bottom: 1rem; }
@@ -36,6 +46,9 @@
 .pk-before-cf { margin: 0 0 0.35rem; font-weight: 600; }
 
 @media (max-width: 639px) {
+    /* Thanh tìm: ô tìm và nút Thêm mỗi thứ một hàng, hai ô lọc chia đôi */
+    .app-toolbar > .sv-search, .sv-search ~ .p-button { flex: 1 1 100%; }
+    .sv-search ~ .p-select { flex: 1 1 0; min-width: 0 !important; }
     .sv-grid { grid-template-columns: 1fr; padding: 0.75rem; gap: var(--app-gap-card); }
 }
 

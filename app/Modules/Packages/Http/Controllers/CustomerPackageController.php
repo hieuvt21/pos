@@ -8,6 +8,7 @@ use App\Modules\Core\Support\StaffDirectory;
 use App\Modules\Core\Support\Validity;
 use App\Modules\Customers\Models\Customer;
 use App\Modules\Customers\Services\CustomerService;
+use App\Modules\Packages\Contracts\SellsPackages;
 use App\Modules\Packages\Models\CustomerPackage;
 use App\Modules\Packages\Models\CustomerPackageUse;
 use App\Modules\Packages\Services\PackageService;
@@ -71,7 +72,10 @@ class CustomerPackageController extends Controller
             return response()->json([]);
         }
 
-        return response()->json($this->customers->search($term, 10)->map(fn (Customer $c) => $this->customerArray($c))->values());
+        $found = $this->customers->search($term, 10);
+        $counts = $this->packages->countsFor($found->pluck('id')->all());
+
+        return response()->json($found->map(fn (Customer $c) => $this->customerArray($c) + ['packages' => $counts[$c->id]])->values());
     }
 
     /** Gói đang dùng của một khách, gọn, cho tab Gói trong chi tiết khách. */
@@ -86,8 +90,8 @@ class CustomerPackageController extends Controller
         ])->values());
     }
 
-    /** Bán một gói cho khách. Giá bán, giảm giá, thu tiền, công nợ: xem PackageService::issue. */
-    public function store(Request $request): RedirectResponse
+    /** Bán một gói cho khách, có hóa đơn HD như bán ở POS (từ 22/12/2026). Giá, giảm giá, thu tiền, công nợ: xem SellsPackages. */
+    public function store(Request $request, SellsPackages $seller): RedirectResponse
     {
         $data = $request->validate([
             'customer_id' => ['required', 'integer'],
@@ -120,10 +124,10 @@ class CustomerPackageController extends Controller
             throw ValidationException::withMessages(['discount_value' => 'Bạn không có quyền giảm giá khi bán gói.']);
         }
 
-        $package = $this->packages->issue($data + ['created_by' => $request->user()->id]);
+        $sold = $seller->sell($data, $request->user()->id);
 
-        return redirect()->route('customer_packages.index', ['customer' => $package->customer_id])
-            ->with('success', "Đã bán \"{$package->name}\" ({$package->code}).");
+        return redirect()->route('customer_packages.index', ['customer' => (int) $data['customer_id']])
+            ->with('success', "Đã bán \"{$sold['package_name']}\" ({$sold['package_code']}), hóa đơn {$sold['sale_code']}.");
     }
 
     /** Trừ buổi. */

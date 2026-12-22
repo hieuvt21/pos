@@ -6,6 +6,7 @@ Gói combo / liệu trình khách đã mua. Mẫu gói nằm ở `ServiceCatalog
 Tìm khách (tên, SĐT, mã) → thấy mọi gói: Đang dùng / Đã kết thúc. Mỗi dịch vụ có nút **Dùng** → chọn nhân viên thực hiện (bắt buộc) → xác nhận là trừ buổi. Sau khi trừ có thanh **Hoàn tác** nhanh. Có Lịch sử, **Bán gói**, **Thu nợ**.
 
 ## Quy tắc
+- **Bán gói ở trang này lập hóa đơn HD thật** (từ 22/12/2026, qua `Contracts\SellsPackages` do Sales cài đặt, xem `sales.md`). Gói bán trước đó (`sale_id` rỗng) giữ nguyên, hiện trong trang Hóa đơn theo mã GK.
 - Giá bán = giá gói − giảm giá (số tiền hoặc %, cần quyền `customer_packages.discount`). Thu thiếu thì phần còn lại thành công nợ. Một phương thức thanh toán mỗi lần bán.
 - `total_spent` của khách cộng giá sau giảm. Hoa hồng bán tính trên giá sau giảm, hoa hồng dùng tính trên giá lẻ dịch vụ; cả hai được chụp lại lúc bán/dùng.
 - Hạn dùng tính từ ngày mua theo tháng hoặc ngày của mẫu gói (chụp vào `customer_packages.validity_months` / `validity_days`), dùng được đến hết ngày cuối: mua 16/12 hạn 1 tháng dùng đến hết 16/01; mua 31/01 hạn 1 tháng đến hết 28/02 (`Core\Support\Validity`, cộng tháng không tràn). Trạng thái tính khi đọc (không cron): `active`, `warranty`, `closed`, `expired`, `cancelled`. Dùng hết buổi trước thì "Đã dùng hết" (kể cả sau đó qua hạn); quá hạn mà còn buổi thì "Hết hạn", không trừ buổi được.
@@ -45,7 +46,7 @@ Xử lý công nợ khi hủy gói nếu cần; báo cáo hoa hồng bán và d�
 ## Hạn theo tháng và các cải tiến (16/12/2026)
 - Migration `2026_12_16_400001`: `customer_packages.validity_months` (bản chụp lúc bán, chỉ để hiện), `customer_package_adjustments.unit`.
 - `packageArray` / `forCustomer` trả thêm `validity_months`, `validity_label`, `expires_on` (ngày hết hạn 'Y-m-d', dùng thay `expires_at` khi hiện ngày để không lệch múi giờ máy), `sale_id`. Mẫu để bán (`templates`) có `validity_label` thay `validity_days`.
-- Trang Gói của khách: thẻ gói bán qua hóa đơn ghi "mua ... qua hóa đơn", có nút **Hóa đơn** (cần `sales.view`); hộp thoại Hủy gói ghi chú hóa đơn giữ nguyên. Hộp thoại Gia hạn dùng `DurationInput` (Tháng | Ngày) + dòng "Hạn mới". Thông báo sau gia hạn ghi ngày hạn mới.
+- Trang Gói của khách: thẻ gói có hóa đơn có nút **Hóa đơn** (cần `sales.view`); hộp thoại Hủy gói ghi chú hóa đơn giữ nguyên. Hộp thoại Gia hạn dùng `DurationInput` (Tháng | Ngày) + dòng "Hạn mới". Thông báo sau gia hạn ghi ngày hạn mới.
 - Popup "Đặt lịch nhắc": ô ngày chỉ chọn được đến ngày hết hạn của gói (ngày gợi ý tự lùi về ngày hết hạn nếu vượt), gói hết hạn hôm nay thì không hỏi; câu hỏi ghi "Gói dùng được đến hết dd/mm/yyyy". Server Lịch hẹn cũng chặn (xem `appointments.md`).
 - Chữ số ngày còn lại dùng chung `utils/validity.js` (`daysLeftLabel`: 0 = "hết hạn hôm nay").
 - Chạy thử trên trình duyệt (máy tính, 768px, 375px): Gia hạn mặc định 1 tháng, "Hạn mới" đổi theo Tháng / Ngày; hộp Hủy gói bán qua POS; nút Hóa đơn mở đúng hóa đơn. Sửa: chân thẻ gói (`.gk-card-foot`) cho nút xuống dòng dưới giá khi không đủ chỗ (trước đó giá bị ép hẹp, "₫" rơi xuống dòng riêng).
@@ -65,3 +66,10 @@ Xử lý công nợ khi hủy gói nếu cần; báo cáo hoa hồng bán và d�
 
 ## Loại cửa hàng (18/12/2026, đợt 18)
 Cả module thuộc công tắc **Combo & liệu trình** (khóa `packages`): tắt thì ẩn trang, chặn đường dẫn, ngừng thông báo và nhắc hạn; gói của khách vẫn còn trong dữ liệu. `PackageAlerts::inUse()` đếm gói còn hiệu lực hoặc còn bảo hành để hỏi trước khi tắt.
+
+## Hóa đơn, tìm khách, lịch sử (22/12/2026)
+- `Services\PackageActivity` (chỉ đọc, cho trang Hóa đơn): `timeline($f)` (Query Builder kind, id, happened_at, amount để ghép UNION), `counts($f)`, `rows($ids)`, `forPackages($ids)`, `detail($id)`. "Lần thứ mấy" đếm theo từng dịch vụ của gói, riêng dùng và bảo hành, theo `used_at`; dùng 2 buổi một lúc ghi "lần 2-3"; hoàn tác thì đánh số lại.
+- `PackageService::countsFor($customerIds)` = {combo, course, ended}: ô tìm khách ghi "Đang dùng 2 combo, 1 liệu trình · đã kết thúc 3 gói" / "Đã kết thúc 1 gói" / "Chưa có gói" ("đang dùng" gồm cả gói còn bảo hành).
+- Lịch sử gói chỉ ghi **Thực hiện** (dòng gia hạn, tặng, hủy, hoàn tác là người bấm), không còn "ghi: ...". Server vẫn lưu `recorded_by` để tính quyền hoàn tác 10 phút.
+- Bỏ chữ "qua hóa đơn" ở thẻ gói và thông báo. Nút dưới thẻ gói xếp lưới đều, cao 44px. Ô "Sau N ngày" (`DateAfterPicker`) không còn tràn đè chữ "ngày".
+- `PackageReport::direct` chỉ còn tính các gói bán trước 22/12/2026; gói mới nằm trong hóa đơn nên doanh thu không bị tính hai lần.

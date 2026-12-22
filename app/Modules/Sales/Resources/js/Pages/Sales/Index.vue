@@ -13,18 +13,24 @@ import Tag from 'primevue/tag';
 import AppPaginator from '@/Components/AppPaginator.vue';
 import ViewSwitch from '@/Components/ViewSwitch.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
+import { useFeatures } from '@/composables/useFeatures';
 import { useListView } from '@/composables/useListView';
 import { useMedia } from '@/composables/useMedia';
 import HelpTip from '@/Components/HelpTip.vue';
 import PeriodBar from '@/Components/PeriodBar.vue';
 import { useMoney } from '@/composables/useMoney';
+import { usePermission } from '@/composables/usePermission';
 import { formatPhone } from '@/utils/phone';
 import { formatYmd, relativeDay, toYmd } from '@/utils/date';
+import PackageDetail from './Partials/PackageDetail.vue';
 import SaleDetail from './Partials/SaleDetail.vue';
 import SaleFilters from './Partials/SaleFilters.vue';
+import TypeTag from './Partials/TypeTag.vue';
+import { keepTurn, typeLabel } from './Partials/types';
 import './sales.css';
 
 // Trang Hóa đơn: chọn kỳ, tìm, lọc; tab Hóa đơn / Mặt hàng đã bán. Bộ lọc nằm trên địa chỉ trang (SaleSearch::normalize).
+// Danh sách hóa đơn xen thêm lượt sử dụng, bảo hành combo / liệu trình (0 đồng, không tính vào số tổng).
 const props = defineProps({
     tab: { type: String, default: 'invoices' },
     filters: { type: Object, required: true },
@@ -35,10 +41,13 @@ const props = defineProps({
     options: { type: Object, required: true }, // { staff, methods }
     can: { type: Object, required: true }, // { report, cost, return }
     summary: { type: Object, required: true }, // { count, total, paid, debt, returned }
-    sales: { type: Object, default: null }, // phân trang hóa đơn (tab invoices)
+    extras: { type: Object, default: null }, // { uses, sold, sold_total }: các dòng không phải hóa đơn (tab invoices)
+    sales: { type: Object, default: null }, // phân trang hóa đơn và lượt sử dụng gói (tab invoices)
     items: { type: Object, default: null }, // phân trang mặt hàng (tab items)
 });
 
+const { on } = useFeatures();
+const { can: allowed } = usePermission();
 const { money } = useMoney();
 const nf = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
 const two = (n) => String(n).padStart(2, '0');
@@ -49,12 +58,16 @@ const roomy = useMedia('(min-width: 768px)'); // đủ chỗ cho panel xem nhanh
 const { view, canSwitch, showTable } = useListView('sales'); // danh sách / thẻ, dùng chung 2 tab
 
 /* ---------------- Bộ lọc ---------------- */
-const TYPE_LABEL = { product: 'Sản phẩm', service: 'Dịch vụ', package: 'Combo / liệu trình' };
-const TYPE_TAG = { product: 'Sản phẩm', service: 'Dịch vụ', package: 'Gói' };
 const STATUS_LABEL = { debt: 'Có ghi nợ', returned: 'Có trả hàng' };
 const SORTS = [
     { value: 'new', label: 'Mới nhất' },
     { value: 'total', label: 'Tổng tiền cao nhất' },
+];
+const KINDS = [
+    { value: null, label: 'Tất cả' },
+    { value: 'sale', label: 'Mua hàng' },
+    { value: 'use', label: 'Sử dụng' },
+    { value: 'warranty', label: 'Bảo hành' },
 ];
 const BLANK = { seller: null, customer: null, customer_label: null, item: null, item_label: null, type: null, method: null, status: null };
 
@@ -71,12 +84,14 @@ const fromProps = () => ({
 const f = ref(fromProps());
 const search = ref(props.filters.q ?? '');
 const sort = ref(props.filters.sort ?? 'new');
+const kind = ref(props.filters.kind ?? null);
 watch(
     () => [props.filters, props.labels],
     () => {
         f.value = fromProps();
         search.value = props.filters.q ?? '';
         sort.value = props.filters.sort ?? 'new';
+        kind.value = props.filters.kind ?? null;
     },
 );
 
@@ -97,6 +112,7 @@ function params(over = {}) {
         type: f.value.type,
         method: f.value.method,
         status: f.value.status,
+        kind: kind.value,
         sort: sort.value === 'new' ? null : sort.value,
         tab: props.tab === 'invoices' ? null : props.tab,
         per_page: (props.sales ?? props.items)?.per_page === 15 ? null : (props.sales ?? props.items)?.per_page,
@@ -117,7 +133,7 @@ function visit(over = {}) {
         preserveState: true,
         preserveScroll: true,
         replace: true,
-        only: ['tab', 'filters', 'period', 'today', 'labels', 'summary', 'sales', 'items', 'can'],
+        only: ['tab', 'filters', 'period', 'today', 'labels', 'summary', 'extras', 'sales', 'items', 'can'],
         onStart: () => (loading.value = true),
         onFinish: () => (loading.value = false),
     });
@@ -145,6 +161,11 @@ function setSort(v) {
     sort.value = v;
     visit();
 }
+function setKind(v) {
+    if (v === kind.value) return;
+    kind.value = v;
+    visit();
+}
 const switchTab = (t) => t !== props.tab && visit({ tab: t === 'invoices' ? null : t });
 
 // Nhãn bộ lọc đang bật (lấy từ server để luôn đúng tên)
@@ -154,7 +175,7 @@ const chips = computed(() => {
     if (fl.seller) out.push({ key: 'seller', label: `Nhân viên: ${props.labels.seller}` });
     if (fl.customer) out.push({ key: 'customer', label: `Khách: ${fl.customer === 'walkin' ? 'Khách lẻ' : props.labels.customer?.name}` });
     if (fl.item) out.push({ key: 'item', label: `Mặt hàng: ${props.labels.item}` });
-    if (fl.type) out.push({ key: 'type', label: TYPE_LABEL[fl.type] });
+    if (fl.type) out.push({ key: 'type', label: fl.type === 'package' ? 'Combo / liệu trình' : typeLabel(fl.type) });
     if (fl.method) out.push({ key: 'method', label: props.options.methods.find((m) => m.value === fl.method)?.label ?? fl.method });
     if (fl.status) out.push({ key: 'status', label: STATUS_LABEL[fl.status] });
     return out;
@@ -166,6 +187,7 @@ function clearChip(key) {
 function clearAll() {
     f.value = { ...BLANK };
     search.value = '';
+    kind.value = null;
     visit();
 }
 
@@ -210,13 +232,22 @@ const hm = (iso) => {
 const unitOf = (i) => i.unit || (i.type === 'product' ? '' : 'lượt');
 const itemsText = (s) => (s.items.length ? s.items.join(', ') + (s.items_more ? ` +${s.items_more}` : '') : '—');
 
+// Đưa hóa đơn và lượt sử dụng / bảo hành / gói bán trước đây về cùng một dạng dòng
+const KIND_PILL = { use: 'Sử dụng', warranty: 'Bảo hành' };
+const rows = computed(() =>
+    (props.sales?.data ?? []).map((r) =>
+        r.kind === 'invoice'
+            ? { ...r, at: r.sold_at, staff: r.seller, amount: r.total, text: itemsText(r) }
+            : { ...r, at: r.happened_at, text: KIND_PILL[r.kind] ? keepTurn(r.title) : r.title, tags: [r.tag], methods: r.method ? [r.method] : [] },
+    ),
+);
+
 // Thẻ trên điện thoại: nhóm theo ngày khi xếp mới nhất
 const groups = computed(() => {
-    const rows = props.sales?.data ?? [];
-    if (sort.value !== 'new') return [{ key: 'all', label: null, rows }];
+    if (sort.value !== 'new') return [{ key: 'all', label: null, rows: rows.value }];
     const out = [];
-    for (const s of rows) {
-        const ymd = toYmd(new Date(s.sold_at));
+    for (const s of rows.value) {
+        const ymd = toYmd(new Date(s.at));
         let g = out[out.length - 1];
         if (!g || g.key !== ymd) {
             const rel = relativeDay(ymd, props.today);
@@ -228,11 +259,13 @@ const groups = computed(() => {
     return out;
 });
 
-const hasFilter = computed(() => chips.value.length > 0 || !!props.filters.q);
+const hasFilter = computed(() => chips.value.length > 0 || !!props.filters.q || !!props.filters.kind);
 const emptyText = computed(() =>
     props.tab === 'items'
         ? 'Không có mặt hàng nào được bán theo bộ lọc này.'
-        : hasFilter.value
+        : KIND_PILL[props.filters.kind]
+          ? `Không có lượt ${KIND_PILL[props.filters.kind].toLowerCase()} gói nào trong kỳ này.`
+          : hasFilter.value
           ? 'Không có hóa đơn nào khớp bộ lọc trong kỳ này.'
           : 'Chưa có hóa đơn nào trong kỳ này.',
 );
@@ -240,39 +273,48 @@ const emptyText = computed(() =>
 const printSale = (id) => window.open(route('sales.print', { sale: id, auto: 1 }), '_blank', 'noopener');
 function showItemInvoices(row) {
     f.value = { ...f.value, item: row.key, item_label: row.name };
+    kind.value = null;
     visit({ tab: null });
 }
 
 /* ---------------- Xem nhanh ---------------- */
 const STATUS_TEXT = { partial_return: 'Trả một phần', returned: 'Đã trả hàng' };
-const preview = reactive({ open: false, id: null, loading: false, data: null, error: '' });
-async function openSale(row) {
-    if (!roomy.value) {
-        router.visit(route('sales.show', row.id));
-        return;
-    }
-    Object.assign(preview, { open: true, id: row.id, loading: true, data: null, error: '' });
-    const id = row.id;
+// `key` = khóa của dòng đang xem ("invoice:5", "use:12"...); `type`: 'sale' | 'package' (nội dung khác nhau)
+const preview = reactive({ open: false, key: null, type: 'sale', useId: null, title: '', loading: false, data: null, error: '' });
+async function load(key, type, url, extra = {}) {
+    Object.assign(preview, { open: true, key, type, useId: null, title: '', loading: true, data: null, error: '', ...extra });
     try {
-        const res = await fetch(route('sales.preview', id), { headers: { Accept: 'application/json' } });
+        const res = await fetch(url, { headers: { Accept: 'application/json' } });
         if (!res.ok) throw new Error(String(res.status));
         const data = await res.json();
-        if (preview.id === id) preview.data = data;
+        if (preview.key === key) preview.data = data;
     } catch {
-        if (preview.id === id) preview.error = 'Không tải được hóa đơn. Thử lại sau.';
+        if (preview.key === key) preview.error = `Không tải được ${type === 'sale' ? 'hóa đơn' : 'thông tin gói'}. Thử lại sau.`;
     } finally {
-        if (preview.id === id) preview.loading = false;
+        if (preview.key === key) preview.loading = false;
     }
+}
+function openSale(id) {
+    if (!roomy.value) {
+        router.visit(route('sales.show', id)); // điện thoại: mở trang riêng, đọc thoải mái hơn
+        return;
+    }
+    load(`invoice:${id}`, 'sale', route('sales.preview', id));
+}
+function openRow(row) {
+    if (row.kind === 'invoice') openSale(row.id);
+    else load(row.key, 'package', route('sales.package', row.package_id), { title: row.code, useId: row.kind === 'sold' ? null : row.id });
 }
 watch(
     () => preview.open,
-    (open) => !open && (preview.id = null),
+    (open) => !open && (preview.key = null),
 );
 const canReturnPreview = computed(() => {
+    if (preview.type !== 'sale') return false;
     const d = preview.data;
     return !!d?.can_return && d.sale.status !== 'returned' && d.sale.lines.some((l) => l.type !== 'package');
 });
-const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
+const rowClass = (row) => (row.key === preview.key ? 'is-active' : '');
 </script>
 
 <template>
@@ -283,7 +325,7 @@ const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
         <section class="app-panel sl-head" aria-label="Tìm và lọc hóa đơn">
             <div class="sl-head-row">
                 <PeriodBar :period="period" :today="today" :maxDays="maxDays" :presets="['today', 'yesterday', '7d', 'month', 'last_month', 'custom', 'all']" idPrefix="sl" @change="onPeriod" />
-                <span class="sl-range"><i class="pi pi-calendar" aria-hidden="true" /> {{ rangeText }}</span>
+                <span v-if="period.key !== 'all'" class="sl-range"><i class="pi pi-calendar" aria-hidden="true" /> {{ rangeText }}</span>
             </div>
 
             <div class="sl-head-row">
@@ -314,8 +356,16 @@ const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
         <!-- Số tổng theo bộ lọc -->
         <section class="sl-stats" :class="{ 'is-loading': loading }" aria-label="Tổng theo bộ lọc">
             <div class="app-panel sl-stat">
-                <small>Số hóa đơn</small>
+                <small>
+                    Số hóa đơn
+                    <HelpTip v-if="extras && on('packages')" label="Cách đếm hóa đơn">
+                        Chỉ đếm hóa đơn mua hàng. Lượt sử dụng, bảo hành combo và liệu trình có trong danh sách nhưng không tính vào các số tổng.
+                        <template v-if="extras.sold"> Gói bán trực tiếp là gói bán ở trang Gói của khách khi trang này chưa lập hóa đơn ({{ money(extras.sold_total) }}), cũng không tính vào số tổng.</template>
+                    </HelpTip>
+                </small>
                 <strong>{{ nf.format(summary.count) }}</strong>
+                <span v-if="extras?.uses" class="sl-stat-sub">và {{ nf.format(extras.uses) }} lượt dùng gói</span>
+                <span v-if="extras?.sold" class="sl-stat-sub">và {{ nf.format(extras.sold) }} gói bán trực tiếp</span>
             </div>
             <div class="app-panel sl-stat">
                 <small>Tổng tiền <HelpTip label="Cách tính tổng tiền">Tổng số khách phải trả của các hóa đơn trong danh sách (chưa trừ hàng đã trả lại).</HelpTip></small>
@@ -364,6 +414,10 @@ const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
                 </HelpTip>
             </div>
 
+            <div v-if="tab === 'invoices' && on('packages')" class="sl-kinds" role="group" aria-label="Loại phiếu">
+                <button v-for="k in KINDS" :key="k.label" type="button" class="sl-kind" :class="{ 'is-on': kind === k.value }" :aria-pressed="kind === k.value" @click="setKind(k.value)">{{ k.label }}</button>
+            </div>
+
             <!-- Trống -->
             <div v-if="!page.data.length" class="sl-empty">
                 <i class="pi pi-receipt" aria-hidden="true" />
@@ -373,11 +427,11 @@ const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
 
             <!-- Tab Hóa đơn -->
             <template v-else-if="tab === 'invoices'">
-                <DataTable v-if="showTable" :value="sales.data" dataKey="id" rowHover :rowClass="rowClass" class="sl-table" @row-click="(e) => openSale(e.data)">
+                <DataTable v-if="showTable" :value="rows" dataKey="key" rowHover :rowClass="rowClass" class="sl-table" @row-click="(e) => openRow(e.data)">
                     <Column header="Hóa đơn">
                         <template #body="{ data }">
                             <span class="sl-code">{{ data.code }}</span>
-                            <small class="sl-sub">{{ timeText(data.sold_at) }}</small>
+                            <small class="sl-sub">{{ timeText(data.at) }}</small>
                         </template>
                     </Column>
                     <Column header="Khách hàng">
@@ -385,17 +439,22 @@ const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
                             <span v-if="data.customer_name">{{ data.customer_name }}</span>
                             <span v-else class="sl-muted">Khách lẻ</span>
                             <small v-if="data.customer_phone" class="sl-sub">{{ formatPhone(data.customer_phone) }}</small>
+                            <small v-if="data.staff" class="sl-sub sl-narrow">NV: {{ data.staff }}</small>
                         </template>
                     </Column>
                     <Column header="Mặt hàng" bodyClass="sl-items-cell">
-                        <template #body="{ data }"><span class="sl-items">{{ itemsText(data) }}</span></template>
+                        <template #body="{ data }">
+                            <span class="sl-items" :class="{ 'is-title': data.kind !== 'invoice' }">{{ data.text }}</span>
+                            <span class="sl-tags"><TypeTag v-for="t in data.tags" :key="t" :tag="t" /></span>
+                        </template>
                     </Column>
-                    <Column header="Nhân viên">
-                        <template #body="{ data }">{{ data.seller || '—' }}</template>
+                    <Column header="Nhân viên" headerClass="sl-wide" bodyClass="sl-wide">
+                        <template #body="{ data }">{{ data.staff || '—' }}</template>
                     </Column>
                     <Column header="Thanh toán">
                         <template #body="{ data }">
                             <span class="sl-pills">
+                                <span v-if="KIND_PILL[data.kind]" class="sl-pill" :class="`is-${data.kind}`">{{ KIND_PILL[data.kind] }}</span>
                                 <span v-for="m in data.methods" :key="m.key" class="sl-pill" :class="`is-${m.key}`">{{ m.label }}</span>
                                 <span v-if="data.debt_amount > 0" class="sl-pill is-debt">Nợ</span>
                             </span>
@@ -403,14 +462,15 @@ const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
                     </Column>
                     <Column header="Tổng tiền" headerClass="sl-num" bodyClass="sl-num">
                         <template #body="{ data }">
-                            <strong>{{ money(data.total) }}</strong>
+                            <strong :class="{ 'sl-zero': KIND_PILL[data.kind] }">{{ money(data.amount) }}</strong>
+                            <small v-if="data.left_text" class="sl-sub">{{ data.left_text }}</small>
                             <small v-if="STATUS_TEXT[data.status]" class="sl-sub sl-warn">{{ STATUS_TEXT[data.status] }}</small>
                             <small v-else-if="data.debt_amount > 0" class="sl-sub sl-debt">Nợ {{ money(data.debt_amount) }}</small>
                         </template>
                     </Column>
-                    <Column header="" bodyClass="sl-num sl-act">
+                    <Column header="" headerClass="sl-wide" bodyClass="sl-num sl-act sl-wide">
                         <template #body="{ data }">
-                            <Button icon="pi pi-print" text rounded severity="secondary" :aria-label="`In hóa đơn ${data.code}`" @click.stop="printSale(data.id)" />
+                            <Button v-if="data.kind === 'invoice'" icon="pi pi-print" text rounded severity="secondary" :aria-label="`In hóa đơn ${data.code}`" @click.stop="printSale(data.id)" />
                         </template>
                     </Column>
                 </DataTable>
@@ -419,14 +479,17 @@ const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
                 <div v-else class="sl-cards">
                     <section v-for="g in groups" :key="g.key" class="sl-group">
                         <h3 v-if="g.label" class="sl-day">{{ g.label }}</h3>
-                        <button v-for="s in g.rows" :key="s.id" type="button" class="sl-card" :class="{ 'is-active': s.id === preview.id }" @click="openSale(s)">
+                        <button v-for="s in g.rows" :key="s.key" type="button" class="sl-card" :class="{ 'is-active': s.key === preview.key }" @click="openRow(s)">
                             <span class="sl-card-top">
                                 <span class="sl-code">{{ s.code }}</span>
-                                <strong>{{ money(s.total) }}</strong>
+                                <strong :class="{ 'sl-zero': KIND_PILL[s.kind] }">{{ money(s.amount) }}</strong>
                             </span>
-                            <span class="sl-card-sub">{{ sort === 'new' ? hm(s.sold_at) : timeText(s.sold_at) }} · {{ s.customer_name || 'Khách lẻ' }}<template v-if="s.seller"> · {{ s.seller }}</template></span>
-                            <span class="sl-card-items">{{ itemsText(s) }}</span>
-                            <span class="sl-pills">
+                            <span class="sl-card-sub">{{ sort === 'new' ? hm(s.at) : timeText(s.at) }} · {{ s.customer_name || 'Khách lẻ' }}<template v-if="s.staff"> · {{ s.staff }}</template></span>
+                            <span class="sl-card-items" :class="{ 'is-title': s.kind !== 'invoice' }">{{ s.text }}</span>
+                            <span class="sl-card-foot">
+                                <TypeTag v-for="t in s.tags" :key="t" :tag="t" />
+                                <span v-if="KIND_PILL[s.kind]" class="sl-pill" :class="`is-${s.kind}`">{{ KIND_PILL[s.kind] }}</span>
+                                <span v-if="s.left_text" class="sl-pill">{{ s.left_text }}</span>
                                 <span v-for="m in s.methods" :key="m.key" class="sl-pill" :class="`is-${m.key}`">{{ m.label }}</span>
                                 <span v-if="s.debt_amount > 0" class="sl-pill is-debt">Nợ {{ money(s.debt_amount) }}</span>
                                 <span v-if="STATUS_TEXT[s.status]" class="sl-pill is-return">{{ STATUS_TEXT[s.status] }}</span>
@@ -442,7 +505,7 @@ const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
                     <Column header="Mặt hàng">
                         <template #body="{ data }">
                             <strong class="sl-item-name">{{ data.name }}</strong>
-                            <small class="sl-sub"><span class="sd-type" :class="`is-${data.type}`">{{ TYPE_TAG[data.type] }}</span><template v-if="data.code"> {{ data.code }}</template></small>
+                            <small class="sl-sub sd-meta"><TypeTag :tag="data.tag" /><span v-if="data.code">{{ data.code }}</span></small>
                         </template>
                     </Column>
                     <Column header="Số lượng" headerClass="sl-num" bodyClass="sl-num">
@@ -471,8 +534,8 @@ const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
                             <strong>{{ money(i.revenue) }}</strong>
                         </span>
                         <span class="sl-card-sub">
-                            <span class="sd-type" :class="`is-${i.type}`">{{ TYPE_TAG[i.type] }}</span>
-                            {{ nf.format(i.qty) }} {{ unitOf(i) }} · {{ i.invoices }} hóa đơn<template v-if="i.profit !== null"> · lãi {{ money(i.profit) }}</template>
+                            <TypeTag :tag="i.tag" />
+                            <span>{{ nf.format(i.qty) }} {{ unitOf(i) }} · {{ i.invoices }} hóa đơn<template v-if="i.profit !== null"> · lãi {{ money(i.profit) }}</template></span>
                         </span>
                     </button>
                 </div>
@@ -490,12 +553,13 @@ const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
             </div>
         </Drawer>
 
-        <!-- Xem nhanh hóa đơn -->
+        <!-- Xem nhanh hóa đơn, hoặc gói của lượt sử dụng / bảo hành -->
         <Drawer v-model:visible="preview.open" position="right" class="sl-preview" :style="{ width: 'min(34rem, 100vw)' }">
             <template #header>
                 <div class="sl-pv-head">
-                    <strong>{{ preview.data?.sale.code ?? 'Hóa đơn' }}</strong>
-                    <template v-if="preview.data">
+                    <strong>{{ preview.data?.sale?.code ?? (preview.title || 'Hóa đơn') }}</strong>
+                    <Tag v-if="preview.data?.package" :value="preview.data.package.status_label" severity="secondary" />
+                    <template v-if="preview.data?.sale">
                         <Tag v-if="STATUS_TEXT[preview.data.sale.status]" :value="STATUS_TEXT[preview.data.sale.status]" severity="info" />
                         <Tag v-if="preview.data.sale.debt_amount > 0" value="Có ghi nợ" severity="warn" />
                         <Tag v-else value="Đã thanh toán" severity="success" />
@@ -504,8 +568,17 @@ const rowClass = (row) => (row.id === preview.id ? 'is-active' : '');
             </template>
             <p v-if="preview.loading" class="sl-muted"><i class="pi pi-spin pi-spinner" aria-hidden="true" /> Đang tải...</p>
             <p v-else-if="preview.error" class="sl-debt">{{ preview.error }}</p>
-            <SaleDetail v-else-if="preview.data" :sale="preview.data.sale" :returns="preview.data.returns" compact />
-            <template v-if="preview.data" #footer>
+            <PackageDetail v-else-if="preview.data?.package" :data="preview.data" :activeId="preview.useId" />
+            <SaleDetail v-else-if="preview.data?.sale" :sale="preview.data.sale" :returns="preview.data.returns" compact />
+            <template v-if="preview.data?.package" #footer>
+                <div class="sl-pv-actions">
+                    <Button v-if="preview.data.package.sale_id" icon="pi pi-receipt" label="Hóa đơn mua" outlined @click="openSale(preview.data.package.sale_id)" />
+                    <Link v-if="allowed('customer_packages.view') && preview.data.customer" :href="route('customer_packages.index', { customer: preview.data.customer.id })" class="p-button sl-btn-link">
+                        <i class="pi pi-ticket" aria-hidden="true" /> Mở gói của khách
+                    </Link>
+                </div>
+            </template>
+            <template v-else-if="preview.data?.sale" #footer>
                 <div class="sl-pv-actions">
                     <Button icon="pi pi-print" label="In" outlined @click="printSale(preview.data.sale.id)" />
                     <Link v-if="canReturnPreview" :href="route('sales.return', preview.data.sale.id)" class="p-button p-button-outlined p-button-warn sl-btn-link">

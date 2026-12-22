@@ -3,6 +3,8 @@ import { Link } from '@inertiajs/vue3';
 import { useFeatures } from '@/composables/useFeatures';
 import { useMoney } from '@/composables/useMoney';
 import { formatPhone } from '@/utils/phone';
+import PackageUses from './PackageUses.vue';
+import TypeTag from './TypeTag.vue';
 
 // Nội dung một hóa đơn (dùng ở trang chi tiết và panel xem nhanh của trang Hóa đơn). Dữ liệu từ SaleService::detail.
 defineProps({
@@ -14,7 +16,6 @@ defineProps({
 const { on } = useFeatures();
 const { money } = useMoney();
 const nf = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
-const TYPE = { product: 'Sản phẩm', service: 'Dịch vụ', package: 'Gói' };
 const time = (iso) => (iso ? new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 const discountText = (type, value) => (value > 0 ? (type === 'percent' ? `${nf.format(value)}%` : money(value)) : '');
 </script>
@@ -47,10 +48,10 @@ const discountText = (type, value) => (value > 0 ? (type === 'percent' ? `${nf.f
                 <li v-for="l in sale.lines" :key="l.id">
                     <div class="sd-line-main">
                         <strong>{{ l.name }}</strong>
-                        <small>
-                            <span class="sd-type" :class="`is-${l.type}`">{{ TYPE[l.type] || l.type }}</span>
-                            <template v-if="l.code"> {{ l.code }}</template>
-                            <template v-if="l.staff && on('commission')"> · {{ l.type === 'service' ? 'Thực hiện' : 'NV' }}: {{ l.staff }}</template>
+                        <small class="sd-meta">
+                            <TypeTag :tag="l.tag" />
+                            <span v-if="l.code">{{ l.code }}</span>
+                            <span v-if="l.staff && on('commission')">{{ l.type === 'service' ? 'Thực hiện' : 'NV' }}: {{ l.staff }}</span>
                         </small>
                         <small>
                             {{ nf.format(l.quantity) }} {{ l.unit }} × {{ money(l.unit_price) }}
@@ -61,6 +62,11 @@ const discountText = (type, value) => (value > 0 ? (type === 'percent' ? `${nf.f
                         <small v-if="l.returned_qty > 0" class="sd-warn">Đã trả {{ nf.format(l.returned_qty) }} {{ l.unit }}</small>
                     </div>
                     <strong class="sd-num">{{ money(l.line_total) }}</strong>
+                    <!-- Combo / liệu trình: các lượt khách đã sử dụng, bảo hành -->
+                    <div v-if="l.package" class="sd-pkg">
+                        <h4>Gói {{ l.package.code }} <span>{{ l.package.status_label }}</span></h4>
+                        <PackageUses :uses="l.package.uses" />
+                    </div>
                 </li>
             </ul>
         </section>

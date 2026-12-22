@@ -393,25 +393,27 @@ function remove(p) {
                 :value="packages.data"
                 dataKey="id"
                 lazy
+                class="pk-table"
             >
                 <template #empty>{{ emptyText }}</template>
 
-                <Column field="code" header="Mã" style="width: 8rem" />
-                <Column :header="title">
+                <Column field="code" header="Mã" style="width: 8rem; white-space: nowrap" />
+                <Column :header="title" bodyClass="sv-name-col">
                     <template #body="{ data }">
                         <img v-if="data.image_url" :src="data.image_url" alt="" class="sv-thumb" />
                         <strong>{{ data.name }}</strong>
                         <Tag v-if="!data.is_active" value="Ngừng bán" severity="secondary" class="sv-tag" />
                         <div class="sv-sub">{{ itemsText(data) }}</div>
+                        <div v-if="data.category" class="sv-sub sv-cat-sub">{{ data.category }}</div>
                     </template>
                 </Column>
-                <Column header="Danh mục">
+                <Column header="Danh mục" headerClass="sv-cat-col" bodyClass="sv-cat-col">
                     <template #body="{ data }">{{ data.category || '—' }}</template>
                 </Column>
-                <Column header="Hạn dùng" style="width: 8rem">
+                <Column header="Hạn dùng" style="width: 7rem">
                     <template #body="{ data }">{{ validityText(data) }}</template>
                 </Column>
-                <Column header="Bảo hành" style="width: 8rem">
+                <Column header="Bảo hành" style="width: 7rem">
                     <template #body="{ data }">{{ warrantyText(data) }}</template>
                 </Column>
                 <Column header="Giá gói" headerClass="sv-col-right" bodyClass="sv-col-right" style="width: 11rem">

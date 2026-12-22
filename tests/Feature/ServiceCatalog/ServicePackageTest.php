@@ -396,7 +396,7 @@ it('cấp mã combo / liệu trình GOI', function () {
 it('menu: Combo và Liệu trình nằm trong nhóm Dịch vụ', function () {
     $items = fn (User $u) => collect(app(ModuleRegistry::class)->navigation($u))->firstWhere('label', 'Dịch vụ')['items'];
 
-    expect(collect($items($this->manager))->pluck('label')->all())->toBe(['Gói của khách', 'Lịch hẹn', 'Dịch vụ', 'Danh mục dịch vụ', 'Combo', 'Liệu trình'])
+    expect(collect($items($this->manager))->pluck('label')->all())->toBe(['Gói của khách', 'Lịch hẹn', 'Dịch vụ', 'Combo', 'Liệu trình', 'Danh mục dịch vụ'])
         ->and(collect($items(pkUser('cashier')))->pluck('label')->all())->toBe(['Gói của khách', 'Lịch hẹn', 'Dịch vụ', 'Combo', 'Liệu trình']);
 });
 

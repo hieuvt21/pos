@@ -42,9 +42,9 @@ return [
             'group' => 'Dịch vụ',
             'items' => [
                 ['label' => 'Dịch vụ', 'icon' => 'pi pi-briefcase', 'route' => 'services.index', 'match' => 'services.*', 'can' => 'services.view', 'order' => 10],
-                ['label' => 'Danh mục dịch vụ', 'icon' => 'pi pi-tags', 'route' => 'service_categories.index', 'match' => 'service_categories.*', 'can' => 'service_categories.manage', 'order' => 20],
                 ['label' => 'Combo', 'icon' => 'pi pi-clone', 'route' => 'service_combos.index', 'match' => 'service_combos.*', 'can' => 'service_packages.view', 'order' => 30],
                 ['label' => 'Liệu trình', 'icon' => 'pi pi-list-check', 'route' => 'service_courses.index', 'match' => 'service_courses.*', 'can' => 'service_packages.view', 'order' => 40],
+                ['label' => 'Danh mục dịch vụ', 'icon' => 'pi pi-tags', 'route' => 'service_categories.index', 'match' => 'service_categories.*', 'can' => 'service_categories.manage', 'order' => 90], // luôn cuối nhóm
             ],
         ],
     ],

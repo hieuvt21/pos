@@ -339,6 +339,30 @@ class PackageService
     }
 
     /**
+     * Mỗi khách có bao nhiêu gói: combo và liệu trình đang có (còn dùng được hoặc còn bảo hành), và số gói đã kết thúc.
+     *
+     * @param  list<int>  $customerIds
+     * @return array<int, array{combo: int, course: int, ended: int}>
+     */
+    public function countsFor(array $customerIds): array
+    {
+        $now = now();
+        $out = array_fill_keys($customerIds, ['combo' => 0, 'course' => 0, 'ended' => 0]);
+        foreach (CustomerPackage::whereIn('customer_id', $customerIds)->get() as $p) {
+            $open = in_array($p->status($now), [CustomerPackage::ACTIVE, CustomerPackage::WARRANTY], true);
+            $out[$p->customer_id][$open ? ($p->type === 'combo' ? 'combo' : 'course') : 'ended']++;
+        }
+
+        return $out;
+    }
+
+    /** Mã GK theo id gói. @param list<int> $ids @return array<int, string> */
+    public function codes(array $ids): array
+    {
+        return CustomerPackage::whereIn('id', array_filter($ids))->pluck('code', 'id')->all();
+    }
+
+    /**
      * Một gói dưới dạng mảng thuần.
      * `status`: active | warranty | closed | expired | cancelled (tính khi đọc). `days_left`: số ngày còn dùng được (0 = hết hạn hôm nay),
      * null nếu không hạn hoặc gói không còn dùng. `expires_on`: ngày hết hạn 'Y-m-d' (dùng được hết ngày này), null nếu không hạn.

@@ -20,8 +20,8 @@ Bán sản phẩm và dịch vụ lẻ. **Chưa có:** trả hàng (S2), bán g�
   - **Kỳ:** `PeriodBar` (Hôm nay mặc định / Hôm qua / 7 ngày / Tháng này / Tháng trước / Tự chọn / Mọi ngày), kỳ tính bằng `Core\Support\Period`.
   - **Tham số trên địa chỉ trang** (chuẩn hóa ở `SaleSearch::normalize`, giá trị sai thì bỏ qua): `period`, `from`, `to`, `q` (mã HĐ, tên khách, SĐT từ 3 số), `seller` (id), `customer` (id hoặc `walkin` = khách lẻ), `item` (`product|service|package:id`), `type` (product/service/package), `method` (cash/transfer/card), `status` (`debt` còn nợ / `returned` có trả hàng), `sort` (`new` / `total`), `tab` (`invoices` / `items`), `per_page`, `page`.
   - **Lọc nhân viên:** hóa đơn có người bán là nhân viên đó HOẶC có dòng do nhân viên đó thực hiện. Tab Mặt hàng khi lọc nhân viên chỉ tính dòng của người đó (`COALESCE(staff_id, sold_by)`).
-  - **Số tổng theo bộ lọc:** số hóa đơn, tổng tiền, đã thu, ghi nợ, đã trả hàng.
-  - **Tab Hóa đơn:** máy tính (≥1024px) dạng bảng: mã + giờ, khách + SĐT, mặt hàng (2 tên đầu + "+n"), nhân viên, thanh toán (nhãn màu, "Nợ"), tổng tiền, nút In. Nhỏ hơn: thẻ nhóm theo ngày.
+  - **Số tổng theo bộ lọc:** số hóa đơn, tổng tiền, đã thu, ghi nợ, đã trả hàng. Chỉ tính hóa đơn thật; dưới số hóa đơn ghi thêm "và N lượt dùng gói" (xem mục Lượt sử dụng gói).
+  - **Tab Hóa đơn:** máy tính (≥1024px) dạng bảng: mã + giờ, khách + SĐT, mặt hàng (2 tên đầu + "+n", dưới là nhãn Sản phẩm / Dịch vụ / Combo / Liệu trình), nhân viên, thanh toán (nhãn màu, "Nợ"), tổng tiền, nút In. Nhỏ hơn: thẻ nhóm theo ngày.
   - **Tab Mặt hàng đã bán** (cần `reports.view`): số lượng, số hóa đơn, doanh thu (đã trừ hàng trả), lãi gộp (cần `inventory.cost`). Bấm một mặt hàng = lọc hóa đơn có mặt hàng đó.
   - **Ô lọc:** máy tính hiện sẵn (`Partials/SaleFilters.vue`, áp dụng ngay); máy tính bảng dọc / điện thoại: nút "Bộ lọc (n)" mở ngăn kéo dưới, bấm "Xem kết quả" mới áp dụng. Bộ lọc đang bật hiện thành chip có ×, kèm "Xóa bộ lọc". Gợi ý khách / mặt hàng gọi `sales.lookup`.
   - **Xem nhanh:** ≥768px bấm hóa đơn mở panel bên phải (`sales.preview`) với In / Trả hàng / Mở trang chi tiết; điện thoại mở thẳng trang chi tiết.
@@ -95,3 +95,15 @@ Trả hàng (S2); bán gói trong giỏ (S3, phải sửa `PackageService::issue
 ## Loại cửa hàng (18/12/2026, đợt 18)
 - Tắt **Combo & liệu trình**: POS bỏ tab Combo, Liệu trình và gói ở ô tìm, hàng vừa bán, hồ sơ khách; `SaleService` từ chối dòng gói; đơn chờ có gói thì bỏ dòng đó và báo. Bộ lọc loại hàng bỏ Combo / Liệu trình. Hóa đơn cũ có gói vẫn xem, in, trả hàng như thường.
 - Tắt **Hoa hồng**: ẩn ô Nhân viên bán; server luôn ghi `sold_by` = người đang đăng nhập. Ẩn nhân viên từng dòng ở chi tiết hóa đơn.
+
+## Lượt sử dụng, bảo hành gói trong trang Hóa đơn (22/12/2026)
+- Danh sách xen 3 loại dòng không phải hóa đơn, lấy từ sổ của module Packages (`Packages\Services\PackageActivity`), **không tạo hóa đơn 0 đồng, không tính vào số hóa đơn, doanh thu và tab Mặt hàng**:
+  - `use` "Sử dụng Combo gội đầu lần 2", `warranty` "Bảo hành ... lần 1" (0 ₫, mã GK, người thực hiện, "Còn 8/10 buổi"). Gói nhiều dịch vụ ghi rõ dịch vụ và đếm riêng: "Sử dụng Liệu trình trị mụn: Lấy nhân mụn lần 2". Lượt hoàn tác không hiện, không đếm. Dữ liệu cũ tự có.
+  - `sold`: gói bán ở trang Gói của khách trước 22/12/2026 (`sale_id` rỗng), hiện theo mã GK với giá bán, nợ, phương thức.
+- `SaleSearch::list` ghép UNION hóa đơn với `PackageActivity::timeline` rồi phân trang; dòng có `kind` (invoice | use | warranty | sold), `key` ("use:12"), `tags`. `extras($f)` = {uses, sold, sold_total}. Bộ lọc áp dụng cho cả hai loại dòng: lọc hình thức thanh toán, "Có ghi nợ" thì lượt dùng không khớp; khách lẻ, "Có trả hàng", loại Sản phẩm / Dịch vụ thì không có dòng gói nào.
+- Lọc nhanh trên danh sách (`kind` = sale | use | warranty): Tất cả | Mua hàng | Sử dụng | Bảo hành. Chỉ ở tab Hóa đơn, ẩn khi tắt Combo & liệu trình.
+- Loại hàng (`type`) tách **Combo** và **Liệu trình** (`combo`, `course`); địa chỉ cũ `type=package` vẫn chạy. Nhãn loại: `SaleSearch::tag` + `Partials/TypeTag.vue`, chữ ở `Partials/types.js`; `package` ("Gói") chỉ còn khi không tìm thấy mẫu.
+- Bấm một lượt mở panel gói (`Partials/PackageDetail.vue`, route JSON `sales.package` = `/sales/packages/{id}`, quyền `sales.view`): thông tin gói, số buổi còn, mọi lượt đã dùng, nút Hóa đơn mua và Mở gói của khách. Chi tiết hóa đơn có gói thì dưới dòng gói liệt kê các lượt (`lines[].package`, `Partials/PackageUses.vue`, quá 5 lượt thì gập).
+
+## Bán gói ở trang Gói của khách ra hóa đơn (22/12/2026)
+`Services\PackageCheckout` cài đặt `Packages\Contracts\SellsPackages` (bind ở `SalesServiceProvider`): lập hóa đơn một dòng gói qua `SaleService::checkout`, không tự giảm theo hạng, tổng tiền làm tròn theo cài đặt cửa hàng, lỗi trả về đúng ô của hộp Bán gói. Quyền vẫn là `customer_packages.sell` / `discount`.

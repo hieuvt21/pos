@@ -28,9 +28,6 @@ final class PackageNotices
         if ($p->expires_at) {
             $body[] = 'hạn '.$p->expires_at->format('d/m/Y');
         }
-        if ($p->sale_id) {
-            $body[] = 'qua hóa đơn';
-        }
         if ($seller) {
             $body[] = $seller;
         }

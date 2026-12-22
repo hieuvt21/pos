@@ -41,7 +41,7 @@ const props = defineProps({
 });
 
 const { can } = usePermission();
-const { money, config } = useMoney();
+const { money, round, config } = useMoney();
 const decimals = computed(() => Number(config.value.decimals) || 0);
 
 const newKey = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
@@ -75,6 +75,13 @@ async function searchCustomers(e) {
     } catch {
         if (seq === searchSeq) suggestions.value = [];
     }
+}
+/** { combo, course, ended } -> "Đang dùng 2 combo, 1 liệu trình · đã kết thúc 3 gói" / "Đã kết thúc 1 gói" / "Chưa có gói". */
+function ownedText(c) {
+    if (!c) return '';
+    const now = [c.combo && `${c.combo} combo`, c.course && `${c.course} liệu trình`].filter(Boolean).join(', ');
+    if (now) return `Đang dùng ${now}${c.ended ? ` · đã kết thúc ${c.ended} gói` : ''}`;
+    return c.ended ? `Đã kết thúc ${c.ended} gói` : 'Chưa có gói';
 }
 const openCustomer = (id) => router.get(route('customer_packages.index'), { customer: id });
 const attentionText = (a) =>
@@ -253,6 +260,8 @@ const histTitle = (r) => {
     if (r.type === 'warranty') return `Bảo hành ${r.service_name ?? ''}`;
     return `${HIST_LABELS[r.type]} ${r.quantity} buổi ${r.service_name ?? ''}`;
 };
+// Người thực hiện: lượt dùng / bảo hành là nhân viên làm; hoàn tác, gia hạn, tặng buổi, hủy gói là người bấm
+const performer = (r) => (['use', 'warranty'].includes(r.type) ? r.staff || r.recorded_by : r.recorded_by || r.staff);
 function undoRow(row) {
     router.post(route('customer_packages.undo', row.id), {}, {
         preserveScroll: true,
@@ -323,7 +332,11 @@ const sell = useForm({
     idempotency_key: '',
 });
 const templateOptions = computed(() =>
-    props.templates.map((t) => ({ value: t.id, label: `${t.type === 'combo' ? 'Combo' : 'Liệu trình'} · ${t.name} · ${money(t.price)}` })),
+    props.templates.map((t) => {
+        const type = t.type === 'combo' ? 'Combo' : 'Liệu trình';
+        const name = t.name.toLowerCase().startsWith(type.toLowerCase()) ? t.name : `${type} ${t.name}`; // tên đã có chữ Combo thì không lặp
+        return { value: t.id, label: `${name} · ${money(t.price)}` };
+    }),
 );
 const tpl = computed(() => props.templates.find((t) => t.id === sell.service_package_id) ?? null);
 const discountTypes = [
@@ -346,7 +359,7 @@ const discountAmount = computed(() => {
     const d = sell.discount_type === 'percent' ? (listPrice.value * Math.min(v, 100)) / 100 : Math.min(v, listPrice.value);
     return roundTo(d);
 });
-const sellPrice = computed(() => roundTo(listPrice.value - discountAmount.value));
+const sellPrice = computed(() => roundTo(round(listPrice.value - discountAmount.value))); // làm tròn theo cài đặt cửa hàng như hóa đơn
 const owed = computed(() => roundTo(Math.max(0, sellPrice.value - (livePaid.value ?? 0))));
 const overPaid = computed(() => (livePaid.value ?? 0) > sellPrice.value);
 
@@ -448,6 +461,7 @@ function submitDebt() {
                             <strong>{{ option.name }}</strong>
                             <span class="gk-opt-sub">{{ option.code }}<template v-if="option.phone"> · {{ formatPhone(option.phone) }}</template></span>
                             <span v-if="option.debt_balance > 0" class="gk-opt-debt">Nợ {{ money(option.debt_balance) }}</span>
+                            <span v-if="option.packages" class="gk-opt-own" :class="{ 'is-on': option.packages.combo + option.packages.course > 0 }">{{ ownedText(option.packages) }}</span>
                         </div>
                     </template>
                     <template #empty>Không tìm thấy khách phù hợp.</template>
@@ -509,7 +523,7 @@ function submitDebt() {
                         <header class="gk-card-head">
                             <div class="gk-card-title">
                                 <h3>{{ p.name }}</h3>
-                                <span class="gk-sub">{{ p.type === 'combo' ? 'Combo' : 'Liệu trình' }} · {{ p.code }} · mua {{ fmtDate(p.purchased_at) }}<template v-if="p.sale_id"> qua hóa đơn</template></span>
+                                <span class="gk-sub">{{ p.type === 'combo' ? 'Combo' : 'Liệu trình' }} · {{ p.code }} · mua {{ fmtDate(p.purchased_at) }}</span>
                             </div>
                             <Tag :value="p.status_label" :severity="STATUS_SEVERITY[p.status]" />
                         </header>
@@ -654,9 +668,8 @@ function submitDebt() {
             <ul v-else class="gk-hist">
                 <li v-for="r in hist.rows" :key="r.key" :class="{ 'gk-hist-off': r.reversed }">
                     <div class="gk-hist-main">
-                        <strong>{{ histTitle(r) }}</strong>
-                        <Tag v-if="r.reversed" value="Đã hoàn" severity="secondary" />
-                        <span class="gk-sub">{{ fmtTime(r.used_at) }}<template v-if="r.staff"> · thực hiện: {{ r.staff }}</template><template v-if="r.recorded_by"> · ghi: {{ r.recorded_by }}</template></span>
+                        <span class="gk-hist-title"><strong>{{ histTitle(r) }}</strong><Tag v-if="r.reversed" value="Đã hoàn" severity="secondary" /></span>
+                        <span class="gk-sub gk-hist-sub"><span>{{ fmtTime(r.used_at) }}</span><span v-if="performer(r)">Thực hiện: {{ performer(r) }}</span></span>
                         <span v-if="r.note" class="gk-sub">{{ ['extend', 'grant', 'cancel'].includes(r.type) ? 'Lý do' : 'Ghi chú' }}: {{ r.note }}</span>
                     </div>
                     <Button v-if="r.can_undo" label="Hoàn tác" icon="pi pi-undo" size="small" severity="secondary" outlined @click="undoRow(r)" />

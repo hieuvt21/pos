@@ -443,14 +443,20 @@ final class DemoData
     private function makePackages(CarbonImmutable $start, array $packages, array $customers): void
     {
         $service = app(PackageService::class);
+        $checkout = app(SaleService::class);
         $now = CarbonImmutable::now();
         foreach (array_slice($customers, 0, 6) as $i => $customerId) {
             $at = min($start->addDays(5 + $i * 6)->setTime(10, 0), $now->subHour()); // 7 ngày dữ liệu: dồn về trước giờ hiện tại
             try {
-                $service->issue([
-                    'customer_id' => $customerId, 'service_package_id' => $packages[$i % count($packages)], 'sold_by' => $this->staff['quanly']->id,
-                    'payment_method' => $i % 2 ? 'transfer' : 'cash', 'purchased_at' => $at->toDateTimeString(),
-                ]);
+                // Bán gói luôn có hóa đơn (giống trang Gói của khách)
+                $seller = $this->staff['quanly']->id;
+                $cart = [
+                    'customer_id' => $customerId, 'sold_by' => $seller, 'apply_tier' => false, 'sold_at' => $at->format('Y-m-d\TH:i'),
+                    'lines' => [['type' => 'package', 'id' => $packages[$i % count($packages)], 'qty' => 1]],
+                ];
+                $total = (float) $checkout->quote($cart)['totals']['total'];
+                $checkout->checkout($cart + ['payments' => [['method' => $i % 2 ? 'transfer' : 'cash', 'amount' => $total]]], $seller, ['allow_backdate' => true]);
+                $this->ok++;
             } catch (ValidationException) {
                 continue;
             }

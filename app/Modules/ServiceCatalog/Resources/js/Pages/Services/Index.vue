@@ -238,7 +238,7 @@ function remove(s) {
                 <template #empty>{{ emptyText }}</template>
 
                 <Column field="code" header="Mã" style="width: 8rem" />
-                <Column header="Dịch vụ">
+                <Column header="Dịch vụ" bodyClass="sv-name-col">
                     <template #body="{ data }">
                         <img v-if="data.image_url" :src="data.image_url" alt="" class="sv-thumb" />
                         <strong>{{ data.name }}</strong>

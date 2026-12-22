@@ -14,6 +14,7 @@ use App\Modules\Core\Support\UniqueName;
 use App\Modules\Customers\Models\Customer;
 use App\Modules\Customers\Services\CustomerService;
 use App\Modules\Inventory\Services\StockService;
+use App\Modules\Packages\Services\PackageActivity;
 use App\Modules\Packages\Services\PackageService;
 use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleLine;
@@ -44,6 +45,7 @@ class SaleController extends Controller
         private readonly SaleReturnService $returns,
         private readonly PackageService $packagesSvc,
         private readonly SaleSearch $search,
+        private readonly PackageActivity $activity,
     ) {}
 
     public function pos(Request $request): Response
@@ -264,6 +266,9 @@ class SaleController extends Controller
             $f['seller'] = null;
         }
         $tab = $canReport && $request->query('tab') === 'items' ? 'items' : 'invoices';
+        if ($tab === 'items') {
+            $f['kind'] = null; // lượt sử dụng / bảo hành chỉ có ở tab Hóa đơn
+        }
         $perPage = UniqueName::perPage($request->query('per_page'));
 
         $labels = ['seller' => null, 'customer' => null, 'item' => null];
@@ -298,6 +303,7 @@ class SaleController extends Controller
                 'type' => $f['type'],
                 'method' => $f['method'],
                 'status' => $f['status'],
+                'kind' => $f['kind'],
                 'sort' => $f['sort'],
             ],
             'period' => $f['period']?->toArray() ?? ['key' => 'all', 'from' => null, 'to' => null],
@@ -314,6 +320,7 @@ class SaleController extends Controller
                 'return' => $user->can('sales.return'),
             ],
             'summary' => $this->search->summary($f),
+            'extras' => $tab === 'invoices' ? $this->search->extras($f) : null,
             'sales' => $tab === 'invoices' ? $this->search->list($f, $perPage) : null,
             'items' => $items,
         ]);
@@ -343,6 +350,14 @@ class SaleController extends Controller
             'returns' => $this->returns->forSale($sale),
             'can_return' => (bool) $request->user()?->can('sales.return'),
         ]);
+    }
+
+    /** Xem nhanh một gói của khách từ trang Hóa đơn (bấm vào lượt sử dụng, bảo hành hoặc gói bán không qua hóa đơn). */
+    public function package(int $package): JsonResponse
+    {
+        abort_unless(Features::on('packages'), 404);
+
+        return response()->json($this->activity->detail($package) ?? abort(404));
     }
 
     public function show(Sale $sale): Response

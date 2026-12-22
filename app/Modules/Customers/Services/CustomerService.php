@@ -39,6 +39,16 @@ class CustomerService
     }
 
     /**
+     * Id mọi khách khớp tên, mã hoặc số điện thoại (kể cả khách đã xóa), để module khác lọc dữ liệu của mình theo khách.
+     *
+     * @return list<int>
+     */
+    public function idsMatching(string $term): array
+    {
+        return trim($term) === '' ? [] : Customer::withTrashed()->search($term)->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    /**
      * Thông tin gọn của nhiều khách (kể cả đã xóa mềm, để xem lại lịch cũ), theo id.
      *
      * @param  array<int|null>  $ids

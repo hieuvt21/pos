@@ -84,6 +84,25 @@ class ServiceCatalogService
     }
 
     /**
+     * Loại của từng mẫu gói (kể cả mẫu đã xóa), để hiện nhãn Combo / Liệu trình.
+     *
+     * @param  list<int|null>  $ids
+     * @return array<int, string> [id mẫu => 'combo' | 'course']
+     */
+    public function packageTypes(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids)));
+
+        return $ids === [] ? [] : ServicePackage::withTrashed()->whereIn('id', $ids)->pluck('type', 'id')->all();
+    }
+
+    /** Id mọi mẫu gói thuộc một loại, kể cả mẫu đã xóa. @return list<int> */
+    public function packageIds(string $type): array
+    {
+        return ServicePackage::withTrashed()->where('type', $type)->pluck('id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    /**
      * Thời gian gợi ý hẹn khách quay lại (sau mỗi lần dùng) của các combo / liệu trình (kể cả đã xóa mềm), theo id:
      * `qty` + `unit` ('month' | 'day', xem Core\Support\Validity). Gói không đặt nhắc lại thì không có trong kết quả.
      *
