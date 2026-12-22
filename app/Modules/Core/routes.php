@@ -15,6 +15,7 @@ use App\Modules\Core\Http\Controllers\ProfileNotifyController;
 use App\Modules\Core\Http\Controllers\RoleController;
 use App\Modules\Core\Http\Controllers\StoreSettingsController;
 use App\Modules\Core\Http\Controllers\UserController;
+use App\Modules\Core\Http\Middleware\RequireRecentPassword;
 use App\Modules\Core\Support\Backup;
 use Illuminate\Support\Facades\Route;
 
@@ -43,6 +44,8 @@ Route::middleware('auth')->group(function () {
     // Đổi mật khẩu (bắt buộc ở lần đăng nhập đầu, hoặc tự đổi ở trang Hồ sơ)
     Route::get('password/change', [PasswordController::class, 'edit'])->name('password.force');
     Route::put('password', [PasswordController::class, 'update'])->name('password.update');
+    // Hỏi mật khẩu trước thao tác quan trọng (Core\Support\PasswordGate): đúng thì 10 phút không hỏi lại trên máy này
+    Route::post('password/confirm', [PasswordController::class, 'confirm'])->middleware('throttle:20,1')->name('password.confirm');
 
     // Chuông thông báo + thông báo đẩy (mỗi người chỉ thấy thông báo của mình)
     Route::get('/notifications', [NotificationController::class, 'feed'])->middleware('throttle:120,1')->name('notifications.feed');
@@ -57,15 +60,19 @@ Route::middleware('auth')->group(function () {
     Route::post('/apps/{app}/badge-preview', [InstallAppController::class, 'badgePreview'])
         ->where('app', '[a-z][a-z0-9-]*')->middleware('throttle:60,1,badge-preview')->name('apps.badge-preview');
 
-    // Cài đặt app > Sao lưu và Xóa dữ liệu: chỉ quản trị viên (cổng data.manage ở CoreServiceProvider)
+    // Hệ thống → Dữ liệu (Sao lưu, Dữ liệu mẫu, Xóa dữ liệu): chỉ quản trị viên (cổng data.manage ở CoreServiceProvider).
+    // Xóa dữ liệu, tạo / xóa dữ liệu mẫu luôn hỏi mật khẩu trong hộp xác nhận; các việc có RequireRecentPassword hỏi lại sau 10 phút.
     Route::middleware('can:data.manage')->prefix('app-data')->name('app-data.')->group(function () {
+        Route::get('/', [DataController::class, 'index'])->name('index');
         Route::post('/wipe', [DataController::class, 'wipe'])->middleware('throttle:6,1')->name('wipe');
-        Route::put('/drive', [DataController::class, 'connectDrive'])->middleware('throttle:10,1')->name('drive.connect');
-        Route::delete('/drive', [DataController::class, 'disconnectDrive'])->name('drive.disconnect');
+        Route::post('/demo', [DataController::class, 'createDemo'])->middleware('throttle:6,1')->name('demo.store');
+        Route::delete('/demo', [DataController::class, 'wipeDemo'])->middleware('throttle:6,1')->name('demo.destroy');
+        Route::put('/drive', [DataController::class, 'connectDrive'])->middleware(['throttle:10,1', RequireRecentPassword::class])->name('drive.connect');
+        Route::delete('/drive', [DataController::class, 'disconnectDrive'])->middleware(RequireRecentPassword::class)->name('drive.disconnect');
         Route::post('/backups', [DataController::class, 'backup'])->middleware('throttle:6,1')->name('backups.store');
         Route::where(['file' => Backup::PATTERN])->prefix('backups/{file}')->name('backups.')->group(function () {
-            Route::get('/', [DataController::class, 'download'])->name('download');
-            Route::delete('/', [DataController::class, 'destroyBackup'])->name('destroy');
+            Route::get('/', [DataController::class, 'download'])->middleware(RequireRecentPassword::class)->name('download');
+            Route::delete('/', [DataController::class, 'destroyBackup'])->middleware(RequireRecentPassword::class)->name('destroy');
             Route::post('/drive', [DataController::class, 'sendToDrive'])->middleware('throttle:120,1')->name('drive');
         });
     });
@@ -94,7 +101,7 @@ Route::middleware('auth')->group(function () {
         Route::put('/finance', [StoreSettingsController::class, 'updateFinance'])->name('finance');
         Route::put('/numbering', [StoreSettingsController::class, 'updateNumbering'])->name('numbering');
         // Loại cửa hàng (bật / tắt tính năng): chỉ quản trị viên (cổng features.manage ở CoreServiceProvider)
-        Route::put('/features', [StoreSettingsController::class, 'updateFeatures'])->middleware('can:features.manage')->name('features');
+        Route::put('/features', [StoreSettingsController::class, 'updateFeatures'])->middleware(['can:features.manage', RequireRecentPassword::class])->name('features');
     });
 
     // Hạng thành viên
@@ -125,18 +132,20 @@ Route::middleware('auth')->group(function () {
         Route::post('/deliveries/{delivery}/retry', [NotifySettingsController::class, 'retry'])->middleware('throttle:20,1')->name('retry');
     });
 
-    // Người dùng (route cố định /users/check đứng trước route có {user})
+    // Người dùng (route cố định /users/check đứng trước route có {user}). Xóa người dùng hỏi mật khẩu (nhớ 10 phút);
+    // đặt lại mật khẩu người khác, cấp / bỏ quyền Quản trị viên: UserController gọi PasswordGate::ensure
     Route::get('/users/check', [UserController::class, 'check'])->middleware('throttle:90,1')->name('users.check');
     Route::get('/users', [UserController::class, 'index'])->middleware('can:users.view')->name('users.index');
     Route::post('/users', [UserController::class, 'store'])->middleware('can:users.create')->name('users.store');
     Route::put('/users/{user}', [UserController::class, 'update'])->middleware('can:users.update')->name('users.update');
-    Route::delete('/users/{user}', [UserController::class, 'destroy'])->middleware('can:users.delete')->name('users.destroy');
+    Route::delete('/users/{user}', [UserController::class, 'destroy'])->middleware(['can:users.delete', RequireRecentPassword::class])->name('users.destroy');
 
     // Vai trò & quyền
     Route::middleware('can:roles.manage')->prefix('roles')->name('roles.')->group(function () {
         Route::get('/', [RoleController::class, 'index'])->name('index');
         Route::post('/', [RoleController::class, 'store'])->name('store');
-        Route::put('/{role}', [RoleController::class, 'update'])->name('update');
-        Route::delete('/{role}', [RoleController::class, 'destroy'])->name('destroy');
+        // Sửa, xóa vai trò hỏi mật khẩu (nhớ 10 phút), quyết định #124
+        Route::put('/{role}', [RoleController::class, 'update'])->middleware(RequireRecentPassword::class)->name('update');
+        Route::delete('/{role}', [RoleController::class, 'destroy'])->middleware(RequireRecentPassword::class)->name('destroy');
     });
 });

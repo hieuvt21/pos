@@ -62,12 +62,12 @@ resources/css/{app.css,ui.css}
 **Khoảng cách dùng chung (`ui.css`, quyết định #109, tom-tat mục 4):** biến `--app-gap-xs` 6px, `--app-gap-sm` 12px, `--app-gap-md` 16px, `--app-gap-lg` 24px, `--app-gap-btn` 10px, `--app-gap-card` (16px, 20px từ 768px). Lớp dùng cho màn mới: `.app-sec-head` (hàng tiêu đề + nút, cách chữ dưới 12px, tự xuống dòng), `.app-desc` (đoạn mô tả, cách khối sau 12px), `.app-btnrow` (hàng nút). Đoạn `p` nằm thẳng trong hộp thoại tự cách 12px (luật `:where`, lớp của module vẫn thắng); `.st-switch-row` không phải phần tử cuối thì cách 16px.
 
 ## Dữ liệu chia sẻ cho mọi trang (Inertia)
-`auth.user {id,name,username,email,avatar_url,roles,permissions}`, `navigation` (menu đã lọc quyền), `branding`, `finance`, `flash {success,error}`.
+`auth.user {id,name,username,email,avatar_url,roles,permissions}`, `auth.password_fresh` (giây còn lại trước khi phải nhập lại mật khẩu), `navigation` (menu đã lọc quyền), `branding`, `finance`, `flash {success,error}`.
 
 ## Quyền (khai báo trong module.php)
 `users.view|create|update|delete`, `roles.manage`, `settings.manage` (gồm Giao diện chung, Thiết lập cửa hàng, Hạng thành viên, Thông báo). Vai trò mặc định: `admin` (toàn quyền), `manager`, `cashier`, `warehouse`.
 
-Menu nhóm Hệ thống (thứ tự `order` trong module.php, theo chị Ngọc 17/12/2026): Thông báo (5), Giao diện (10), Thiết lập cửa hàng (20), Người dùng (30), Vai trò & quyền (40), Hạng thành viên (45), Cài đặt app (50, ai cũng thấy).
+Menu nhóm Hệ thống (thứ tự `order` trong module.php, theo chị Ngọc 17/12/2026): Thông báo (5), Giao diện (10), Thiết lập cửa hàng (20), Người dùng (30), Vai trò & quyền (40), Hạng thành viên (45), Cài đặt app (50, ai cũng thấy), **Dữ liệu** (55, chỉ quản trị viên, từ 22/12/2026).
 
 ## Cài app (PWA)
 - **Hệ thống → Cài đặt app** (`apps.index`, GET /apps, mọi người đã đăng nhập; `InstallAppController@index`, trang `Apps/Index.vue`): thẻ app chính + từng app riêng người dùng được dùng (`can` của app). Mô tả ngắn lấy từ `description` trong `apps` của module.php. Người có quyền `manage` của app (vd `attendance.settings`; app chính là `settings.manage`, lấy bằng `InstallableApps::manageAbility($key)`) thấy nút "Đổi tên, ảnh" (form `InstallAppSettings`, POST `apps.update`).
@@ -93,15 +93,33 @@ Menu nhóm Hệ thống (thứ tự `order` trong module.php, theo chị Ngọc 
 - Cần https (hoặc localhost); `http://pos.test` không chạy được phần này.
 
 ## Xóa dữ liệu và sao lưu (18/12/2026, quyết định #99, #100, #101)
-Cuối trang Cài đặt app, chỉ vai trò `admin` (Gate `data.manage` trong `CoreServiceProvider`; người khác nhận prop `data` = null, gọi route bị 403).
+Trang riêng **Hệ thống → Dữ liệu** (`GET /app-data`, `app-data.index`, `DataController@index`, trang `Data/Index.vue` gồm `Data/Partials/BackupPanel`, `DemoPanel`, `WipePanel`; quyết định #126). Chỉ vai trò `admin` (Gate `data.manage` trong `CoreServiceProvider`; người khác không thấy mục menu, gọi route bị 403). Trước 22/12/2026 các phần này nằm cuối trang Cài đặt app.
 
 - **Khai mục xóa** ở `module.php`: `'wipe' => ['customers' => ['label', 'icon', 'order', 'deletes', 'keeps', 'with' => [...], 'hidden' => true, 'handler' => CustomerWipe::class]]`. `with` = bị xóa kèm khi chọn một trong các mục đó (module khác tự khai, không gọi chéo); `hidden` = chỉ bị xóa kèm, không có thẻ riêng. `handler` theo `Contracts\WipesData`: `counts($set)` (nhãn => số lượng), `wipe($set)` (trả đường dẫn ảnh cần xóa). `'reset_defaults' => [Lop::class, 'ham']`: tạo lại dữ liệu mặc định sau khi xóa tất cả.
 - `DataWiper`: `overview()`, `selectable()`, `expand($keys)`, `wipe($keys, $user, $backup)`, `reset($user, $backup)`, `history()`. Xóa trong một transaction bằng `DELETE` (không `TRUNCATE`: MySQL tự commit, và số id bị dùng lại). Ảnh xóa sau khi commit. Nhật ký ở `activity_log` (`log_name` = `data`).
 - `AppTables::all()`: mọi bảng của app, đọc từ `Schema::create('...'` trong file migration + bảng Spatie, bảng con trước bảng cha. `AppTables::RUNTIME`: bảng tạm (phiên, cache, hàng đợi), sao lưu cấu trúc nhưng không sao lưu dữ liệu.
 - `Backup`: `create($kind)`, `all()`, `path($name)`, `delete($name)`, `parts($path)`, `extractPart(...)`, `KEEP` = 5, `PART_BYTES` = 10 MB. File `pos-YYYYMMDD-HHMMSS-(thu-cong|truoc-khi-xoa).zip` trên disk `local`.
 - `DriveBackup`: gọi ứng dụng web Apps Script của chủ cửa hàng (setting `backup_drive` {url, folder, sent}); khóa sinh từ `APP_KEY` nên đổi `APP_KEY` thì phải chép lại mã. `script()` là đoạn mã để dán; sửa đoạn mã thì cửa hàng đã kết nối phải dán và triển khai lại.
-- Route (`can:data.manage`): `app-data.wipe`, `app-data.backups.store|download|destroy|drive`, `app-data.drive.connect|disconnect`. Mỗi lúc một việc (`Cache::lock('app-data')`).
+- Route (`can:data.manage`): `app-data.index` (trang), `app-data.wipe`, `app-data.backups.store|download|destroy|drive`, `app-data.drive.connect|disconnect`, `app-data.demo.store|destroy`. Mỗi lúc một việc (`Cache::lock('app-data')`). Xóa dữ liệu kiểm mật khẩu bằng `PasswordGate::check` (từ 22/12/2026), tải về / xóa bản sao lưu và Drive cần đã nhập mật khẩu trong 10 phút.
 - Lưu ý: hóa đơn **còn nợ** mà khách đã bị xóa thì khi trả hàng, app gợi ý hoàn đủ tiền (khoản nợ không còn để trừ). Thu ngân tự kiểm tra.
+
+## Dữ liệu mẫu (22/12/2026, quyết định #125)
+Thẻ **Dữ liệu mẫu** ở trang Hệ thống → Dữ liệu (giữa Sao lưu và Xóa dữ liệu, `Data/Partials/DemoPanel.vue`), chỉ quản trị viên, chạy được cả trên cPanel (production).
+
+- **Chỉ tạo khi web trống**: prop `data.demo.blockers` liệt kê dữ liệu đang có (mọi mục xóa trừ thông báo, dạng "27 khách hàng"); còn dòng nào là nút khóa. Đã có tài khoản `demo.*` cũng không tạo lại.
+- Tạo: `POST app-data/demo` (`app-data.demo.store`, throttle 6/phút): `days` ∈ `DemoData::DAYS` (7, 30, 60; mặc định 30), `demo_password` (≥ 6, mật khẩu chung của 5 tài khoản mẫu), `password` (mật khẩu người bấm), `attendance` (mặc định có). Chạy trong `Cache::lock('app-data')`, cả việc trong một transaction, `Notifier::$muted`, `set_time_limit(300)`. Lỗi thì hoàn tác, web vẫn trống. Ghi lịch sử "Tạo dữ liệu mẫu (N ngày, X hóa đơn)". Máy dev đo được 30 ngày ~8 giây, 60 ngày ~11 giây.
+- Xóa: `DELETE app-data/demo` (`app-data.demo.destroy`): gõ XOA + mật khẩu; tự sao lưu "trước khi xóa", rồi `DataWiper::clearDemo($usernames, $user, $backup)` = xóa mọi mục dữ liệu (cả phần người dùng nhập thêm khi thử) + tài khoản mẫu (trừ người đang đăng nhập) + bộ đếm số chứng từ (`document_sequences`), giữ cài đặt, vai trò, tài khoản khác.
+- `App\Support\DemoData` (ngoài module vì đi qua service của nhiều module): `ACCOUNTS` (demo.quanly Quản lý, demo.thungan1/2 Thu ngân, demo.kho Kho, demo.ktv Kỹ thuật viên), `accounts()`, `exists()`, `create($password, $days, $attendance)` → `{sales, skipped, attendance}`. Theo **Loại cửa hàng**: tắt combo / liệu trình thì không có gói; tắt hoa hồng thì định mức 0, không chọn nhân viên làm dịch vụ; tắt lịch hẹn thì không có lịch. SĐT mẫu trùng người thật thì để trống; tài khoản mẫu tạo lùi trước ngày đầu dữ liệu.
+- `App\Support\DemoAttendance`: chấm công mỗi ngày làm việc (trừ ngày nghỉ của tiệm), 4% vắng, 12% muộn, công tác cho quản lý và kho (bật "Được đi công tác"), Ngày bắt đầu làm = ngày đầu dữ liệu; thêm 1 lần cần xem, 1 lần bị từ chối, 3 yêu cầu sửa giờ (chờ duyệt / đã duyệt / từ chối); chốt công tháng trước cho 3 người nếu dữ liệu phủ tháng đó.
+- Lệnh `php artisan pos:demo {--days=60} {--password=} {--no-attendance}` dùng chung `DemoData`, vẫn chỉ cho máy dev (production báo dùng Hệ thống → Dữ liệu).
+
+## Hỏi mật khẩu trước thao tác quan trọng (22/12/2026, quyết định #124)
+Người bấm nhập **mật khẩu của chính mình**; đúng thì **10 phút** không hỏi lại (cả các thao tác khác); sai **5 lần** khóa **1 phút**.
+
+- `Support/PasswordGate`: `check($request, $password, $field)` (sai thì lỗi ở `$field`, đúng thì ghi `auth.password_confirmed_at` vào phiên), `remaining($request)` (số giây còn lại), `ensure($request)` (hết hạn thì lỗi `password_confirm`). Dùng giờ của Carbon nên `travel()` trong test có tác dụng.
+- Middleware `RequireRecentPassword` (đặt sau `can:`): hết hạn thì trả lỗi `password_confirm` (GET thường thì quay lại kèm flash lỗi). Đang gắn ở: tải về / xóa bản sao lưu, kết nối / ngắt Drive, `store.features` (Loại cửa hàng), `users.destroy`, `roles.update|destroy`. Trong controller: `users.store` khi tạo quản trị viên; `users.update` khi đặt lại mật khẩu người khác hoặc thêm / bỏ quyền quản trị viên. Xóa dữ liệu, tạo / xóa dữ liệu mẫu có ô mật khẩu ngay trong hộp và gọi `PasswordGate::check`.
+- `POST password/confirm` (`password.confirm`, throttle 20/phút) trả `{ok, fresh}`. Prop chung `auth.password_fresh` (giây còn lại).
+- Giao diện: `Components/PasswordGateDialog.vue` (gắn một lần trong `AppShell`), `composables/usePasswordGate.js`: `guard(action, {header, message})` chạy `action` ngay nếu còn hạn, không thì hỏi mật khẩu trước; `confirmImportant({...})` thay `confirm.require` (còn hạn: hộp xác nhận thường; hết hạn: hộp xác nhận có ô mật khẩu). Server trả lỗi `password_confirm` (ví dụ hạn vừa hết) thì hiện nhắc "Bấm lại thao tác để nhập".
 
 ## Đăng nhập & đổi mật khẩu lần đầu
 - Đăng nhập bằng tên đăng nhập, số điện thoại hoặc email; chặn dò mật khẩu 5 lần/khóa.
@@ -136,6 +154,8 @@ Cuối trang Cài đặt app, chỉ vai trò `admin` (Gate `data.manage` trong `
 - 18/12/2026 (đợt 19, theo chị Ngọc): **giao diện thoáng hơn**: thang khoảng cách `--app-gap-*` + lớp `.app-sec-head`, `.app-desc`, `.app-btnrow` trong `ui.css`; `.field`, `.dialog-actions`, `.set-title`, `.ap-grid`, `.pf-grid` dùng biến; đoạn chữ trong hộp thoại và hàng công tắc `.st-switch-row` không còn dính khối dưới. Các module đổi khoảng cách giữa thẻ sang `--app-gap-card` (xem tom-tat mục 10, đợt 19). Tiêu đề hộp thoại (`.p-dialog-header`) cách nút đóng 12px; trang Hạng thành viên: nhãn - ô nhập 6px, ô mã màu co lại trên điện thoại.
 - 18/12/2026 (đợt 19b, quyết định #110): `AppLayout` trên điện thoại (dưới 768px; từ đợt 19d là dưới 1280px, gồm cả máy tính bảng dọc và ngang) gom từ 2 nút tắt trở lên vào nút `.app-sc-more` (biểu tượng `pi-th-large`, tổng số `badge`) mở `Menu` `.app-sc-menu`; dải `.app-shortcuts.has-many` ẩn; tên trang `.app-title` tối đa 2 dòng.
 - 2026-12-18: `pos:demo` chỉ tắt thông báo trong lúc tạo dữ liệu rồi trả lại như cũ. Trước đó để tắt luôn, làm test thông báo chạy sau bị lỗi tùy thứ tự.
+- 22/12/2026 (theo chị Ngọc): Sao lưu, Dữ liệu mẫu, Xóa dữ liệu chuyển sang trang riêng **Hệ thống → Dữ liệu** (quyết định #126); Cài đặt app còn cài app + bộ nhớ đệm, vẫn mở cho mọi người.
+- 22/12/2026 (theo chị Ngọc): **Dữ liệu mẫu** (tạo khi web trống, xóa bằng một nút) và **hỏi mật khẩu trước thao tác quan trọng** (xem 2 mục riêng ở trên). Phần tạo dữ liệu của `pos:demo` chuyển sang `App\Support\DemoData` + `DemoAttendance` (thêm chấm công mẫu). Test mới `DemoDataTest.php` (7 ca), `PasswordGateTest.php` (6 ca); helper `passwordConfirmed()` trong `tests/Pest.php` cho test gọi route cần mật khẩu.
 
 ## Loại cửa hàng và công tắc tính năng (18/12/2026, đợt 18)
 Tab **Loại cửa hàng** trong Thiết lập cửa hàng, chỉ vai trò `admin` (Gate `features.manage`, route `PUT /store/features` = `store.features`).

@@ -53,11 +53,13 @@ return [
                 ['label' => 'Vai trò & quyền', 'icon' => 'pi pi-shield', 'route' => 'roles.index', 'match' => 'roles.*', 'can' => 'roles.manage', 'order' => 40],
                 ['label' => 'Hạng thành viên', 'icon' => 'pi pi-star', 'route' => 'member-tiers.edit', 'match' => 'member-tiers.*', 'can' => 'settings.manage', 'order' => 45],
                 ['label' => 'Cài đặt app', 'icon' => 'pi pi-mobile', 'route' => 'apps.index', 'match' => 'apps.index', 'order' => 50],
+                // Sao lưu, Dữ liệu mẫu, Xóa dữ liệu: chỉ quản trị viên (cổng data.manage, quyết định #126)
+                ['label' => 'Dữ liệu', 'icon' => 'pi pi-database', 'route' => 'app-data.index', 'match' => 'app-data.*', 'can' => 'data.manage', 'order' => 55],
             ],
         ],
     ],
 
-    // Hệ thống → Cài đặt app → Xóa dữ liệu (xem Core\Support\DataWiper)
+    // Hệ thống → Dữ liệu → Xóa dữ liệu (xem Core\Support\DataWiper)
     'wipe' => [
         'notifications' => [
             'label' => 'Thông báo', 'icon' => 'pi pi-bell', 'order' => 80, 'handler' => NotificationWipe::class,

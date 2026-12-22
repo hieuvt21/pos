@@ -12,7 +12,7 @@ use Spatie\Activitylog\Models\Activity;
 use Throwable;
 
 /**
- * Xóa dữ liệu theo mục, hoặc đưa cả app về trạng thái mới cài (Hệ thống → Cài đặt app → Xóa dữ liệu).
+ * Xóa dữ liệu theo mục, hoặc đưa cả app về trạng thái mới cài (Hệ thống → Dữ liệu → Xóa dữ liệu).
  *
  * Mỗi module khai các mục của mình ở khóa `wipe` trong module.php:
  *   'wipe' => ['khoa_muc' => [
@@ -127,6 +127,40 @@ class DataWiper
     }
 
     /**
+     * Xóa dữ liệu mẫu (quyết định #125): mọi mục dữ liệu (kể cả phần nhập thêm khi thử), các tài khoản mẫu và số thứ tự
+     * chứng từ (hóa đơn thật lại bắt đầu từ số 1). Giữ cài đặt, vai trò và các tài khoản khác. Một transaction.
+     *
+     * @param  list<string>  $usernames  tài khoản mẫu
+     */
+    public function clearDemo(array $usernames, User $user, string $backup): void
+    {
+        $sets = $this->sets();
+
+        $images = DB::transaction(function () use ($usernames, $sets, $user, $backup) {
+            $images = [];
+            foreach ($this->expand($this->selectable()) as $key) {
+                array_push($images, ...$this->handler($sets[$key])->wipe($key));
+            }
+            foreach (User::whereIn('username', $usernames)->whereKeyNot($user->getKey())->get() as $demo) {
+                $images[] = $demo->getRawOriginal('avatar');
+                $demo->delete(); // khóa ngoại tới users đều cascade / null nên không vướng
+            }
+            DB::table('document_sequences')->delete();
+            $this->log('Xóa dữ liệu mẫu', $user, $backup);
+
+            return $images;
+        });
+
+        self::cleanUp($images);
+    }
+
+    /** Ghi một dòng vào lịch sử ở phần Xóa dữ liệu (vd. tạo dữ liệu mẫu). */
+    public function note(string $text, User $user, ?string $backup = null): void
+    {
+        $this->log($text, $user, $backup);
+    }
+
+    /**
      * Xóa tất cả, đưa app về như mới cài: mọi bảng của app, mọi ảnh tải lên, cài đặt, vai trò đã chỉnh, tài khoản.
      * Còn đúng một tài khoản `admin`, giữ mật khẩu của người vừa xóa (không quay về admin/admin vì app nằm trên mạng).
      */
@@ -173,7 +207,7 @@ class DataWiper
             ])->all();
     }
 
-    private function log(string $text, User $user, string $backup): void
+    private function log(string $text, User $user, ?string $backup): void
     {
         // Tên người xóa chụp lại ở properties: "Xóa tất cả" xóa luôn tài khoản đó
         Activity::create([

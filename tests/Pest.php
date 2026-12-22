@@ -48,3 +48,12 @@ function something()
 {
     // ..
 }
+
+/**
+ * Phiên vừa nhập mật khẩu: thao tác quan trọng loại "nhớ 10 phút" không hỏi lại (Core\Support\PasswordGate).
+ *   $this->withSession(passwordConfirmed());
+ */
+function passwordConfirmed(): array
+{
+    return ['auth.password_confirmed_at' => now()->getTimestamp()];
+}

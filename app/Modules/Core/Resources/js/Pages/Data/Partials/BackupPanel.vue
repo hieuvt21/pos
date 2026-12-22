@@ -3,14 +3,15 @@ import { computed, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
-import { useConfirm } from 'primevue/useconfirm';
 import FieldLabel from '@/Components/FieldLabel.vue';
 import HelpTip from '@/Components/HelpTip.vue';
+import { usePasswordGate } from '@/composables/usePasswordGate';
 import { postJson } from '@/utils/postJson';
 
 /*
- * Cài đặt app > Sao lưu (chỉ quản trị viên): tạo bản sao lưu, tải về, gửi lên Google Drive.
+ * Hệ thống → Dữ liệu > Sao lưu (chỉ quản trị viên): tạo bản sao lưu, tải về, gửi lên Google Drive.
  * Gửi Drive chạy lần lượt từng phần (server chia file lớn) để không vướng giới hạn thời gian của hosting.
+ * Tải về, xóa bản sao lưu, kết nối / ngắt Drive hỏi mật khẩu (nhớ 10 phút, quyết định #124).
  */
 const props = defineProps({
     backups: { type: Array, default: () => [] }, // [{ name, kind, size, created_at, sent_at }]
@@ -18,7 +19,7 @@ const props = defineProps({
     drive: { type: Object, required: true }, // { url, folder, script }
 });
 
-const confirm = useConfirm();
+const { guard, confirmImportant } = usePasswordGate();
 const stay = { preserveScroll: true, preserveState: true };
 
 /* ---- Tạo, xóa ---- */
@@ -27,16 +28,26 @@ function create() {
     router.post(route('app-data.backups.store'), {}, { ...stay, onStart: () => (creating.value = true), onFinish: () => (creating.value = false) });
 }
 function remove(b) {
-    confirm.require({
+    confirmImportant({
         header: 'Xóa bản sao lưu',
         message: `Xóa bản sao lưu ${when(b.created_at)} khỏi máy chủ? Bản đã tải về hoặc đã lên Drive vẫn còn.`,
-        icon: 'pi pi-exclamation-triangle',
-        rejectLabel: 'Hủy',
         acceptLabel: 'Xóa',
-        rejectProps: { severity: 'secondary', outlined: true },
-        acceptProps: { severity: 'danger' },
+        danger: true,
         accept: () => router.delete(route('app-data.backups.destroy', b.name), stay),
     });
+}
+function download(b) {
+    guard(
+        () => {
+            const a = document.createElement('a');
+            a.href = route('app-data.backups.download', b.name);
+            a.download = b.name;
+            document.body.append(a);
+            a.click();
+            a.remove();
+        },
+        { header: 'Tải bản sao lưu', message: `Tải về bản ${when(b.created_at)}. File chứa thông tin khách hàng nên hãy giữ riêng tư.`, acceptLabel: 'Tải về' },
+    );
 }
 
 /* ---- Gửi lên Drive ---- */
@@ -70,21 +81,22 @@ const driveForm = useForm({ url: '' });
 watch(() => driveForm.url, () => driveForm.clearErrors('url'));
 const connected = computed(() => !!props.drive.url);
 const connect = () =>
-    driveForm.put(route('app-data.drive.connect'), {
-        ...stay,
-        onSuccess: () => {
-            driveForm.reset();
-            setup.value = false;
-        },
-    });
+    guard(
+        () =>
+            driveForm.put(route('app-data.drive.connect'), {
+                ...stay,
+                onSuccess: () => {
+                    driveForm.reset();
+                    setup.value = false;
+                },
+            }),
+        { header: 'Kết nối Google Drive', message: 'Bản sao lưu sẽ được gửi vào Google Drive theo đường dẫn vừa dán.', acceptLabel: 'Kiểm tra và lưu' },
+    );
 function disconnect() {
-    confirm.require({
+    confirmImportant({
         header: 'Ngắt kết nối Google Drive',
         message: 'App sẽ không gửi được bản sao lưu lên Drive nữa. File đã có trên Drive vẫn còn.',
-        icon: 'pi pi-exclamation-triangle',
-        rejectLabel: 'Hủy',
         acceptLabel: 'Ngắt kết nối',
-        rejectProps: { severity: 'secondary', outlined: true },
         accept: () => router.delete(route('app-data.drive.disconnect'), stay),
     });
 }
@@ -140,7 +152,13 @@ function size(bytes) {
                         </span>
                     </div>
                     <div class="dt-row-actions">
-                        <a class="dt-link" :href="route('app-data.backups.download', b.name)" :download="b.name" :aria-label="`Tải về bản ${when(b.created_at)}`">
+                        <a
+                            class="dt-link"
+                            :href="route('app-data.backups.download', b.name)"
+                            :download="b.name"
+                            :aria-label="`Tải về bản ${when(b.created_at)}`"
+                            @click.prevent="download(b)"
+                        >
                             <i class="pi pi-download" aria-hidden="true" /> Tải về
                         </a>
                         <Button

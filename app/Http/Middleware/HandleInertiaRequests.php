@@ -7,6 +7,7 @@ use App\Modules\Core\Support\AppCache;
 use App\Modules\Core\Support\Features;
 use App\Modules\Core\Support\InstallableApps;
 use App\Modules\Core\Support\ModuleRegistry;
+use App\Modules\Core\Support\PasswordGate;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 use Spatie\Permission\Models\Permission;
@@ -47,6 +48,8 @@ class HandleInertiaRequests extends Middleware
                         ->reject(fn (string $name) => Features::blocks($name))->values(),
                 ] : null,
                 'blocked' => $user ? Features::blockedGroups() : [], // nhóm quyền của tính năng đang tắt
+                // Số giây còn lại trước khi phải nhập lại mật khẩu cho thao tác quan trọng (usePasswordGate, PasswordGate)
+                'password_fresh' => $user ? PasswordGate::remaining($request) : 0,
             ],
             // Công tắc tính năng theo loại cửa hàng: [khóa => đang bật] (composable useFeatures)
             'features' => fn () => Features::all(),

@@ -194,3 +194,6 @@ Gate `attendance.board` = có `attendance.view`, hoặc (bật `allow_view_other
 
 ## Xóa dữ liệu (18/12/2026, đợt 16)
 `Attendance\Support\AttendanceWipe`: mục **Chấm công** (lượt chấm, yêu cầu sửa, chốt công, thú, thú tự chọn và cây; giữ ca, ngày lễ, cài đặt). Khai ở khóa `wipe` trong `module.php`, xem `docs/modules/core.md`.
+
+## Chấm công mẫu (22/12/2026, quyết định #125)
+`App\Support\DemoAttendance` (gọi từ Dữ liệu mẫu ở Hệ thống → Dữ liệu hoặc `pos:demo`) tạo chấm công cho 5 tài khoản mẫu qua `AttendanceService` thật (`addManual` rồi ghi lại thành tự chấm), theo kiểu chấm mặc định của cửa hàng: đúng giờ / muộn / vắng, công tác của quản lý và kho, 1 lần cần xem, 1 lần bị từ chối, yêu cầu sửa giờ đủ 3 trạng thái, chốt công tháng trước. Ngày bắt đầu làm của người mẫu = ngày đầu dữ liệu, nên Bảng công không đếm vắng trước đó. Xóa bằng nút "Xóa dữ liệu mẫu" (xóa cả mục Chấm công).

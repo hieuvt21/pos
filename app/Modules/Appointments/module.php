@@ -57,7 +57,7 @@ return [
         ['label' => 'Lịch hẹn', 'icon' => 'pi pi-calendar', 'route' => 'appointments.index', 'match' => 'appointments.*', 'can' => 'appointments.view', 'order' => 30, 'badge' => [AppointmentCounter::class, 'today'], 'badge_label' => 'lịch hẹn hôm nay'],
     ],
 
-    // Hệ thống → Cài đặt app → Xóa dữ liệu (xem Core\Support\DataWiper)
+    // Hệ thống → Dữ liệu → Xóa dữ liệu (xem Core\Support\DataWiper)
     'wipe' => [
         'appointments' => [
             'label' => 'Lịch hẹn', 'icon' => 'pi pi-calendar', 'order' => 60, 'with' => ['customers'], 'handler' => AppointmentWipe::class,

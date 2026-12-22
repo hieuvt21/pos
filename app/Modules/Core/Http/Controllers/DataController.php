@@ -7,6 +7,8 @@ use App\Modules\Core\Exceptions\DataException;
 use App\Modules\Core\Support\Backup;
 use App\Modules\Core\Support\DataWiper;
 use App\Modules\Core\Support\DriveBackup;
+use App\Modules\Core\Support\PasswordGate;
+use App\Support\DemoData;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,11 +18,13 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
 
 /**
- * Hệ thống → Cài đặt app: sao lưu và xóa dữ liệu. Chỉ quản trị viên (cổng `data.manage`, không phải quyền gán được).
+ * Hệ thống → Dữ liệu: sao lưu, dữ liệu mẫu, xóa dữ liệu. Chỉ quản trị viên (cổng `data.manage`, không phải quyền gán được).
  */
 class DataController extends Controller
 {
@@ -34,13 +38,29 @@ class DataController extends Controller
 
     public function __construct(private readonly DataWiper $wiper) {}
 
-    /** Dữ liệu cho phần Sao lưu & Xóa dữ liệu ở trang Cài đặt app. */
+    /** Mục không tính khi xét "web trống" để tạo dữ liệu mẫu. */
+    private const NOT_DATA = ['notifications'];
+
+    /** Trang Hệ thống → Dữ liệu (quyết định #126). */
+    public function index(): Response
+    {
+        return Inertia::render('Data/Index', ['data' => self::props($this->wiper)]);
+    }
+
+    /** Dữ liệu cho phần Sao lưu, Dữ liệu mẫu, Xóa dữ liệu. */
     public static function props(DataWiper $wiper): array
     {
         $drive = DriveBackup::config();
+        $sets = $wiper->overview();
 
         return [
-            'sets' => $wiper->overview(),
+            'sets' => $sets,
+            'demo' => [
+                'accounts' => DemoData::accounts(),
+                'blockers' => self::blockers($sets),
+                'days' => DemoData::DAYS,
+                'defaultDays' => DemoData::DEFAULT_DAYS,
+            ],
             'history' => $wiper->history(),
             'backups' => array_map(fn (array $b) => $b + ['sent_at' => $drive['sent'][$b['name']] ?? null], Backup::all()),
             'keep' => Backup::KEEP,
@@ -149,20 +169,15 @@ class DataController extends Controller
             'items' => ['required', 'array', 'min:1'],
             'items.*' => ['string', 'distinct', Rule::in([self::ALL, ...$this->wiper->selectable()])],
             'confirm' => ['required', 'string', 'max:30'],
-            'password' => ['required', 'string', 'current_password'],
         ], [
             'items.required' => 'Chọn ít nhất một mục.',
             'items.*' => 'Mục không hợp lệ, tải lại trang rồi thử lại.',
             'confirm.required' => 'Gõ chữ xác nhận.',
-            'password.required' => 'Nhập mật khẩu của bạn.',
-            'password.current_password' => 'Mật khẩu không đúng.',
         ]);
 
         $all = in_array(self::ALL, $data['items'], true);
-        $word = $all ? self::CONFIRM_ALL : self::CONFIRM;
-        if (Str::upper(Str::squish(Str::ascii($data['confirm']))) !== $word) {
-            throw ValidationException::withMessages(['confirm' => "Gõ đúng chữ {$word} để xác nhận."]);
-        }
+        $this->checkWord($data['confirm'], $all ? self::CONFIRM_ALL : self::CONFIRM);
+        PasswordGate::check($request, $request->input('password'));
 
         return $this->exclusive(function () use ($request, $data, $all) {
             $user = $request->user();
@@ -197,7 +212,121 @@ class DataController extends Controller
         });
     }
 
-    /** Mỗi lúc chỉ một việc sao lưu / xóa (bấm đúp, hai máy cùng bấm). */
+    /**
+     * Tạo dữ liệu mẫu (quyết định #125): chỉ khi web trống (không lẫn dữ liệu thật) và chưa có tài khoản mẫu.
+     * Hỏi mật khẩu của người đang thao tác; đặt mật khẩu chung cho 5 tài khoản mẫu.
+     */
+    public function createDemo(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'days' => ['required', 'integer', Rule::in(DemoData::DAYS)],
+            'demo_password' => ['required', 'string', 'min:6', 'max:100'],
+            'attendance' => ['boolean'],
+        ], [
+            'days.*' => 'Chọn số ngày có hóa đơn.',
+            'demo_password.required' => 'Đặt mật khẩu cho các tài khoản mẫu.',
+            'demo_password.min' => 'Mật khẩu tối thiểu 6 ký tự.',
+            'demo_password.max' => 'Mật khẩu tối đa 100 ký tự.',
+        ]);
+        PasswordGate::check($request, $request->input('password'));
+
+        return $this->exclusive(function () use ($request, $data) {
+            if (DemoData::exists()) {
+                return back()->with('error', 'Đang có tài khoản mẫu. Bấm Xóa dữ liệu mẫu trước rồi tạo lại.');
+            }
+            if ($blockers = self::blockers($this->wiper->overview())) {
+                return back()->with('error', 'Web đang có dữ liệu ('.implode(', ', $blockers).'). Chỉ tạo dữ liệu mẫu khi web trống.');
+            }
+
+            self::longTask();
+            try {
+                $done = DemoData::create($data['demo_password'], (int) $data['days'], (bool) ($data['attendance'] ?? true));
+            } catch (Throwable $e) {
+                report($e);
+
+                return back()->with('error', 'Chưa tạo được dữ liệu mẫu (đã hoàn tác, web vẫn trống). Thử lại sau ít phút.');
+            } finally {
+                rescue(fn () => Cache::flush()); // huy hiệu, báo cáo, quyền đang nhớ
+            }
+            $this->wiper->note("Tạo dữ liệu mẫu ({$data['days']} ngày, {$done['sales']} hóa đơn)", $request->user());
+
+            return back()->with('success', "Đã tạo dữ liệu mẫu: {$done['sales']} hóa đơn trong {$data['days']} ngày. Đăng nhập thử bằng các tài khoản demo.");
+        });
+    }
+
+    /** Xóa dữ liệu mẫu: chữ xác nhận + mật khẩu, tự sao lưu trước (lỗi thì dừng). Xem `DataWiper::clearDemo`. */
+    public function wipeDemo(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['confirm' => ['required', 'string', 'max:30']], ['confirm.required' => 'Gõ chữ xác nhận.']);
+        $this->checkWord($data['confirm'], self::CONFIRM);
+        PasswordGate::check($request, $request->input('password'));
+
+        return $this->exclusive(function () use ($request) {
+            if (! DemoData::exists()) {
+                return back()->with('error', 'Không còn tài khoản mẫu nào. Muốn xóa dữ liệu thì dùng phần Xóa dữ liệu.');
+            }
+            self::longTask();
+            try {
+                $backup = Backup::create(Backup::BEFORE_WIPE);
+            } catch (Throwable $e) {
+                report($e);
+
+                return back()->with('error', 'Chưa xóa gì cả: không tạo được bản sao lưu. '.($e instanceof DataException ? $e->getMessage() : ''));
+            }
+
+            try {
+                $this->wiper->clearDemo(array_keys(DemoData::ACCOUNTS), $request->user(), $backup);
+            } catch (Throwable $e) {
+                report($e);
+
+                return back()->with('error', 'Chưa xóa gì cả: có lỗi xảy ra (có thể đang có người thao tác). Thử lại sau ít phút.');
+            }
+
+            return back()->with('success', 'Đã xóa dữ liệu mẫu. Bản sao lưu trước khi xóa nằm ở phần Sao lưu.');
+        });
+    }
+
+    /**
+     * Mục đang có dữ liệu (dạng "27 khách hàng"); rỗng = web trống, tạo được dữ liệu mẫu.
+     *
+     * @param  list<array{key: string, counts: list<array{label: string, value: int}>}>  $sets
+     * @return list<string>
+     */
+    private static function blockers(array $sets): array
+    {
+        $out = [];
+        foreach ($sets as $set) {
+            if (in_array($set['key'], self::NOT_DATA, true)) {
+                continue;
+            }
+            foreach ($set['counts'] as $c) {
+                if ($c['value'] > 0) {
+                    $out[] = number_format($c['value'], 0, ',', '.').' '.$c['label'];
+                }
+            }
+        }
+
+        return array_values(array_unique($out));
+    }
+
+    /** Chữ xác nhận: không phân biệt hoa thường, có dấu hay không. */
+    private function checkWord(string $typed, string $word): void
+    {
+        if (Str::upper(Str::squish(Str::ascii($typed))) !== $word) {
+            throw ValidationException::withMessages(['confirm' => "Gõ đúng chữ {$word} để xác nhận."]);
+        }
+    }
+
+    /** Việc lâu (tạo / xóa hàng trăm chứng từ): nới giới hạn thời gian, người dùng đóng trang vẫn chạy cho xong. */
+    private static function longTask(): void
+    {
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(300);
+        }
+        ignore_user_abort(true);
+    }
+
+    /** Mỗi lúc chỉ một việc sao lưu / xóa / tạo mẫu (bấm đúp, hai máy cùng bấm). */
     private function exclusive(callable $work): RedirectResponse
     {
         $lock = Cache::lock('app-data', 600);

@@ -3,7 +3,7 @@
 namespace App\Modules\Core\Contracts;
 
 /**
- * Phần xóa dữ liệu của một module (Hệ thống → Cài đặt app → Xóa dữ liệu).
+ * Phần xóa dữ liệu của một module (Hệ thống → Dữ liệu → Xóa dữ liệu).
  * Khai ở khóa `wipe` của module.php, mỗi mục một khóa (`$set`), xem docs/modules/core.md.
  */
 interface WipesData

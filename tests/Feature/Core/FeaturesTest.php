@@ -44,6 +44,7 @@ beforeEach(function () {
     $this->pkg->items()->create(['service_id' => $this->svc->id, 'quantity' => 10]);
     $this->product = Product::create(['code' => 'SP-F1', 'name' => 'Nước suối', 'category_id' => Category::create(['name' => 'Tạp hóa', 'is_active' => true])->id, 'unit_id' => Unit::where('is_default', true)->value('id'), 'track_stock' => false, 'cost_price' => 3000]);
     ProductPrice::create(['product_id' => $this->product->id, 'price_list_id' => PriceList::where('is_default', true)->value('id'), 'price' => 10000, 'min_qty' => null]);
+    $this->withSession(passwordConfirmed()); // lưu Loại cửa hàng hỏi mật khẩu (nhớ 10 phút)
 });
 
 function ftUser(?string $role): User

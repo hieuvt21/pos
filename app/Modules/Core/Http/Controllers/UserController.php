@@ -5,6 +5,7 @@ namespace App\Modules\Core\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Core\Http\Controllers\Concerns\ManagesIdentity;
+use App\Modules\Core\Support\PasswordGate;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -61,6 +62,9 @@ class UserController extends Controller
         ], $this->identityMessages());
 
         $this->guardAdmin($request, $data['role']);
+        if ($data['role'] === 'admin') {
+            PasswordGate::ensure($request); // cấp quyền Quản trị viên: hỏi mật khẩu (nhớ 10 phút)
+        }
 
         $user = User::create([
             'name' => $data['name'],
@@ -95,6 +99,11 @@ class UserController extends Controller
 
         if ($user->is($request->user()) && $data['role'] !== $user->roles->first()?->name) {
             return back()->withErrors(['role' => 'Bạn không thể đổi vai trò của chính mình.']);
+        }
+        // Đặt lại mật khẩu người khác, cấp / bỏ quyền Quản trị viên: hỏi mật khẩu (nhớ 10 phút)
+        $resetsOther = ! empty($data['password']) && ! $user->is($request->user());
+        if ($resetsOther || ($data['role'] === 'admin') !== $user->hasRole('admin')) {
+            PasswordGate::ensure($request);
         }
 
         $user->fill([

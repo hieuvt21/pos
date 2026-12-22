@@ -76,7 +76,7 @@ return [
         ],
     ],
 
-    // Hệ thống → Cài đặt app → Xóa dữ liệu (xem Core\Support\DataWiper)
+    // Hệ thống → Dữ liệu → Xóa dữ liệu (xem Core\Support\DataWiper)
     'wipe' => [
         'attendance' => [
             'label' => 'Chấm công', 'icon' => 'pi pi-map-marker', 'order' => 70, 'handler' => AttendanceWipe::class,

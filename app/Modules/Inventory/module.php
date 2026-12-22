@@ -45,7 +45,7 @@ return [
         ],
     ],
 
-    // Hệ thống → Cài đặt app → Xóa dữ liệu (xem Core\Support\DataWiper)
+    // Hệ thống → Dữ liệu → Xóa dữ liệu (xem Core\Support\DataWiper)
     'wipe' => [
         'stock_book' => ['label' => 'Phiếu kho và số tồn', 'hidden' => true, 'with' => ['stock', 'products'], 'handler' => InventoryWipe::class],
         'stock' => [

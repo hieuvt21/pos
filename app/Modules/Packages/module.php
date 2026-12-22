@@ -63,7 +63,7 @@ return [
         ['label' => 'Gói của khách', 'icon' => 'pi pi-ticket', 'route' => 'customer_packages.index', 'match' => 'customer_packages.*', 'can' => 'customer_packages.view', 'order' => 20],
     ],
 
-    // Hệ thống → Cài đặt app → Xóa dữ liệu (xem Core\Support\DataWiper)
+    // Hệ thống → Dữ liệu → Xóa dữ liệu (xem Core\Support\DataWiper)
     'wipe' => [
         'customer_packages' => ['label' => 'Gói của khách', 'hidden' => true, 'with' => ['customers', 'services', 'sales'], 'handler' => PackageWipe::class],
     ],

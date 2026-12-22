@@ -5,10 +5,12 @@ import { useConfirm } from 'primevue/useconfirm';
 import Button from 'primevue/button';
 import ToggleSwitch from 'primevue/toggleswitch';
 import HelpTip from '@/Components/HelpTip.vue';
+import { usePasswordGate } from '@/composables/usePasswordGate';
 
 /**
  * Tab "Loại cửa hàng": chọn mẫu (Spa, Bán lẻ) thì các công tắc chạy theo mẫu; gạt một công tắc thì thành "Tùy chỉnh".
  * Tắt tính năng chỉ ẩn và chặn, không xóa dữ liệu; đang có dữ liệu dùng dở thì hỏi lại trước khi lưu.
+ * Lưu cần nhập mật khẩu (nhớ 10 phút, quyết định #124).
  */
 const props = defineProps({
     // { store_type, types: [{ key, label, icon, hint, flags }], items: [{ key, label, help, on, in_use: [{ label, count }] }] }
@@ -16,6 +18,7 @@ const props = defineProps({
 });
 
 const confirm = useConfirm();
+const { guard } = usePasswordGate();
 const form = useForm({
     store_type: props.features.store_type,
     flags: Object.fromEntries(props.features.items.map((i) => [i.key, i.on])),
@@ -33,7 +36,12 @@ function toggle(key, value) {
 const turningOff = computed(() => props.features.items.filter((i) => i.on && !form.flags[i.key]));
 const dirty = computed(() => form.store_type !== props.features.store_type || props.features.items.some((i) => i.on !== form.flags[i.key]));
 
-const send = () => form.put(route('store.features'), { preserveScroll: true, preserveState: true });
+const send = () =>
+    guard(() => form.put(route('store.features'), { preserveScroll: true, preserveState: true }), {
+        header: 'Lưu loại cửa hàng',
+        message: 'Đổi loại cửa hàng, bật hoặc tắt tính năng ảnh hưởng tới mọi người dùng app.',
+        acceptLabel: 'Lưu',
+    });
 function save() {
     const inUse = turningOff.value.flatMap((i) => i.in_use.map((u) => `${u.count} ${u.label}`));
     if (!inUse.length) {

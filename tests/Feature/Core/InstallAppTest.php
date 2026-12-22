@@ -224,18 +224,18 @@ it('mọi trang có danh sách app riêng người dùng được dùng (pwaApps
         ->assertInertia(fn (Assert $p) => $p->where('pwaApps', []));
 });
 
-it('menu Hệ thống: Thông báo, Giao diện, Thiết lập cửa hàng, Người dùng, Vai trò, Hạng thành viên, Cài đặt app', function () {
+it('menu Hệ thống: Thông báo, Giao diện, Thiết lập cửa hàng, Người dùng, Vai trò, Hạng thành viên, Cài đặt app, Dữ liệu', function () {
     $admin = User::where('username', 'admin')->first();
     $group = collect(app(ModuleRegistry::class)->navigation($admin))->firstWhere('label', 'Hệ thống');
 
     expect(collect($group['items'])->pluck('label')->all())->toBe([
-        'Thông báo', 'Giao diện', 'Thiết lập cửa hàng', 'Người dùng', 'Vai trò & quyền', 'Hạng thành viên', 'Cài đặt app',
+        'Thông báo', 'Giao diện', 'Thiết lập cửa hàng', 'Người dùng', 'Vai trò & quyền', 'Hạng thành viên', 'Cài đặt app', 'Dữ liệu',
     ]);
 
     // Nhân viên không có quyền cài đặt vẫn thấy Cài đặt app
     $cashierItems = collect(app(ModuleRegistry::class)->navigation($this->cashier))
         ->firstWhere('label', 'Hệ thống')['items'];
-    expect(collect($cashierItems)->pluck('label')->all())->toContain('Cài đặt app');
+    expect(collect($cashierItems)->pluck('label')->all())->toContain('Cài đặt app')->not->toContain('Dữ liệu');
 });
 
 it('mở app Chấm công khi chưa đăng nhập: bật sẵn ghi nhớ, đăng nhập xong về trang chấm công', function () {

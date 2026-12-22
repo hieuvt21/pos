@@ -34,7 +34,7 @@ beforeEach(function () {
 
 afterEach(fn () => File::deleteDirectory($this->public));
 
-/** Dữ liệu mẫu của mọi module (pos:demo không tạo chấm công, thông báo nên thêm tay). */
+/** Dữ liệu mẫu của mọi module (pos:demo không tạo thông báo; thêm tay vài dòng chấm công, chốt công, thông báo). */
 function dwSeed(): void
 {
     test()->artisan('pos:demo', ['--password' => 'demo-123', '--days' => 4])->assertSuccessful();
@@ -55,7 +55,7 @@ function dwCounts(): array
 
 function dwWipe(array $items, string $confirm = 'XOA', string $password = 'mat-khau-1')
 {
-    return test()->actingAs(test()->admin)->from(route('apps.index'))
+    return test()->actingAs(test()->admin)->from(route('app-data.index'))
         ->post(route('app-data.wipe'), ['items' => $items, 'confirm' => $confirm, 'password' => $password]);
 }
 
@@ -73,17 +73,20 @@ it('tìm ra mọi bảng của app từ file migration, bảng con trước bả
     }
 });
 
-it('chỉ quản trị viên thấy phần Xóa dữ liệu và gọi được', function () {
+it('chỉ quản trị viên thấy trang Dữ liệu và gọi được', function () {
     $manager = User::factory()->create();
     $manager->assignRole('manager');
 
-    $this->actingAs($manager)->get(route('apps.index'))->assertOk()->assertInertia(fn (Assert $p) => $p->where('data', null));
+    $this->actingAs($manager)->get(route('app-data.index'))->assertForbidden();
+    $this->actingAs($manager)->get(route('apps.index'))->assertOk() // Cài đặt app vẫn mở cho mọi người (cài app)
+        ->assertInertia(fn (Assert $p) => $p->missing('data')->where('navigation', fn ($nav) => ! in_array('app-data.index', collect($nav)->pluck('items')->flatten(1)->pluck('route')->all(), true)));
     $this->actingAs($manager)->post(route('app-data.wipe'), ['items' => ['all'], 'confirm' => 'XOA TAT CA', 'password' => 'password'])->assertForbidden();
     $this->actingAs($manager)->post(route('app-data.backups.store'))->assertForbidden();
     $this->actingAs($manager)->get(route('app-data.backups.download', 'pos-20261218-101500-thu-cong.zip'))->assertForbidden();
 
-    $this->actingAs($this->admin)->get(route('apps.index'))->assertOk()
-        ->assertInertia(fn (Assert $p) => $p->component('Apps/Index')->has('data.sets')->where('data.confirm.all', 'XOA TAT CA'));
+    $this->actingAs($this->admin)->get(route('app-data.index'))->assertOk()
+        ->assertInertia(fn (Assert $p) => $p->component('Data/Index')->has('data.sets')->where('data.confirm.all', 'XOA TAT CA')
+            ->where('navigation', fn ($nav) => in_array('app-data.index', collect($nav)->pluck('items')->flatten(1)->pluck('route')->all(), true)));
 });
 
 it('sai mật khẩu hoặc sai chữ xác nhận thì không xóa, không sao lưu', function () {
@@ -135,7 +138,7 @@ it('xóa khách: hóa đơn vẫn còn tên khách, gỡ liên kết, có bản 
     dwSeed();
     $sale = Sale::whereNotNull('customer_id')->first();
 
-    dwWipe(['customers'], ' xóa ')->assertRedirect(route('apps.index'))->assertSessionHas('success');
+    dwWipe(['customers'], ' xóa ')->assertRedirect(route('app-data.index'))->assertSessionHas('success');
 
     expect(DB::table('customers')->count())->toBe(0)
         ->and($sale->fresh()->customer_id)->toBeNull()
@@ -145,7 +148,7 @@ it('xóa khách: hóa đơn vẫn còn tên khách, gỡ liên kết, có bản 
 
     $backup = Backup::all();
     expect($backup)->toHaveCount(1)->and($backup[0]['kind'])->toBe(Backup::BEFORE_WIPE);
-    $this->actingAs($this->admin)->get(route('apps.index'))
+    $this->actingAs($this->admin)->get(route('app-data.index'))
         ->assertInertia(fn (Assert $p) => $p->where('data.history.0.text', 'Xóa dữ liệu: Khách hàng')->where('data.history.0.by', $this->admin->name));
     $this->get(route('sales.index'))->assertOk();
     $this->get(route('dashboard'))->assertOk();

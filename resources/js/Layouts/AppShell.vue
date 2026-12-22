@@ -10,6 +10,7 @@ import Toast from 'primevue/toast';
 import InstallAppBanner from '@/Components/InstallAppBanner.vue';
 import InstallAppHelp from '@/Components/InstallAppHelp.vue';
 import NotificationBell from '@/Components/NotificationBell.vue';
+import PasswordGateDialog from '@/Components/PasswordGateDialog.vue';
 import SidebarNav from '@/Components/SidebarNav.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import { PREFETCH_FOR, useAppCache } from '@/composables/useAppCache';
@@ -207,6 +208,8 @@ watch(
 
         <Toast position="top-right" />
         <ConfirmDialog />
+        <!-- Hỏi mật khẩu trước thao tác quan trọng (usePasswordGate) -->
+        <PasswordGateDialog />
         <InstallAppHelp />
     </div>
 </template>

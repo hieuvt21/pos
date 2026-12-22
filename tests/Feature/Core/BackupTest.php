@@ -27,7 +27,7 @@ beforeEach(function () {
     $this->artisan('pos:sync');
     $this->admin = User::where('username', 'admin')->first();
     $this->admin->forceFill(['must_change_password' => false])->save();
-    $this->actingAs($this->admin);
+    $this->actingAs($this->admin)->withSession(passwordConfirmed()); // tải, xóa bản sao lưu, Drive hỏi mật khẩu (nhớ 10 phút)
 });
 
 afterEach(fn () => File::deleteDirectory($this->public));

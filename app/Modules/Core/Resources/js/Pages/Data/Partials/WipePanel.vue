@@ -10,7 +10,7 @@ import FieldLabel from '@/Components/FieldLabel.vue';
 import HelpTip from '@/Components/HelpTip.vue';
 
 /*
- * Cài đặt app > Xóa dữ liệu (chỉ quản trị viên). Chọn mục → hộp xác nhận liệt kê đúng những gì sẽ mất
+ * Hệ thống → Dữ liệu > Xóa dữ liệu (chỉ quản trị viên). Chọn mục → hộp xác nhận liệt kê đúng những gì sẽ mất
  * (kể cả phần xóa kèm) → gõ chữ xác nhận + mật khẩu. Server tự sao lưu trước khi xóa.
  */
 const props = defineProps({

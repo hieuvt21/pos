@@ -3,6 +3,8 @@
 namespace App\Modules\Core\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Core\Support\PasswordGate;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -60,5 +62,13 @@ class PasswordController extends Controller
         }
 
         return back();
+    }
+
+    /** Hộp hỏi mật khẩu trước thao tác quan trọng (`usePasswordGate`): đúng thì 10 phút sau không hỏi lại trên máy này. */
+    public function confirm(Request $request): JsonResponse
+    {
+        PasswordGate::check($request, $request->input('password'));
+
+        return response()->json(['ok' => true, 'fresh' => PasswordGate::remaining($request)]);
     }
 }

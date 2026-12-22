@@ -52,7 +52,7 @@ return [
         ['label' => 'POS', 'icon' => 'pi pi-desktop', 'route' => 'pos.index', 'match' => 'pos.*', 'can' => 'sales.pos', 'order' => 10, 'dark' => true],
     ],
 
-    // Hệ thống → Cài đặt app → Xóa dữ liệu (xem Core\Support\DataWiper)
+    // Hệ thống → Dữ liệu → Xóa dữ liệu (xem Core\Support\DataWiper)
     'wipe' => [
         'sale_links' => ['label' => 'Liên kết gói trên hóa đơn', 'hidden' => true, 'with' => ['customer_packages'], 'handler' => SalesWipe::class],
         'sale_customers' => ['label' => 'Liên kết khách trên phiếu trả', 'hidden' => true, 'with' => ['customers'], 'handler' => SalesWipe::class],

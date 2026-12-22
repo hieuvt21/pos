@@ -7,11 +7,11 @@ import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
 import InputText from 'primevue/inputtext';
 import Tag from 'primevue/tag';
-import { useConfirm } from 'primevue/useconfirm';
 import AppDialog from '@/Components/AppDialog.vue';
 import ViewSwitch from '@/Components/ViewSwitch.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useListView } from '@/composables/useListView';
+import { usePasswordGate } from '@/composables/usePasswordGate';
 import { roleLabel, roleSeverity } from '@/utils/labels';
 import FieldLabel from '@/Components/FieldLabel.vue';
 
@@ -21,7 +21,8 @@ defineProps({
     groups: { type: Array, default: () => [] },
 });
 
-const confirm = useConfirm();
+// Sửa, xóa vai trò: hỏi mật khẩu (nhớ 10 phút, quyết định #124)
+const { guard, confirmImportant } = usePasswordGate();
 const { view, canSwitch, showTable } = useListView('roles');
 const dialog = ref(false);
 const editing = ref(null);
@@ -64,22 +65,24 @@ function submit() {
             form.reset();
         },
     };
-    if (editing.value) {
-        form.put(route('roles.update', editing.value.id), options);
+    const target = editing.value;
+    if (target) {
+        guard(() => form.put(route('roles.update', target.id), options), {
+            header: 'Sửa vai trò',
+            message: `Đổi quyền của vai trò "${roleLabel(target.name)}" áp dụng ngay cho mọi người giữ vai trò này.`,
+            acceptLabel: 'Lưu',
+        });
     } else {
         form.post(route('roles.store'), options);
     }
 }
 
 function remove(role) {
-    confirm.require({
+    confirmImportant({
         header: 'Xóa vai trò',
         message: `Xóa vai trò "${roleLabel(role.name)}"?`,
-        icon: 'pi pi-exclamation-triangle',
-        rejectLabel: 'Hủy',
         acceptLabel: 'Xóa',
-        rejectProps: { severity: 'secondary', outlined: true },
-        acceptProps: { severity: 'danger' },
+        danger: true,
         accept: () => router.delete(route('roles.destroy', role.id), { preserveScroll: true }),
     });
 }

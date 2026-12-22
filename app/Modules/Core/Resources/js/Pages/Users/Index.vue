@@ -10,7 +10,6 @@ import InputText from 'primevue/inputtext';
 import Password from 'primevue/password';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
-import { useConfirm } from 'primevue/useconfirm';
 import AppDialog from '@/Components/AppDialog.vue';
 import AppPaginator from '@/Components/AppPaginator.vue';
 import AvatarPicker from '@/Components/AvatarPicker.vue';
@@ -20,6 +19,7 @@ import UserAvatar from '@/Components/UserAvatar.vue';
 import ViewSwitch from '@/Components/ViewSwitch.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useListView } from '@/composables/useListView';
+import { usePasswordGate } from '@/composables/usePasswordGate';
 import { usePermission } from '@/composables/usePermission';
 import { useUniqueCheck } from '@/composables/useUniqueCheck';
 import { formatPhone } from '@/utils/phone';
@@ -33,7 +33,8 @@ const props = defineProps({
 });
 
 const { can, isAdmin, user: me } = usePermission();
-const confirm = useConfirm();
+// Xóa người dùng, đặt lại mật khẩu người khác, cấp / bỏ quyền Quản trị viên: hỏi mật khẩu (nhớ 10 phút, quyết định #124)
+const { guard, confirmImportant } = usePasswordGate();
 
 /* ---------- Danh sách / thẻ, tìm kiếm, phân trang (ít người nên lọc ngay trên trình duyệt) ---------- */
 const { view, canSwitch, showTable } = useListView('users');
@@ -134,25 +135,38 @@ function submit() {
             form.reset();
         },
     };
-    // Sửa người dùng gửi dạng multipart nên dùng _method=put
-    form.transform((data) => (editing.value ? { ...data, _method: 'put' } : data));
+    const target = editing.value;
+    const send = () => {
+        // Sửa người dùng gửi dạng multipart nên dùng _method=put
+        form.transform((data) => (target ? { ...data, _method: 'put' } : data));
+        form.post(target ? route('users.update', target.id) : route('users.store'), options);
+    };
 
-    if (editing.value) {
-        form.post(route('users.update', editing.value.id), options);
-    } else {
-        form.post(route('users.store'), options);
+    const toAdmin = form.role === 'admin';
+    const adminChange = target ? toAdmin !== (target.role === 'admin') : toAdmin;
+    const resetsOther = !!(target && form.password && !isSelf(target));
+    if (!adminChange && !resetsOther) {
+        send();
+        return;
     }
+    const name = form.name.trim() || target?.name || '';
+    guard(send, {
+        header: adminChange ? (toAdmin ? 'Cấp quyền Quản trị viên' : 'Bỏ quyền Quản trị viên') : 'Đặt lại mật khẩu',
+        message: adminChange
+            ? toAdmin
+                ? `"${name}" sẽ có toàn quyền trong app, kể cả xóa dữ liệu.`
+                : `"${name}" sẽ không còn quyền Quản trị viên.`
+            : `Đặt mật khẩu mới cho "${name}". Người này phải đổi mật khẩu ở lần đăng nhập tới.`,
+        acceptLabel: 'Lưu',
+    });
 }
 
 function remove(u) {
-    confirm.require({
+    confirmImportant({
         header: 'Xóa người dùng',
         message: `Xóa tài khoản "${u.name}"? Thao tác này không thể hoàn tác.`,
-        icon: 'pi pi-exclamation-triangle',
-        rejectLabel: 'Hủy',
         acceptLabel: 'Xóa',
-        rejectProps: { severity: 'secondary', outlined: true },
-        acceptProps: { severity: 'danger' },
+        danger: true,
         accept: () => router.delete(route('users.destroy', u.id), { preserveScroll: true }),
     });
 }

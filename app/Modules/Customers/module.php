@@ -27,7 +27,7 @@ return [
         ],
     ],
 
-    // Hệ thống → Cài đặt app → Xóa dữ liệu (xem Core\Support\DataWiper)
+    // Hệ thống → Dữ liệu → Xóa dữ liệu (xem Core\Support\DataWiper)
     'wipe' => [
         'customer_debts' => ['label' => 'Công nợ và chi tiêu của khách', 'hidden' => true, 'with' => ['customers', 'sales'], 'handler' => CustomerWipe::class],
         'customers' => [

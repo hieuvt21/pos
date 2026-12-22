@@ -49,7 +49,7 @@ return [
         ],
     ],
 
-    // Hệ thống → Cài đặt app → Xóa dữ liệu (xem Core\Support\DataWiper)
+    // Hệ thống → Dữ liệu → Xóa dữ liệu (xem Core\Support\DataWiper)
     'wipe' => [
         'services' => [
             'label' => 'Dịch vụ', 'icon' => 'pi pi-briefcase', 'order' => 30, 'handler' => ServiceWipe::class,

@@ -33,7 +33,7 @@ return [
         ],
     ],
 
-    // Hệ thống → Cài đặt app → Xóa dữ liệu (xem Core\Support\DataWiper)
+    // Hệ thống → Dữ liệu → Xóa dữ liệu (xem Core\Support\DataWiper)
     'wipe' => [
         'products' => [
             'label' => 'Sản phẩm', 'icon' => 'pi pi-box', 'order' => 20, 'handler' => CatalogWipe::class,
