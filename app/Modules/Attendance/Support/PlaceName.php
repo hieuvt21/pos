@@ -2,16 +2,21 @@
 
 namespace App\Modules\Attendance\Support;
 
-use App\Modules\Attendance\Models\AttendanceRecord;
-use App\Modules\Core\Models\Setting;
-
 /**
- * Tên nơi công tác rút gọn từ địa chỉ đã tra (phần Diễn giải của Bảng công, quyết định #97):
- * khác tỉnh / thành với cửa hàng thì ghi tỉnh / thành ("Phú Thọ"), cùng tỉnh thì ghi phường / xã ("Phường Bến Thành").
+ * Nơi công tác ghi ở phần Diễn giải của Bảng công (quyết định #97, #123): tên đường + phường / xã + tỉnh / thành,
+ * bỏ số nhà ("Phố Đinh Tiên Hoàng, Phường Hoàn Kiếm, Hà Nội") để các ngày đi cùng một chỗ vẫn gộp một dòng.
  * Không gọi ra ngoài: chỉ dùng địa chỉ đã lưu.
  */
 final class PlaceName
 {
+    /** Phần có số nhà đứng đầu: "79 Phố X", "12A/3 Lê Lợi", "Số 5 Nguyễn Tất Thành" -> phần sau số nhà. */
+    private const NUMBERED = '/^(?:số(?:\s+nhà)?\s+)?\d+[a-z]?(?:[\/\-]\d+[a-z]?)*\s+(\S.*)$/iu';
+
+    /** Phần là tên đường (hoặc thôn, xóm… ở nơi không có tên đường). */
+    private const STREET = '/^(?:(?:đường|phố|ngõ|ngách|hẻm|kiệt|đại lộ|quốc lộ|tỉnh lộ|hương lộ|thôn|xóm|ấp|bản|khu phố|tổ dân phố|tổ)\s+\S|ql\s*\d)/iu';
+
+    private const WARD = '/^(?:phường|xã|thị trấn|đặc khu)\s+/iu';
+
     /** "79 Phố X, Phường Hoàn Kiếm, Thành phố Hà Nội" -> "Hà Nội" (phần cuối địa chỉ, bỏ "Tỉnh" / "Thành phố"). */
     public static function province(?string $address): ?string
     {
@@ -29,48 +34,52 @@ final class PlaceName
         };
     }
 
-    /** Phường / xã trong địa chỉ; địa chỉ không ghi thì lấy phần ngay trước tỉnh / thành. */
-    public static function ward(?string $address): ?string
+    /**
+     * Tên đường, phường / xã, tỉnh / thành (thiếu phần nào thì bỏ phần đó); null = không có địa chỉ.
+     * - Đường: phần có số nhà gần phường nhất (bỏ số nhà), không có thì phần đầu tiên là đường / phố / ngõ / thôn…
+     *   Không nhận ra thì không ghi (thường là tên quán, tòa nhà: mỗi lần chấm một khác).
+     * - Phường / xã: phần ghi "Phường", "Xã"…; địa chỉ không ghi thì lấy phần ngay trước tỉnh.
+     */
+    public static function full(?string $address): ?string
     {
         $parts = self::parts($address);
-        foreach (array_reverse($parts) as $part) {
-            if (preg_match('/^(phường|xã|thị trấn|đặc khu)\s+/iu', $part)) {
-                return $part;
-            }
-        }
-
-        return count($parts) >= 2 ? $parts[count($parts) - 2] : null;
-    }
-
-    /** Tên nơi gọn để ghi Diễn giải; null = không có địa chỉ. */
-    public static function short(?string $address, ?string $shopProvince): ?string
-    {
-        if (self::parts($address) === []) {
+        if ($parts === []) {
             return null;
         }
         $province = self::province($address);
-        if ($province === null) {
-            return trim((string) $address);
+        $rest = $province !== null ? array_slice($parts, 0, -1) : $parts;
+
+        $wardAt = null;
+        foreach (array_reverse($rest, true) as $i => $part) {
+            if (preg_match(self::WARD, $part)) {
+                $wardAt = $i;
+                break;
+            }
         }
-        if ($shopProvince === null) { // chưa biết tỉnh của cửa hàng: ghi đủ phường / xã và tỉnh
-            return implode(', ', array_unique(array_filter([self::ward($address), $province])));
+        $before = $wardAt !== null ? array_slice($rest, 0, $wardAt, true) : $rest;
+
+        [$street, $streetAt] = [null, null];
+        foreach (array_reverse($before, true) as $i => $part) {
+            if (preg_match(self::NUMBERED, $part, $m)) {
+                [$street, $streetAt] = [$m[1], $i];
+                break;
+            }
+        }
+        if ($street === null) {
+            foreach ($before as $i => $part) {
+                if (preg_match(self::STREET, $part)) {
+                    [$street, $streetAt] = [$part, $i];
+                    break;
+                }
+            }
+        }
+        if ($wardAt === null && $rest !== [] && array_key_last($rest) !== $streetAt) {
+            $wardAt = array_key_last($rest);
         }
 
-        return mb_strtolower($province) === mb_strtolower($shopProvince) ? (self::ward($address) ?? $province) : $province;
-    }
+        $out = array_values(array_unique(array_filter([$street, $wardAt !== null ? $rest[$wardAt] : null, $province])));
 
-    /**
-     * Tỉnh / thành của cửa hàng: theo địa chỉ lượt chấm tại cửa hàng gần nhất (cùng nguồn tra nên cùng cách viết),
-     * không có thì theo tọa độ cửa hàng đã tra, rồi tới địa chỉ cửa hàng ở Cài đặt.
-     */
-    public static function shopProvince(): ?string
-    {
-        $s = AttendanceSettings::get();
-        $office = AttendanceRecord::where('in_place', AttendanceRecord::OFFICE)->whereNotNull('in_address')->latest('id')->value('in_address');
-
-        return self::province($office)
-            ?? self::province(Geocoder::cached($s['lat'], $s['lng']))
-            ?? self::province((string) (Setting::storeInfo()['address'] ?? ''));
+        return $out !== [] ? implode(', ', $out) : null;
     }
 
     /** @return list<string> */

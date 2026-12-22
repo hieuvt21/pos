@@ -60,31 +60,38 @@ function tsRow(string $name): array
     return collect(app(AttendanceReport::class)->month('2026-12')['rows'])->firstWhere('name', $name);
 }
 
-/** "03: Công tác tại Phú Thọ". */
+/** "03: Công tác tại Đường Hùng Vương, Phường Việt Trì, Phú Thọ". */
 function tsNotes(string $name): array
 {
     return array_map(fn (array $n) => $n['days'].': '.$n['text'], tsRow($name)['notes']);
 }
 
-it('tên nơi công tác: khác tỉnh ghi tỉnh, cùng tỉnh ghi phường / xã, nhận cả địa chỉ kiểu Google', function () {
+it('nơi công tác: tên đường + phường / xã + tỉnh, bỏ số nhà; nhận cả địa chỉ kiểu Google', function () {
     expect(PlaceName::province(TS_PHUTHO))->toBe('Phú Thọ')
         ->and(PlaceName::province('12 Lê Lợi, Bến Nghé, Quận 1, Hồ Chí Minh, Việt Nam'))->toBe('Hồ Chí Minh')
         ->and(PlaceName::province('12 Lê Lợi, Bến Nghé, TP. HCM'))->toBe('Hồ Chí Minh')
         ->and(PlaceName::province('12 Lê Lợi'))->toBeNull()
         ->and(PlaceName::province(null))->toBeNull()
-        ->and(PlaceName::short(TS_PHUTHO, 'Hồ Chí Minh'))->toBe('Phú Thọ')
-        ->and(PlaceName::short(TS_Q3, 'Hồ Chí Minh'))->toBe('Phường Xuân Hòa')
-        ->and(PlaceName::short('12 Lê Lợi, Bến Nghé, Quận 1, Hồ Chí Minh', 'Hồ Chí Minh'))->toBe('Quận 1')
-        ->and(PlaceName::short(TS_PHUTHO, null))->toBe('Phường Việt Trì, Phú Thọ') // chưa biết tỉnh cửa hàng
-        ->and(PlaceName::short('12 Lê Lợi', 'Hồ Chí Minh'))->toBe('12 Lê Lợi')
-        ->and(PlaceName::short(null, 'Hồ Chí Minh'))->toBeNull();
+        ->and(PlaceName::full(TS_PHUTHO))->toBe('Đường Hùng Vương, Phường Việt Trì, Phú Thọ')
+        ->and(PlaceName::full(TS_Q3))->toBe('Võ Văn Tần, Phường Xuân Hòa, Hồ Chí Minh')
+        ->and(PlaceName::full('79 Phố Đinh Tiên Hoàng, Phường Hoàn Kiếm, Hà Nội'))->toBe('Phố Đinh Tiên Hoàng, Phường Hoàn Kiếm, Hà Nội')
+        ->and(PlaceName::full('Số 5 Nguyễn Tất Thành, Phường Nông Trang, Tỉnh Phú Thọ'))->toBe('Nguyễn Tất Thành, Phường Nông Trang, Phú Thọ')
+        // tên quán / chợ trước tên đường: bỏ (mỗi lần chấm một khác)
+        ->and(PlaceName::full('Chợ Bến Thành, 12A/3 Lê Lợi, Phường Bến Thành, Thành phố Hồ Chí Minh'))->toBe('Lê Lợi, Phường Bến Thành, Hồ Chí Minh')
+        ->and(PlaceName::full('Thôn Đông, Xã Tân Lập, Tỉnh Phú Thọ'))->toBe('Thôn Đông, Xã Tân Lập, Phú Thọ') // nơi không có tên đường
+        ->and(PlaceName::full('Phường Việt Trì, Tỉnh Phú Thọ'))->toBe('Phường Việt Trì, Phú Thọ')
+        ->and(PlaceName::full('12 Lê Lợi, Bến Nghé, Quận 1, Hồ Chí Minh, Việt Nam'))->toBe('Lê Lợi, Quận 1, Hồ Chí Minh') // không ghi "Phường": phần trước tỉnh
+        ->and(PlaceName::full('12 Lê Lợi, TP. HCM'))->toBe('Lê Lợi, Hồ Chí Minh')
+        ->and(PlaceName::full('12 Lê Lợi'))->toBe('Lê Lợi')
+        ->and(PlaceName::full(' , '))->toBeNull()
+        ->and(PlaceName::full(null))->toBeNull();
 });
 
-it('diễn giải công tác: gộp các ngày liền nhau cùng nơi (ngày nghỉ xen giữa vẫn liền), khác nơi hoặc đi làm tại cửa hàng thì tách', function () {
-    tsDay($this->other, 1, ['in_address' => 'Chợ Bến Thành, Phường Bến Thành, Thành phố Hồ Chí Minh']); // tỉnh của cửa hàng
+it('diễn giải công tác: gộp các ngày liền nhau cùng đường (khác số nhà, ngày nghỉ xen giữa vẫn liền), khác đường hoặc đi làm tại cửa hàng thì tách', function () {
+    tsDay($this->other, 1, ['in_address' => 'Chợ Bến Thành, Phường Bến Thành, Thành phố Hồ Chí Minh']); // tại cửa hàng: không ghi
 
     tsAway($this->cashier, 1, TS_PHUTHO);
-    tsAway($this->cashier, 2, 'Số 5 Nguyễn Tất Thành, Phường Nông Trang, Tỉnh Phú Thọ'); // khác phường, cùng tỉnh: vẫn gộp
+    tsAway($this->cashier, 2, '25 Đường Hùng Vương, Phường Việt Trì, Tỉnh Phú Thọ'); // khác số nhà: vẫn gộp
     tsAway($this->cashier, 3, TS_PHUTHO);
     tsDay($this->cashier, 4);
     tsAway($this->cashier, 5, TS_Q3);      // thứ Bảy
@@ -94,13 +101,18 @@ it('diễn giải công tác: gộp các ngày liền nhau cùng nơi (ngày ngh
     tsAway($this->cashier, 10, TS_PHUTHO);
     tsAway($this->cashier, 11, null);      // không có địa chỉ
     tsAway($this->cashier, 12, TS_PHUTHO, ['status' => 'rejected']); // bị từ chối: không ghi
+    tsAway($this->cashier, 14, 'Số 5 Nguyễn Tất Thành, Phường Nông Trang, Tỉnh Phú Thọ');
+    tsAway($this->cashier, 15, TS_PHUTHO, ['check_out_at' => '2026-12-15 17:00:00', 'out_place' => 'away', // vào, ra ở hai chỗ
+        'out_address' => 'Số 5 Nguyễn Tất Thành, Phường Nông Trang, Tỉnh Phú Thọ', 'out_distance' => 85000]);
 
     expect(tsNotes('Thu ngân Lan'))->toBe([
-        '01 - 03: Công tác tại Phú Thọ',
-        '05 - 07: Công tác tại Phường Xuân Hòa',
-        '08: Công tác tại Phú Thọ',
-        '10: Công tác tại Phú Thọ',
+        '01 - 03: Công tác tại Đường Hùng Vương, Phường Việt Trì, Phú Thọ',
+        '05 - 07: Công tác tại Võ Văn Tần, Phường Xuân Hòa, Hồ Chí Minh',
+        '08: Công tác tại Đường Hùng Vương, Phường Việt Trì, Phú Thọ',
+        '10: Công tác tại Đường Hùng Vương, Phường Việt Trì, Phú Thọ',
         '11: Công tác, cách cửa hàng 85 km',
+        '14: Công tác tại Nguyễn Tất Thành, Phường Nông Trang, Phú Thọ',
+        '15: Công tác tại Đường Hùng Vương, Phường Việt Trì, Phú Thọ; Nguyễn Tất Thành, Phường Nông Trang, Phú Thọ',
     ])->and(tsNotes('Thu ngân Mai'))->toBe([]) // không có gì để ghi: không có ô diễn giải
         ->and(tsRow('Thu ngân Lan')['notes'][0])->toMatchArray(['from' => 1, 'to' => 3, 'kind' => 'away']);
 });
@@ -230,7 +242,7 @@ it('Excel giống trang Bảng công: một sheet có Tổng hợp, Chi tiết t
         ->and($cell(20)->getValue())->toBeNull();
 
     // 3. Diễn giải: mỗi người một dòng; chữ người dùng nhập không thành công thức
-    expect($rows[$note - 1][1])->toBe('01 - 02: Công tác tại Phường Việt Trì, Phú Thọ; 07: Xin thêm công vào 08:00, lý do: =1+1 (chờ duyệt)')
+    expect($rows[$note - 1][1])->toBe('01 - 02: Công tác tại Đường Hùng Vương, Phường Việt Trì, Phú Thọ; 07: Xin thêm công vào 08:00, lý do: =1+1 (chờ duyệt)')
         ->and($cell(1, $note)->isFormula())->toBeFalse();
 
     // Khổ in

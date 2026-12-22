@@ -187,7 +187,6 @@ class AttendanceReport
         $yesterday = now()->subDay()->toDateString();
 
         $locks = $this->locks->forMonth($ym, array_column($staff, 'id'));
-        $shop = $records->contains(fn (AttendanceRecord $r) => $r->place === AttendanceRecord::AWAY) ? PlaceName::shopProvince() : null;
 
         $rows = [];
         foreach ($staff as $s) {
@@ -196,11 +195,11 @@ class AttendanceReport
             $mine = $byUser->get($s['id'], collect());
             $asks = $requests->get($s['id'], collect());
             $rows[] = $this->summarize($s, $mine, $asks->filter(fn (CorrectionRequest $q) => $q->isPending()), $dayList, $absentFrom, $yesterday)
-                + ['lock' => $locks->get($s['id'])?->present(), 'notes' => $this->notes($mine, $asks, $dayList, $shop)]; // chốt công: null = chưa từng chốt
+                + ['lock' => $locks->get($s['id'])?->present(), 'notes' => $this->notes($mine, $asks, $dayList)]; // chốt công: null = chưa từng chốt
         }
         foreach ($records->whereNull('user_id')->groupBy('user_name') as $name => $list) {
             $rows[] = $this->summarize(['id' => null, 'name' => (string) $name, 'avatar_url' => null, 'mode' => $list->first()->mode, 'tracked' => false], $list, collect(), $dayList, '9999-12-31', $yesterday)
-                + ['lock' => null, 'notes' => $this->notes($list, collect(), $dayList, $shop)];
+                + ['lock' => null, 'notes' => $this->notes($list, collect(), $dayList)];
         }
 
         return [
@@ -352,7 +351,7 @@ class AttendanceReport
      * @param  list<array{day: int, date: string, closed: bool}>  $days
      * @return list<array{days: string, from: int, to: int, kind: string, status: ?string, text: string}>
      */
-    private function notes(Collection $records, Collection $requests, array $days, ?string $shop): array
+    private function notes(Collection $records, Collection $requests, array $days): array
     {
         $valid = $records->reject(fn (AttendanceRecord $r) => $r->isRejected());
         $byDay = $valid->groupBy(fn (AttendanceRecord $r) => $r->work_date->day);
@@ -364,7 +363,7 @@ class AttendanceReport
         $run = null; // đợt công tác đang gộp: [từ ngày, đến ngày, nội dung]
         foreach ($days as $d) {
             $list = $byDay->get($d['day'], collect());
-            $text = $this->awayText($list->where('place', AttendanceRecord::AWAY), $shop);
+            $text = $this->awayText($list->where('place', AttendanceRecord::AWAY));
             if ($text !== null && $run !== null && $run[2] === $text) {
                 $run[1] = $d['day'];
 
@@ -420,11 +419,12 @@ class AttendanceReport
     }
 
     /**
-     * "Công tác tại Phú Thọ" từ các lượt công tác của một ngày; không có địa chỉ thì "Công tác, cách cửa hàng 12 km"; null = không công tác.
+     * "Công tác tại Đường Hùng Vương, Phường Việt Trì, Phú Thọ" từ các lượt công tác của một ngày (vào, ra ở hai chỗ thì ghi cả hai,
+     * cách nhau ";"); không có địa chỉ thì "Công tác, cách cửa hàng 12 km"; null = không công tác.
      *
      * @param  Collection<int, AttendanceRecord>  $away
      */
-    private function awayText(Collection $away, ?string $shop): ?string
+    private function awayText(Collection $away): ?string
     {
         if ($away->isEmpty()) {
             return null;
@@ -436,14 +436,14 @@ class AttendanceReport
                 if ($r->{$p.'_place'} !== AttendanceRecord::AWAY) {
                     continue;
                 }
-                $names[] = PlaceName::short($r->{$p.'_address'}, $shop);
+                $names[] = PlaceName::full($r->{$p.'_address'});
                 $far = max($far, $r->{$p.'_distance'});
             }
         }
         $names = array_unique(array_filter($names));
 
         return match (true) {
-            $names !== [] => 'Công tác tại '.implode(', ', $names),
+            $names !== [] => 'Công tác tại '.implode('; ', $names),
             // Làm tròn km để các ngày cùng chỗ gộp được với nhau
             $far !== null => 'Công tác, cách cửa hàng '.($far >= 1000 ? round($far / 1000).' km' : Geo::label((int) $far)),
             default => 'Công tác',
