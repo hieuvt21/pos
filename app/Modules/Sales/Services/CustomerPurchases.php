@@ -49,6 +49,7 @@ class CustomerPurchases
             'paid' => max(0, $s->paid_total - $s->change_amount),
             'lines' => $s->lines->map(fn (SaleLine $l) => [
                 'name' => $l->item_name,
+                'options' => $l->optionsText(),
                 'unit' => $l->unit_name,
                 'quantity' => $l->quantity,
                 'unit_price' => $l->unit_price,

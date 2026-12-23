@@ -96,6 +96,7 @@ const severity = (s) => (s === 'completed' ? 'success' : 'warn');
                     <li v-for="(l, i) in sale.lines" :key="i">
                         <div>
                             <strong>{{ l.name }}</strong>
+                            <span v-if="l.options" class="pt-sub">{{ l.options }}</span>
                             <span class="pt-sub">{{ qty(l.quantity) }}{{ l.unit ? ` ${l.unit}` : '' }} × {{ money(l.unit_price) }}<template v-if="l.discount_amount > 0">, giảm {{ money(l.discount_amount) }}</template></span>
                             <span v-if="l.returned_qty > 0" class="pt-sub pt-late">Đã trả {{ qty(l.returned_qty) }}</span>
                         </div>

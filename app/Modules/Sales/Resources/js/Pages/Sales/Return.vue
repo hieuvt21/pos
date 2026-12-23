@@ -114,6 +114,7 @@ const submit = () => {
                 <li v-for="i in items" :key="i.id" class="rt-row" :class="{ 'pos-dim': !i.returnable }">
                     <div class="rt-name">
                         <strong>{{ i.name }}</strong>
+                        <small v-if="i.options" class="sl-sub">{{ i.options }}</small>
                         <small class="sl-sub">
                             {{ i.code }} · đã bán {{ nf.format(i.quantity) }}<template v-if="i.returned_qty > 0">, đã trả {{ nf.format(i.returned_qty) }}</template>
                             · thực thu {{ money(i.paid) }}
@@ -124,7 +125,7 @@ const submit = () => {
                         class="pos-qty"
                         :min="0"
                         :max="i.remaining"
-                        :max-fraction-digits="3"
+                        :max-fraction-digits="i.whole ? 0 : 3"
                         :disabled="!i.returnable"
                         show-buttons
                         :aria-label="`Số lượng trả ${i.name}`"

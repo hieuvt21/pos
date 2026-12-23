@@ -31,7 +31,7 @@ class SalesWipe implements WipesData
             return [];
         }
 
-        foreach (['sale_return_lines', 'sale_returns', 'sale_payments', 'sale_lines', 'sales'] as $table) {
+        foreach (['sale_return_lines', 'sale_returns', 'sale_payments', 'sale_line_components', 'sale_lines', 'sales'] as $table) {
             DB::table($table)->delete();
         }
 

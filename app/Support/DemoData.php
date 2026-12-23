@@ -9,6 +9,7 @@ use App\Modules\Catalog\Models\PriceList;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductPrice;
 use App\Modules\Catalog\Models\Unit;
+use App\Modules\Catalog\Services\AssemblyForm;
 use App\Modules\Core\Support\DocumentNumber;
 use App\Modules\Core\Support\Features;
 use App\Modules\Core\Support\Notifier;
@@ -100,9 +101,11 @@ final class DemoData
 
         $this->makeStaff($password, $start);
         $products = $this->makeProducts($start);
+        $systems = $this->makeAssembled($start);
         [$services, $packages] = $this->makeServices();
         $customers = $this->makeCustomers();
         $sales = $this->makeSales($start, $days, $products, $services, $packages, $customers);
+        $this->sellAssembled($systems, $start, $customers);
         $this->makeReturns($sales);
         $this->collectDebts($customers);
         if ($packages) {
@@ -231,6 +234,88 @@ final class DemoData
         ]);
 
         return $out;
+    }
+
+    /**
+     * Hai hệ thống lọc tổng dựng từ linh kiện (sản phẩm ghép): bán theo giá riêng, trừ kho theo linh kiện.
+     *
+     * @return list<int> id sản phẩm ghép
+     */
+    private function makeAssembled(CarbonImmutable $start): array
+    {
+        $unit = fn (string $name) => Unit::firstOrCreate(['name' => $name], ['is_default' => false, 'is_active' => true, 'allow_decimal' => false])->id;
+        $cat = fn (string $name) => Category::firstOrCreate(['name' => $name], ['is_active' => true])->id;
+        $retail = PriceList::where('is_default', true)->value('id');
+        $product = function (string $name, int $category, int $unitId, float $price, array $more) use ($retail): Product {
+            $p = Product::create(['code' => DocumentNumber::next('product'), 'name' => $name, 'category_id' => $category, 'unit_id' => $unitId, 'tax_rate' => 0] + $more);
+            ProductPrice::create(['product_id' => $p->id, 'price_list_id' => $retail, 'price' => $price, 'min_qty' => null]);
+
+            return $p;
+        };
+
+        // Linh kiện: vẫn là sản phẩm thường có tồn kho; loại không bán lẻ để "Ngừng bán". [tên, đơn vị, giá bán lẻ, giá vốn, tồn, bán lẻ]
+        $rows = [
+            'composite' => ['Cột lọc composite 1054', 'Cột', 2400000, 1700000, 12, false],
+            'inox' => ['Cột lọc inox 304 phi 220', 'Cột', 4200000, 3100000, 6, false],
+            'manual' => ['Van cơ sục rửa 3 chế độ', 'Cái', 450000, 280000, 15, true],
+            'auto' => ['Van tự động AutoVal', 'Cái', 1900000, 1350000, 7, true],
+            'carbon' => ['Than hoạt tính gáo dừa (bao 25kg)', 'Bao', 950000, 690000, 30, true],
+            'sand' => ['Cát thạch anh (bao 50kg)', 'Bao', 220000, 130000, 40, true],
+            'mangan' => ['Cát mangan khử sắt (bao 25kg)', 'Bao', 420000, 290000, 25, true],
+            'frame' => ['Khung đỡ inox hệ lọc tổng', 'Bộ', 850000, 560000, 8, false],
+            'roof' => ['Mái che hệ lọc tổng', 'Bộ', 1200000, 800000, 3, false],
+            'salt' => ['Thùng muối hoàn nguyên 100L', 'Cái', 650000, 430000, 5, true],
+        ];
+        $parts = [];
+        $opening = [];
+        foreach ($rows as $key => [$name, $unitName, $price, $cost, $stock, $retailed]) {
+            $parts[$key] = $product($name, $cat('Linh kiện lọc nước'), $unit($unitName), $price, ['cost_price' => $cost, 'track_stock' => true, 'min_stock' => 2, 'is_active' => $retailed])->id;
+            $opening[] = ['product_id' => $parts[$key], 'qty' => $stock, 'unit_cost' => $cost];
+        }
+        app(StockDocumentService::class)->create('receipt', ['doc_date' => $start->subDay()->toDateString(), 'reason' => 'opening', 'note' => 'Linh kiện lọc nước (dữ liệu mẫu)', 'lines' => $opening]);
+
+        $use = fn (array $list) => array_map(fn ($key, $qty) => ['product_id' => $parts[$key], 'qty' => $qty], array_keys($list), $list);
+        $group = fn (string $name, bool $multiple, array $options) => [
+            'id' => 0, 'name' => $name, 'multiple' => $multiple, 'required' => ! $multiple,
+            'options' => array_map(fn (array $o, int $i) => ['id' => 0, 'name' => $o[0], 'price' => $o[1], 'is_default' => ! $multiple && $i === 0, 'components' => $use($o[2])], $options, array_keys($options)),
+        ];
+        $accessories = $group('Phụ kiện', true, [['Khung đỡ', 850000, ['frame' => 1]], ['Mái che', 1200000, ['roof' => 1]], ['Thùng muối', 650000, ['salt' => 1]]]);
+        $systems = [
+            ['Hệ thống lọc tổng đầu nguồn DN01', 7500000, ['carbon' => 1, 'sand' => 1], 1],
+            ['Hệ thống lọc tổng đầu nguồn DN02', 13500000, ['carbon' => 2, 'sand' => 2, 'mangan' => 1], 2],
+        ];
+        $ids = [];
+        foreach ($systems as [$name, $price, $fixed, $columns]) {
+            $system = $product($name, $cat('Hệ thống lọc nước'), $unit('Bộ'), $price, ['is_assembled' => true, 'track_stock' => false, 'is_active' => true, 'description' => 'Lắp tại nhà khách, bảo hành 24 tháng.']);
+            app(AssemblyForm::class)->save($system, ['components' => $use($fixed), 'groups' => [
+                $group('Loại cột', false, [['Composite', 0, ['composite' => $columns]], ['Inox 304', 2500000 * $columns, ['inox' => $columns]]]),
+                $group('Loại van', false, [['Van cơ', 0, ['manual' => $columns]], ['Van tự động', 1800000 * $columns, ['auto' => $columns]]]),
+                $accessories,
+            ]]);
+            $ids[] = $system->id;
+        }
+
+        return $ids;
+    }
+
+    /** Vài hóa đơn bán hệ thống lọc với cấu hình khác nhau. @param list<int> $systems @param list<int> $customers */
+    private function sellAssembled(array $systems, CarbonImmutable $start, array $customers): void
+    {
+        $checkout = app(SaleService::class);
+        $seller = $this->staff['quanly']->id;
+        // [sản phẩm, vị trí khách, ngày thứ mấy, tên các lựa chọn]
+        foreach ([[0, 1, 1, ['Composite', 'Van cơ']], [0, 4, 2, ['Inox 304', 'Van tự động', 'Khung đỡ']], [1, 7, 3, ['Composite', 'Van tự động', 'Khung đỡ', 'Mái che']]] as [$system, $customer, $day, $names]) {
+            $at = min($start->addDays($day)->setTime(14, 30), CarbonImmutable::now()->subHour());
+            $options = Product::findOrFail($systems[$system])->optionGroups()->with('options')->get()
+                ->flatMap(fn ($group) => $group->options->whereIn('name', $names)->pluck('id'))->all();
+            $cart = [
+                'customer_id' => $customers[$customer], 'sold_by' => $seller, 'sold_at' => $at->format('Y-m-d\TH:i'),
+                'lines' => [['type' => 'product', 'id' => $systems[$system], 'qty' => 1, 'options' => $options]],
+            ];
+            $total = (float) $checkout->quote($cart)['totals']['total'];
+            $checkout->checkout($cart + ['payments' => [['method' => 'transfer', 'amount' => $total]]], $seller, ['allow_backdate' => true]);
+            $this->ok++;
+        }
     }
 
     /** @return array{0: list<array{id: int, price: float}>, 1: list<int>} */

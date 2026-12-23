@@ -485,6 +485,8 @@ class SaleController extends Controller
             'lines.*.type' => ['required', 'in:product,service,package'],
             'lines.*.id' => ['required', 'integer'],
             'lines.*.qty' => ['required', 'numeric', 'gt:0', 'max:999999'],
+            'lines.*.options' => ['nullable', 'array', 'max:200'], // lựa chọn của sản phẩm ghép
+            'lines.*.options.*' => ['integer'],
             'lines.*.price_list_id' => ['nullable', 'integer'],
             'lines.*.price' => ['nullable', 'numeric', 'min:0', 'max:9999999999', 'decimal:0,2'],
             'lines.*.discount_type' => ['nullable', 'in:amount,percent'],
@@ -527,8 +529,12 @@ class SaleController extends Controller
         $limit = $term === '' ? self::BROWSE_LIMIT : 24;
 
         if (in_array($type, ['all', 'product'], true)) {
-            $products = $this->catalog->posSearch($term, $limit, $inStock);
-            $out = array_merge($out, $this->productRows($products));
+            foreach ($this->productRows($this->catalog->posSearch($term, $limit, $inStock)) as $row) {
+                // Sản phẩm ghép: "còn hàng" là linh kiện còn đủ ghép ít nhất một bộ
+                if ($inStock === null || ! $row['assembly'] || ! $row['track_stock'] || $row['on_hand'] > 0) {
+                    $out[] = $row;
+                }
+            }
         }
         if (in_array($type, ['all', 'service'], true)) {
             foreach ($this->services->search($term, null, true, $limit) as $s) {
@@ -607,17 +613,30 @@ class SaleController extends Controller
     }
 
     /**
-     * Dòng sản phẩm cho màn POS: thêm tồn kho hiện tại cho sản phẩm quản lý tồn.
+     * Dòng sản phẩm cho màn POS: thêm tồn kho hiện tại cho sản phẩm quản lý tồn. Sản phẩm ghép: `on_hand` là số bộ còn
+     * ghép được, `price` là giá thấp nhất, `assembly` gồm các nhóm lựa chọn để màn POS hỏi khách.
      *
      * @param  list<array>  $products
      * @return list<array>
      */
     private function productRows(array $products): array
     {
-        $tracked = array_values(array_map(fn ($p) => $p['id'], array_filter($products, fn ($p) => $p['track_stock'])));
-        $onHand = $tracked ? $this->stock->onHandMany($tracked) : [];
+        $ids = [];
+        foreach ($products as $p) {
+            array_push($ids, ...($p['assembly'] ? $this->catalog->assemblyProductIds($p['assembly']) : ($p['track_stock'] ? [$p['id']] : [])));
+        }
+        $onHand = $ids ? $this->stock->onHandMany(array_values(array_unique($ids))) : [];
 
-        return array_map(fn (array $p) => [
+        return array_map(fn (array $p) => $this->productRow($p, $onHand), $products);
+    }
+
+    /** @param array<int, float> $onHand */
+    private function productRow(array $p, array $onHand): array
+    {
+        $assembly = $p['assembly'] ? $this->catalog->assemblyForSale($p['assembly'], $onHand) : null;
+        $tracked = $assembly ? $assembly['buildable'] !== null : $p['track_stock'];
+
+        return [
             'type' => 'product',
             'id' => $p['id'],
             'code' => $p['code'],
@@ -625,10 +644,11 @@ class SaleController extends Controller
             'barcode' => $p['barcode'],
             'unit' => $p['unit'],
             'allow_decimal' => $p['allow_decimal'],
-            'track_stock' => $p['track_stock'],
-            'on_hand' => $p['track_stock'] ? ($onHand[$p['id']] ?? 0.0) : null,
+            'track_stock' => $tracked,
+            'on_hand' => $tracked ? ($assembly['buildable'] ?? $onHand[$p['id']] ?? 0.0) : null,
             'min_stock' => $p['min_stock'] ?? 0.0, // ngưỡng "sắp hết" để tô màu số tồn trên thẻ
-            'price' => $p['price'],
+            'price' => $p['price'] === null ? null : $p['price'] + ($assembly['min_extra'] ?? 0),
+            'assembly' => $assembly,
             'qty_pricing' => $p['qty_pricing'],
             // Chỉ các mức giá theo số lượng (không phải bảng bán lẻ) để màn POS gợi ý áp dụng
             'tiers' => $p['qty_pricing']
@@ -642,7 +662,7 @@ class SaleController extends Controller
             ], $p['prices'])),
             'default_price_list_id' => $p['default_price_list_id'],
             'image_url' => $p['image_url'],
-        ], $products);
+        ];
     }
 
     private function serviceRow(array $s): array

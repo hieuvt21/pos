@@ -14,8 +14,10 @@ import AppDialog from '@/Components/AppDialog.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useFeatures } from '@/composables/useFeatures';
 import { useMoney } from '@/composables/useMoney';
+import { extraPrice, partsOf, picksText } from '@/utils/assembly';
 import CustomerBox from './Partials/CustomerBox.vue';
 import LayoutPicker from './Partials/LayoutPicker.vue';
+import OptionPicker from './Partials/OptionPicker.vue';
 import PosItems from './Partials/PosItems.vue';
 import PriceEditor from './Partials/PriceEditor.vue';
 import { KINDS, LAYOUTS, LAYOUT_KEY, fmtQty, getJson, kindOf, postJson, readStore, writeStore } from './pos';
@@ -89,12 +91,19 @@ const DISCOUNT_TYPES = [
     { value: 'percent', label: '%' },
 ];
 
-function addItem(item, qty = 1) {
+// `options`: id các lựa chọn của sản phẩm ghép; chưa có thì mở hộp chọn cấu hình trước
+function addItem(item, qty = 1, options = null) {
     if (item.price === null || item.price === undefined) {
         toast.add({ severity: 'warn', summary: `«${item.name}» chưa có giá bán.`, life: 2500 });
         return;
     }
-    const same = item.type === 'package' ? null : cart.value.find((l) => l.type === item.type && l.id === item.id);
+    const assembly = item.assembly ?? null;
+    if (assembly?.groups.length && !options) {
+        configuring.value = { name: item.name, unit: item.unit, assembly, base: item.price - assembly.min_extra, picks: null, qty, item };
+        return;
+    }
+    const picks = assembly ? (options ?? []) : null;
+    const same = item.type === 'package' ? null : cart.value.find((l) => l.type === item.type && l.id === item.id && sameOptions(l.options, picks));
     if (same) {
         same.qty = round3((same.qty || 0) + qty);
         return;
@@ -110,7 +119,9 @@ function addItem(item, qty = 1) {
         image_url: item.image_url ?? null,
         validity_label: item.validity_label ?? null, // gói: "1 tháng" / "30 ngày" / null (không hạn)
         allow_decimal: !!item.allow_decimal,
-        price: item.price,
+        price: assembly ? item.price - assembly.min_extra + extraPrice(assembly, picks) : item.price,
+        assembly, // công thức của sản phẩm ghép, null = sản phẩm thường
+        options: picks,
         qty: item.type === 'package' ? 1 : qty,
         new_price: null, // giá sửa riêng cho đơn này, null = giá gốc
         discount_type: 'amount',
@@ -125,6 +136,43 @@ function addItem(item, qty = 1) {
         open: false,
         price_open: false,
     });
+}
+const sameOptions = (a, b) => JSON.stringify([...(a ?? [])].sort()) === JSON.stringify([...(b ?? [])].sort());
+const lineExtra = (line) => (line.assembly ? extraPrice(line.assembly, line.options) : 0); // tiền cộng thêm của các lựa chọn
+
+/* ---------- Chọn cấu hình sản phẩm ghép ---------- */
+const configuring = ref(null); // { name, unit, assembly, base, picks, qty, item | line }
+// Đổi lựa chọn của một dòng: lấy lại công thức và số tồn mới nhất (dòng có thể nằm trong đơn chờ từ hôm trước)
+async function editOptions(line) {
+    try {
+        const r = await getJson(route('pos.scan', { code: line.code }));
+        if (r.found && r.item.id === line.id && r.item.assembly) {
+            line.assembly = r.item.assembly;
+            line.prices = r.item.prices;
+            line.tiers = r.item.tiers;
+        }
+    } catch {
+        // mất mạng: dùng công thức đang có, server kiểm tra lại khi tính tiền
+    }
+    const base = line.prices.find((p) => p.price_list_id === line.price_list_id)?.price ?? line.price - lineExtra(line);
+    configuring.value = { name: line.name, unit: line.unit, assembly: line.assembly, base, picks: line.options, qty: line.qty, editing: true, line };
+}
+function applyOptions({ picks, qty }) {
+    const { item, line, base, assembly } = configuring.value;
+    configuring.value = null;
+    if (item) {
+        addItem(item, qty, picks);
+        return;
+    }
+    const twin = cart.value.find((l) => l !== line && l.type === line.type && l.id === line.id && sameOptions(l.options, picks));
+    if (twin) {
+        twin.qty = round3((twin.qty || 0) + qty); // trùng cấu hình với dòng khác: gộp lại
+        cart.value.splice(cart.value.indexOf(line), 1);
+        return;
+    }
+    // Cấu hình khác thì giá sửa riêng trước đó không còn đúng
+    if (!sameOptions(line.options, picks)) Object.assign(line, { new_price: null, price_typing: undefined, price_open: false });
+    Object.assign(line, { options: picks, qty, price: base + extraPrice(assembly, picks) });
 }
 const removeLine = (i) => cart.value.splice(i, 1);
 // Hiện mặt hàng chọn sau lên đầu danh sách; dữ liệu gửi server (và hóa đơn in) vẫn theo thứ tự chọn
@@ -195,7 +243,7 @@ function priceOptions(line) {
         .filter((p) => listName.value.has(p.price_list_id))
         .map((p) => ({
             value: p.price_list_id,
-            label: `${listName.value.get(p.price_list_id)} · ${money(p.price)}${p.min_qty && line.qty_pricing ? ` (từ ${p.min_qty})` : ''}`,
+            label: `${listName.value.get(p.price_list_id)} · ${money(p.price + lineExtra(line))}${p.min_qty && line.qty_pricing ? ` (từ ${p.min_qty})` : ''}`,
             isDefault: p.price_list_id === line.default_price_list_id,
         }))
         .sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
@@ -377,6 +425,7 @@ const cartPayload = () => ({
         id: l.id,
         qty: l.qty || 0,
         price_list_id: l.price_list_id,
+        ...(l.options ? { options: l.options } : {}),
         price: soldPrice(l),
         discount_type: l.discount_type,
         discount_value: l.discount_value || 0,
@@ -424,7 +473,7 @@ const lineView = (i) => {
     };
 };
 const lineError = (i) =>
-    errors.value[`lines.${i}.qty`] || errors.value[`lines.${i}.price`] || errors.value[`lines.${i}.staff_id`] || errors.value[`lines.${i}.discount_value`] || errors.value[`lines.${i}.id`] || '';
+    errors.value[`lines.${i}.options`] || errors.value[`lines.${i}.qty`] || errors.value[`lines.${i}.price`] || errors.value[`lines.${i}.staff_id`] || errors.value[`lines.${i}.discount_value`] || errors.value[`lines.${i}.id`] || '';
 const generalError = computed(() => {
     const e = errors.value;
     const key = ['general', 'lines', 'sold_by', 'customer_id', 'discount_value'].find((k) => e[k]);
@@ -664,7 +713,7 @@ function resumeHeld(h) {
         lines.forEach((l) => (l.new_price = null));
     }
     // Đơn chờ lưu từ bản cũ có thể thiếu vài trường
-    cart.value = lines.map((l) => ({ prices: [], tiers: [], default_price_list_id: null, kind: l.type, image_url: null, new_price: null, ...l, price_typing: undefined, price_open: false, staff_id: undefined }));
+    cart.value = lines.map((l) => ({ prices: [], tiers: [], default_price_list_id: null, kind: l.type, image_url: null, new_price: null, assembly: null, options: null, ...l, price_typing: undefined, price_open: false, staff_id: undefined }));
     customer.value = s.customer;
     applyTier.value = s.applyTier;
     invDiscount.type = s.inv.type;
@@ -751,7 +800,28 @@ onBeforeUnmount(() => {
 });
 
 const qtyStep = (line) => (line.allow_decimal ? 0.5 : 1);
-const stockLow = (line) => line.track_stock && line.on_hand !== null && (line.qty || 0) > line.on_hand;
+// Cả đơn cần bao nhiêu của từng mặt hàng: hàng bán lẻ cộng với linh kiện của các sản phẩm ghép
+const needs = computed(() => {
+    const map = new Map();
+    const take = (id, qty) => map.set(id, round3((map.get(id) || 0) + qty));
+    cart.value.forEach((l) => {
+        if (l.type !== 'product') return;
+        if (l.assembly) partsOf(l.assembly, l.options).forEach((c) => take(c.product_id, c.qty * (l.qty || 0)));
+        else take(l.id, l.qty || 0);
+    });
+    return map;
+});
+// Câu báo thiếu hàng của một dòng, rỗng = đủ
+function stockNote(line) {
+    if (line.assembly) {
+        const short = partsOf(line.assembly, line.options).filter((c) => c.on_hand !== null && needs.value.get(c.product_id) > c.on_hand);
+        return short.length ? `Không đủ linh kiện: ${short.map((c) => `${c.name} cần ${fmtQty(needs.value.get(c.product_id))}, còn ${fmtQty(c.on_hand)}`).join('; ')}.` : '';
+    }
+    if (!line.track_stock || line.on_hand === null || line.type !== 'product') return '';
+    const need = needs.value.get(line.id) || 0;
+    if (need <= line.on_hand) return '';
+    return need > (line.qty || 0) ? `Chỉ còn ${fmtQty(line.on_hand)} trong kho, đơn này cần ${fmtQty(need)} (tính cả phần để ghép bộ).` : `Chỉ còn ${fmtQty(line.on_hand)} trong kho.`;
+}
 const lineDiscountText = (line) =>
     line.discount_value > 0 ? (line.discount_type === 'percent' ? `-${line.discount_value}%` : `-${money(line.discount_value)}`) : '';
 </script>
@@ -858,6 +928,9 @@ const lineDiscountText = (line) =>
                                     </span>
                                     <div class="pos-line-name">
                                         <strong>{{ line.name }}</strong>
+                                        <button v-if="line.assembly?.groups.length" type="button" class="pos-cfg" :aria-label="`Đổi lựa chọn của ${line.name}`" @click="editOptions(line)">
+                                            <span>{{ picksText(line.assembly, line.options) || 'Bộ tiêu chuẩn' }}</span><i class="pi pi-sliders-h" aria-hidden="true" />
+                                        </button>
                                         <small :class="{ 'pos-line-sub': canEditPrice }">
                                             {{ KINDS[line.kind]?.label }}
                                             <button v-if="canEditPrice" type="button" class="pos-price" :class="{ on: isRepriced(i) }" :aria-expanded="line.price_open" :aria-label="`Sửa giá ${line.name}`" @click="line.price_open = !line.price_open">
@@ -940,10 +1013,10 @@ const lineDiscountText = (line) =>
                                     />
                                 </div>
                                 <div v-if="tierFor(line)" class="pos-tier">
-                                    <span>Từ {{ tierFor(line).min_qty }} được giá {{ money(tierFor(line).price) }}</span>
+                                    <span>Từ {{ tierFor(line).min_qty }} được giá {{ money(tierFor(line).price + lineExtra(line)) }}</span>
                                     <Button label="Áp dụng" size="small" text @click="line.price_list_id = tierFor(line).price_list_id" />
                                 </div>
-                                <p v-if="stockLow(line)" class="pos-warn">Chỉ còn {{ line.on_hand }} trong kho.</p>
+                                <p v-if="stockNote(line)" class="pos-warn">{{ stockNote(line) }}</p>
                                 <!-- Server tính tiền cũng báo đúng câu này (lines.i.id): chỉ hiện một dòng -->
                                 <p v-if="line.type === 'package' && !customer && !lineError(i)" class="pos-warn">Bán combo / liệu trình cần chọn khách hàng.</p>
                                 <p v-if="lineError(i)" class="pos-error" role="alert">{{ lineError(i) }}</p>
@@ -1109,6 +1182,8 @@ const lineDiscountText = (line) =>
                 <Button icon="pi pi-check" :label="cart.length ? `Xong (${cart.length} dòng)` : 'Xong'" @click="pickOpen = false" />
             </template>
         </AppDialog>
+
+        <OptionPicker :target="configuring" @done="applyOptions" @close="configuring = null" />
 
         <!-- Mẫu giao diện của riêng máy này -->
         <AppDialog v-model:visible="layoutOpen" modal header="Mẫu giao diện trên máy này" :style="{ width: '54rem', maxWidth: '96vw' }">

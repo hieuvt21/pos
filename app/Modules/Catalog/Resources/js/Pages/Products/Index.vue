@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
@@ -11,12 +11,14 @@ import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Popover from 'primevue/popover';
 import Select from 'primevue/select';
+import SelectButton from 'primevue/selectbutton';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import { useConfirm } from 'primevue/useconfirm';
 import AppDialog from '@/Components/AppDialog.vue';
 import CommissionField from '@/Components/CommissionField.vue';
 import FieldStatus from '@/Components/FieldStatus.vue';
+import AssemblyEditor from './Partials/AssemblyEditor.vue';
 import ProductDetail from './Partials/ProductDetail.vue';
 import ImageInput from '@/Components/ImageInput.vue';
 import AppPaginator from '@/Components/AppPaginator.vue';
@@ -29,6 +31,7 @@ import { useMoney } from '@/composables/useMoney';
 import { useUniqueCheck } from '@/composables/useUniqueCheck';
 import FieldLabel from '@/Components/FieldLabel.vue';
 import HelpTip from '@/Components/HelpTip.vue';
+import { hasPriceRange } from '@/utils/assembly';
 
 const props = defineProps({
     products: { type: Object, required: true },
@@ -132,6 +135,8 @@ const form = useForm({
     retail_price: null, // giá bán lẻ (bảng giá mặc định)
     qty_pricing: false, // bật "Giá theo số lượng"
     tiers: {}, // { [price_list_id]: { min_qty, price } } cho các bảng giá khác
+    is_assembled: false, // sản phẩm ghép: trừ kho theo linh kiện khai trong `assembly`
+    assembly: null,
     track_stock: false,
     min_stock: null,
     cost_price: null,
@@ -190,6 +195,22 @@ const hasConflict = computed(() => [nameCheck, codeCheck, barcodeCheck].some((c)
 // Xóa lỗi cũ của ô vừa sửa
 ['code', 'name', 'barcode', 'tax_rate', 'category_id', 'unit_id'].forEach((f) => watch(() => form[f], () => form.clearErrors(f)));
 
+// Loại sản phẩm: chuyển qua lại không mất phần đã khai, bấm Lưu mới ghi
+const KINDS = [
+    { value: false, label: 'Sản phẩm thường', icon: 'pi pi-box' },
+    { value: true, label: 'Sản phẩm ghép', icon: 'pi pi-objects-column' },
+];
+const copy = (value) => JSON.parse(JSON.stringify(value));
+const emptyAssembly = () => ({ components: [], groups: [] });
+watch(
+    () => [form.is_assembled, form.assembly],
+    () => {
+        const old = Object.keys(form.errors).filter((k) => k === 'is_assembled' || k.startsWith('assembly'));
+        if (old.length) form.clearErrors(...old);
+    },
+    { deep: true },
+);
+
 const emptyTiers = () => Object.fromEntries(tierLists.value.map((l) => [l.id, { min_qty: null, price: null }]));
 
 // Lỗi của dòng giá theo chỉ số trong danh sách gửi lên server (bảng giá mặc định đứng đầu)
@@ -219,7 +240,32 @@ function openCreate() {
     form.tax_enabled = false;
     form.unit_id = defaultUnitId.value;
     form.tiers = emptyTiers();
+    form.assembly = emptyAssembly();
     dialog.value = true;
+}
+
+// Phần dữ liệu giống nhau khi sửa và khi sao chép
+function fillCommon(p) {
+    form.category_id = p.category_id;
+    form.unit_id = p.unit_id;
+    form.tax_rate = Number(p.tax_rate);
+    form.tax_enabled = Number(p.tax_rate) > 0;
+    form.description = p.description ?? '';
+    form.is_active = p.is_active;
+    form.qty_pricing = p.qty_pricing;
+    form.is_assembled = p.is_assembled;
+    form.assembly = p.assembly ? copy({ components: p.assembly.components, groups: p.assembly.groups }) : emptyAssembly();
+    form.track_stock = p.track_stock;
+    form.min_stock = p.min_stock ? Number(p.min_stock) : null;
+    form.cost_price = p.cost_price ? Number(p.cost_price) : null;
+    form.commission_type = p.commission_type ?? 'amount';
+    form.commission_value = p.commission_value ? Number(p.commission_value) : null;
+    form.retail_price = p.prices.find((x) => x.price_list_id === defaultList.value?.id)?.price ?? null;
+    const tiers = emptyTiers();
+    p.prices.forEach((x) => {
+        if (tiers[x.price_list_id]) tiers[x.price_list_id] = { min_qty: x.min_qty, price: x.price };
+    });
+    form.tiers = tiers;
 }
 
 function openEdit(p) {
@@ -230,28 +276,19 @@ function openEdit(p) {
     form.code = p.code;
     form.name = p.name;
     form.barcode = p.barcode ?? '';
-    form.category_id = p.category_id;
-    form.unit_id = p.unit_id;
-    form.tax_rate = Number(p.tax_rate);
-    form.tax_enabled = Number(p.tax_rate) > 0;
-    form.description = p.description ?? '';
-    form.is_active = p.is_active;
     form.image_file = null;
     form.remove_image = false;
-    form.qty_pricing = p.qty_pricing;
-    form.track_stock = p.track_stock;
-    form.min_stock = p.min_stock ? Number(p.min_stock) : null;
-    form.cost_price = p.cost_price ? Number(p.cost_price) : null;
-    form.commission_type = p.commission_type ?? 'amount';
-    form.commission_value = p.commission_value ? Number(p.commission_value) : null;
-
-    form.retail_price = p.prices.find((x) => x.price_list_id === defaultList.value?.id)?.price ?? null;
-    const tiers = emptyTiers();
-    p.prices.forEach((x) => {
-        if (tiers[x.price_list_id]) tiers[x.price_list_id] = { min_qty: x.min_qty, price: x.price };
-    });
-    form.tiers = tiers;
+    fillCommon(p);
     dialog.value = true;
+}
+
+// Chỉ gửi những gì server cần (tên, tồn, giá vốn của linh kiện server tự đọc)
+function slimAssembly(a) {
+    const parts = (list) => list.map((c) => ({ product_id: c.product_id, qty: c.qty }));
+    return {
+        components: parts(a.components),
+        groups: a.groups.map((g) => ({ ...g, options: g.options.map((o) => ({ ...o, price: o.price ?? 0, components: parts(o.components) })) })),
+    };
 }
 
 function submit() {
@@ -268,6 +305,8 @@ function submit() {
             description: data.description,
             is_active: data.is_active,
             qty_pricing: data.qty_pricing,
+            is_assembled: data.is_assembled,
+            ...(data.is_assembled ? { assembly: JSON.stringify(slimAssembly(data.assembly)) } : {}), // chuỗi JSON: form nhiều dòng không vượt giới hạn số ô của PHP
             track_stock: data.track_stock,
             min_stock: data.track_stock ? (data.min_stock ?? 0) : 0,
             cost_price: data.cost_price ?? 0,
@@ -295,6 +334,7 @@ function submit() {
             dialog.value = false;
             form.reset();
         },
+        onError: () => nextTick(() => document.querySelector('.pr-form .field-error')?.scrollIntoView({ block: 'center', behavior: 'smooth' })),
     };
 
     if (editing.value) {
@@ -335,24 +375,7 @@ function duplicate(p) {
     detailOpen.value = false;
     openCreate();
     form.name = `${p.name} - Bản sao`;
-    form.category_id = p.category_id;
-    form.unit_id = p.unit_id;
-    form.tax_rate = Number(p.tax_rate);
-    form.tax_enabled = Number(p.tax_rate) > 0;
-    form.description = p.description ?? '';
-    form.is_active = p.is_active;
-    form.qty_pricing = p.qty_pricing;
-    form.track_stock = p.track_stock;
-    form.min_stock = p.min_stock ? Number(p.min_stock) : null;
-    form.cost_price = p.cost_price ? Number(p.cost_price) : null;
-    form.commission_type = p.commission_type ?? 'amount';
-    form.commission_value = p.commission_value ? Number(p.commission_value) : null;
-    form.retail_price = p.prices.find((x) => x.price_list_id === defaultList.value?.id)?.price ?? null;
-    const tiers = emptyTiers();
-    p.prices.forEach((x) => {
-        if (tiers[x.price_list_id]) tiers[x.price_list_id] = { min_qty: x.min_qty, price: x.price };
-    });
-    form.tiers = tiers;
+    fillCommon(p);
 }
 
 /* ---------- Xem giá bằng cách chạm (thiết bị cảm ứng không có hover) ---------- */
@@ -380,7 +403,18 @@ function showPrices(event, p) {
 // Giá bán lẻ = giá ở bảng giá mặc định
 const retailPrice = (p) => (defaultList.value ? p.prices.find((x) => x.price_list_id === defaultList.value.id)?.price ?? null : null);
 const hasOtherPrices = (p) => p.prices.some((x) => x.price_list_id !== defaultList.value?.id && Number(x.price) > 0);
-const stockText = (p) => (p.track_stock ? Number(p.stock ?? 0).toLocaleString('vi-VN') : '-');
+const qtyText = (n) => Number(n ?? 0).toLocaleString('vi-VN');
+const stockText = (p) => {
+    if (p.is_assembled) return p.assembly?.buildable === null ? 'Ghép từ linh kiện' : `Ghép được ${qtyText(p.assembly?.buildable)} ${p.unit || 'bộ'}`;
+    return p.track_stock ? qtyText(p.stock) : '-';
+};
+// Giá sản phẩm ghép thay đổi theo lựa chọn: hiện giá thấp nhất
+const priceText = (p) => {
+    const price = retailPrice(p);
+    if (price === null) return '—';
+    if (!p.assembly) return money(price);
+    return `${hasPriceRange(p.assembly) ? 'Từ ' : ''}${money(Number(price) + p.assembly.min_extra)}`;
+};
 const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ');
 </script>
 
@@ -422,19 +456,20 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
             >
                 <template #empty>Chưa có sản phẩm nào khớp với tìm kiếm.</template>
 
-                <Column field="name" header="Sản phẩm">
+                <Column field="name" header="Sản phẩm" style="min-width: 15rem">
                     <template #body="{ data }">
                         <div class="pr-name">
                             <img v-if="data.image_url" :src="data.image_url" alt="" class="pr-thumb" />
                             <span v-else class="pr-thumb pr-thumb--empty pi pi-image" aria-hidden="true" />
                             <div class="pr-name-text">
                                 <button type="button" class="pr-link" @click="openDetail(data)">{{ data.name }}</button>
+                                <small v-if="data.is_assembled" class="pr-kit"><i class="pi pi-objects-column" aria-hidden="true" />Sản phẩm ghép</small>
                                 <small class="pr-sub">{{ subline(data) }}</small>
                             </div>
                         </div>
                     </template>
                 </Column>
-                <Column field="code" header="Mã" headerClass="pr-hide-md" bodyClass="pr-hide-md" />
+                <Column field="code" header="Mã" headerClass="pr-hide-md" bodyClass="pr-hide-md pr-nowrap" />
                 <Column field="barcode" header="Mã vạch" headerClass="pr-hide-md" bodyClass="pr-hide-md">
                     <template #body="{ data }">{{ data.barcode || '—' }}</template>
                 </Column>
@@ -447,7 +482,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                 <Column header="Giá bán" headerClass="pr-col-right pr-price-head" bodyClass="pr-col-right">
                     <template #body="{ data }">
                         <div class="pr-pricecell">
-                            <span class="pr-pricetext">{{ retailPrice(data) !== null ? money(retailPrice(data)) : '—' }}</span>
+                            <span class="pr-pricetext">{{ priceText(data) }}</span>
                             <button
                                 v-if="hasOtherPrices(data)"
                                 type="button"
@@ -461,7 +496,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                         </div>
                     </template>
                 </Column>
-                <Column field="description" header="Ghi chú" headerClass="pr-hide-md" bodyClass="pr-hide-md" style="max-width: 14rem">
+                <Column field="description" header="Ghi chú" headerClass="pr-hide-lg" bodyClass="pr-hide-lg" style="max-width: 14rem">
                     <template #body="{ data }">
                         <span v-if="data.description" class="pr-note-cell" :title="data.description">{{ data.description }}</span>
                         <span v-else>—</span>
@@ -508,6 +543,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                             </div>
                             <div class="pr-lines">
                                 <h3 class="pr-card-name"><button type="button" class="pr-link" @click.stop="openDetail(p)">{{ p.name }}</button></h3>
+                                <p v-if="p.is_assembled" class="pr-line pr-kit"><i class="pi pi-objects-column" aria-hidden="true" /><span>Sản phẩm ghép</span></p>
                                 <p class="pr-line"><i class="pi pi-tag" aria-hidden="true" /><span class="sr-only">Danh mục:</span><span>{{ p.category || '-' }}</span></p>
                                 <p class="pr-line"><i class="pi pi-box" aria-hidden="true" /><span class="sr-only">Đơn vị:</span><span>{{ p.unit || '-' }}</span></p>
                                 <p class="pr-line"><i class="pi pi-warehouse" aria-hidden="true" /><span class="sr-only">Tồn kho:</span><span>{{ stockText(p) }}</span></p>
@@ -523,7 +559,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                         <footer class="pr-price">
                             <span>Giá bán <Tag v-if="p.qty_pricing" value="Theo SL" severity="info" /></span>
                             <div class="pr-pricecell">
-                                <strong>{{ retailPrice(p) !== null ? money(retailPrice(p)) : '—' }}</strong>
+                                <strong>{{ priceText(p) }}</strong>
                                 <button
                                     v-if="hasOtherPrices(p)"
                                     type="button"
@@ -570,10 +606,20 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
         <AppDialog
             v-model:visible="dialog"
             :header="editing ? 'Sửa sản phẩm' : 'Thêm sản phẩm'"
-            :style="{ width: '42rem' }"
+            :style="{ width: form.is_assembled ? '50rem' : '42rem' }"
             :breakpoints="{ '900px': '96vw' }"
         >
-            <form @submit.prevent="submit" novalidate>
+            <form class="pr-form" @submit.prevent="submit" novalidate>
+                <div class="field">
+                    <FieldLabel>Loại sản phẩm
+                        <template #help>Sản phẩm ghép được dựng từ nhiều linh kiện, ví dụ hệ thống lọc tổng gồm cột, van và vật liệu lọc. Bán theo giá riêng, khách chọn cấu hình, kho trừ theo từng linh kiện.</template>
+                    </FieldLabel>
+                    <SelectButton v-model="form.is_assembled" :options="KINDS" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Loại sản phẩm" class="pr-kind">
+                        <template #option="{ option }"><i :class="option.icon" aria-hidden="true" />{{ option.label }}</template>
+                    </SelectButton>
+                    <small v-if="err('is_assembled')" class="field-error">{{ err('is_assembled') }}</small>
+                </div>
+
                 <!-- Thông tin chung -->
                 <div class="pr-head">
                     <div class="field pr-head-name">
@@ -678,7 +724,9 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                     <!-- Lưới 2 cột: bảng giá ở cột trái, số lượng tự chuyển ở cột phải -->
                     <div class="pr-prices">
                     <div class="field">
-                        <label for="p-retail">{{ defaultList?.name ?? 'Giá bán lẻ' }}<span class="app-req" aria-hidden="true">*</span></label>
+                        <FieldLabel for="p-retail">{{ defaultList?.name ?? 'Giá bán lẻ' }}<span class="app-req" aria-hidden="true">*</span>
+                            <template v-if="form.is_assembled" #help>Giá của bộ khi chưa cộng tiền các lựa chọn. Mỗi lựa chọn khai giá cộng thêm ở phần Cấu tạo sản phẩm.</template>
+                        </FieldLabel>
                         <InputNumber
                             v-model="form.retail_price"
                             inputId="p-retail"
@@ -694,7 +742,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                         />
                         <small v-if="err('prices.0.price')" class="field-error">{{ err('prices.0.price') }}</small>
                     </div>
-                    <div v-if="canCost" class="field">
+                    <div v-if="canCost && !form.is_assembled" class="field">
                         <label for="p-cost">Giá vốn</label>
                         <InputNumber v-model="form.cost_price" inputId="p-cost" :min="0" :maxFractionDigits="0" locale="vi-VN" placeholder="0" fluid :invalid="!!err('cost_price')" />
                         <small v-if="err('cost_price')" class="field-error">{{ err('cost_price') }}</small>
@@ -786,8 +834,19 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                     />
                 </section>
 
+                <!-- Sản phẩm ghép: cấu tạo thay cho tồn kho -->
+                <AssemblyEditor
+                    v-if="form.is_assembled"
+                    v-model="form.assembly"
+                    :productId="editing?.id ?? null"
+                    :basePrice="Number(liveRetail) || 0"
+                    :canCost="canCost"
+                    :unit="unitOptions.find((u) => u.id === form.unit_id)?.name ?? 'bộ'"
+                    :errors="form.errors"
+                />
+
                 <!-- Tồn kho -->
-                <section class="pr-section" aria-labelledby="p-stock-title">
+                <section v-else class="pr-section" aria-labelledby="p-stock-title">
                     <h3 id="p-stock-title" class="pr-section-title">
                         Tồn kho
                         <HelpTip>Bật thì khi bán sẽ trừ kho; mặc định không cho bán quá số lượng tồn (cửa hàng có thể cho phép tồn âm ở trang Tồn kho, mục Cài đặt). Tồn đầu kỳ nhập bằng phiếu nhập kho. Tắt thì không theo dõi số lượng.</HelpTip>
@@ -849,7 +908,10 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
 .pr-thumb--empty { display: grid; place-items: center; background: var(--app-line); color: var(--app-muted); }
 .pr-name-text { display: flex; flex-direction: column; min-width: 0; }
 .pr-sub { display: none; color: var(--app-muted); }
+.pr-kit { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--app-primary); font-weight: 600; }
+.pr-kind .p-togglebutton-content { gap: 0.5rem; }
 
+@media (max-width: 1439px) { .pr-hide-lg { display: none !important; } }
 /* Máy tính bảng: bớt cột, đưa thông tin xuống dòng phụ dưới tên */
 @media (max-width: 900px) {
     .pr-hide-md { display: none !important; }
@@ -864,7 +926,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
 /* Form */
 .pr-head { display: flex; gap: 1rem; align-items: flex-start; margin-bottom: 1rem; }
 .pr-head-name { flex: 1 1 14rem; margin-bottom: 0; min-width: 0; }
-.pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0 1rem; }
+.pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(13rem, 40%), 1fr)); gap: 0 1rem; }
 .pr-section { border-top: 1px solid var(--app-line); padding-top: 0.9rem; margin-bottom: 1rem; }
 .pr-section-title { font-size: 0.95rem; font-weight: 600; margin: 0 0 0.75rem; }
 .pr-check { display: flex; align-items: center; gap: 0.5rem; }
@@ -885,6 +947,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
 .pr-link:hover { color: var(--app-primary); text-decoration: underline; }
 .pr-link:focus-visible { outline: 2px solid var(--app-primary); outline-offset: 2px; border-radius: 0.3rem; }
 .pr-pricecell { display: flex; align-items: center; justify-content: flex-end; gap: 0.15rem; }
+.pr-nowrap { white-space: nowrap; }
 .pr-pricetext { font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Ô ⓘ luôn chiếm chỗ cố định (kể cả khi trống) để giá các dòng thẳng hàng */
 .pr-info { flex: none; display: inline-grid; place-items: center; width: 2.25rem; height: 2.25rem; margin: -0.5rem 0; border: 0; border-radius: 50%; background: transparent; color: var(--app-primary); cursor: pointer; }

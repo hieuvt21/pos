@@ -53,7 +53,8 @@ it('web trống: tạo dữ liệu mẫu đủ các phần, kèm chấm công, g
 
     expect(User::where('username', 'like', 'demo.%')->count())->toBe(5)
         ->and(DB::table('sales')->count())->toBeGreaterThan(5)
-        ->and(DB::table('products')->count())->toBe(30)
+        ->and(DB::table('products')->count())->toBe(42) // 30 hàng tạp hóa, 10 linh kiện, 2 sản phẩm ghép
+        ->and(DB::table('sale_line_components')->count())->toBeGreaterThan(0)
         ->and(DB::table('customers')->count())->toBe(25)
         ->and(DB::table('service_packages')->count())->toBe(3)
         ->and(DB::table('appointments')->count())->toBeGreaterThan(0)

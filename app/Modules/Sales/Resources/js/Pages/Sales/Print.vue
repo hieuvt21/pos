@@ -55,6 +55,7 @@ onMounted(() => {
                     <tr v-for="l in sale.lines" :key="l.id">
                         <td>
                             <span class="rc-name">{{ l.name }}</span>
+                            <span v-if="l.options" class="rc-sub">{{ l.options }}</span>
                             <span class="rc-sub">
                                 {{ money(l.unit_price) }}<template v-if="l.discount_amount + l.invoice_discount > 0"> · giảm {{ money(l.discount_amount + l.invoice_discount) }}</template>
                             </span>

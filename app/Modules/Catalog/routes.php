@@ -5,9 +5,11 @@ use App\Modules\Catalog\Http\Controllers\ProductController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function () {
-    // Sản phẩm (route cố định /products/check phải đứng trước route có {product})
+    // Sản phẩm (route cố định /products/check, /products/components phải đứng trước route có {product})
     Route::get('/products/check', [ProductController::class, 'check'])
         ->middleware(['can:products.view', 'throttle:90,1'])->name('products.check');
+    Route::get('/products/components', [ProductController::class, 'components'])
+        ->middleware(['can:products.view', 'throttle:90,1,product-components'])->name('products.components');
     Route::get('/products', [ProductController::class, 'index'])->middleware('can:products.view')->name('products.index');
     Route::post('/products', [ProductController::class, 'store'])->middleware('can:products.create')->name('products.store');
     Route::put('/products/{product}', [ProductController::class, 'update'])->middleware('can:products.update')->name('products.update');

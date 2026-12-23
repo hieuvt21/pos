@@ -4,6 +4,7 @@ import Button from 'primevue/button';
 import Drawer from 'primevue/drawer';
 import CommissionTip from '@/Components/CommissionTip.vue';
 import { useMoney } from '@/composables/useMoney';
+import { hasPriceRange } from '@/utils/assembly';
 
 const props = defineProps({
     product: { type: Object, default: null },
@@ -22,6 +23,13 @@ const retail = computed(() => {
     const row = props.product?.prices.find((x) => x.price_list_id === defaultListId.value);
     return row ? Number(row.price) : null;
 });
+
+const kit = computed(() => props.product?.assembly ?? null); // công thức của sản phẩm ghép
+const retailText = computed(() => {
+    if (retail.value === null) return '—';
+    return kit.value ? `${hasPriceRange(kit.value) ? 'Từ ' : ''}${money(retail.value + kit.value.min_extra)}` : money(retail.value);
+});
+const partText = (c) => `${c.name} × ${c.qty.toLocaleString('vi-VN')}${c.unit ? ` ${c.unit}` : ''}`;
 
 // Mọi loại giá có giá trị, bảng giá mặc định đứng đầu
 const priceRows = computed(() =>
@@ -56,7 +64,10 @@ const quotaText = computed(() => {
     return p.commission_type === 'percent' ? `${Number(p.commission_value).toLocaleString('vi-VN', { maximumFractionDigits: 2 })}%` : money(Number(p.commission_value));
 });
 
-const stockText = computed(() => (props.product?.track_stock ? Number(props.product.stock ?? 0).toLocaleString('vi-VN') : '-'));
+const stockText = computed(() => {
+    if (kit.value) return kit.value.buildable === null ? 'Không giới hạn' : `${kit.value.buildable.toLocaleString('vi-VN')} ${props.product.unit || 'bộ'}`;
+    return props.product?.track_stock ? Number(props.product.stock ?? 0).toLocaleString('vi-VN') : '-';
+});
 
 function copyBarcode() {
     const text = props.product?.barcode || props.product?.code;
@@ -82,19 +93,35 @@ function copyBarcode() {
             <div class="pd-stats">
                 <div>
                     <span>Giá bán lẻ</span>
-                    <strong class="pd-money">{{ retail !== null ? money(retail) : '—' }}<CommissionTip v-if="hasCommission" :rows="commissionRows" /></strong>
+                    <strong class="pd-money">{{ retailText }}<CommissionTip v-if="hasCommission" :rows="commissionRows" /></strong>
                 </div>
                 <div>
-                    <span>Tồn kho</span>
+                    <span>{{ kit ? 'Ghép được' : 'Tồn kho' }}</span>
                     <strong>{{ stockText }}</strong>
                 </div>
-                <div v-if="canEdit">
+                <div v-if="canEdit && !kit">
                     <span>Lãi gộp</span>
                     <strong>{{ margin !== null ? `${margin}%` : '—' }}</strong>
                 </div>
             </div>
 
-            <h4 class="pd-title">Bảng giá <span v-if="product.qty_pricing" class="pd-flag">Giá theo số lượng</span></h4>
+            <template v-if="kit">
+                <h4 class="pd-title">Cấu tạo</h4>
+                <ul class="pd-kit">
+                    <li v-for="c in kit.components" :key="c.product_id">{{ partText(c) }}</li>
+                </ul>
+                <div v-for="g in kit.groups" :key="g.id" class="pd-group">
+                    <span class="pd-group-name">{{ g.name }} <small>{{ g.multiple ? 'chọn nhiều' : 'chọn một' }}{{ g.required ? ', bắt buộc' : '' }}</small></span>
+                    <ul class="pd-prices">
+                        <li v-for="o in g.options" :key="o.id">
+                            <span>{{ o.name }}<small v-for="c in o.components" :key="c.product_id" class="pd-part">{{ partText(c) }}</small></span>
+                            <strong>+{{ money(o.price) }}</strong>
+                        </li>
+                    </ul>
+                </div>
+            </template>
+
+            <h4 class="pd-title">{{ kit ? 'Giá chưa gồm lựa chọn' : 'Bảng giá' }} <span v-if="product.qty_pricing" class="pd-flag">Giá theo số lượng</span></h4>
             <ul v-if="priceRows.length" class="pd-prices">
                 <li v-for="r in priceRows" :key="r.id">
                     <span>{{ r.name }}<small v-if="r.from"> · từ {{ r.from }} {{ product.unit }}</small></span>
@@ -103,11 +130,10 @@ function copyBarcode() {
             </ul>
             <p v-else class="pd-none">Chưa có giá bán.</p>
 
-            <div v-if="canEdit && cost !== null" class="pd-cost">
+            <div v-if="canEdit && cost !== null && !kit" class="pd-cost">
                 <span>Giá vốn</span><strong>{{ money(cost) }}</strong>
                 <template v-if="profit !== null"><span>Lãi mỗi {{ product.unit || 'đơn vị' }}</span><strong>{{ money(profit) }}</strong></template>
             </div>
-
 
             <dl class="pd-info">
                 <div>
@@ -131,6 +157,10 @@ function copyBarcode() {
                 <div>
                     <dt><i class="pi pi-percentage" aria-hidden="true" />Thuế suất</dt>
                     <dd>{{ Number(product.tax_rate) > 0 ? `${Number(product.tax_rate)}%` : 'Không chịu thuế' }}</dd>
+                </div>
+                <div v-if="product.used_in?.length">
+                    <dt><i class="pi pi-objects-column" aria-hidden="true" />Linh kiện của</dt>
+                    <dd>{{ product.used_in.join('\n') }}</dd>
                 </div>
                 <div v-if="product.description">
                     <dt><i class="pi pi-comment" aria-hidden="true" />Ghi chú</dt>
@@ -184,6 +214,11 @@ function copyBarcode() {
 .pd-prices li { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.5rem 0; border-top: 1px solid var(--app-line); font-size: 0.9rem; }
 .pd-prices small { color: var(--app-muted); }
 .pd-prices strong { font-variant-numeric: tabular-nums; }
+.pd-kit { margin: 0; padding-left: 1.1rem; list-style: disc; font-size: 0.9rem; line-height: 1.6; }
+.pd-kit:empty { display: none; }
+.pd-group-name { font-size: 0.88rem; font-weight: 600; }
+.pd-group-name small { color: var(--app-muted); font-weight: 400; }
+.pd-part { display: block; }
 .pd-none { margin: 0; padding: 1rem; border: 2px dashed var(--app-line); border-radius: 0.8rem; text-align: center; color: var(--app-muted); font-size: 0.88rem; }
 .pd-cost { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 1rem; padding: 0.7rem 0.8rem; border-radius: 0.8rem; background: var(--app-primary-soft); font-size: 0.88rem; }
 .pd-cost span { color: var(--app-muted); }

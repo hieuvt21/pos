@@ -48,6 +48,7 @@ const discountText = (type, value) => (value > 0 ? (type === 'percent' ? `${nf.f
                 <li v-for="l in sale.lines" :key="l.id">
                     <div class="sd-line-main">
                         <strong>{{ l.name }}</strong>
+                        <span v-if="l.options" class="sd-options">{{ l.options }}</span>
                         <small class="sd-meta">
                             <TypeTag :tag="l.tag" />
                             <span v-if="l.code">{{ l.code }}</span>
@@ -61,6 +62,12 @@ const discountText = (type, value) => (value > 0 ? (type === 'percent' ? `${nf.f
                             </template>
                         </small>
                         <small v-if="l.returned_qty > 0" class="sd-warn">Đã trả {{ nf.format(l.returned_qty) }} {{ l.unit }}</small>
+                        <details v-if="l.components?.length" class="sd-parts">
+                            <summary>Linh kiện đã xuất kho ({{ l.components.length }})</summary>
+                            <ul>
+                                <li v-for="(c, i) in l.components" :key="i"><span>{{ c.name }}</span><span>{{ nf.format(c.quantity) }} {{ c.unit }}</span></li>
+                            </ul>
+                        </details>
                     </div>
                     <strong class="sd-num">{{ money(l.line_total) }}</strong>
                     <!-- Combo / liệu trình: các lượt khách đã sử dụng, bảo hành -->

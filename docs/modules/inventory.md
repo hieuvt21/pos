@@ -113,7 +113,9 @@ Tất cả trong `Services\StockService`, mỗi hàm tự chạy trong transacti
 - Số lượng sai thì ném `InvalidStockQuantityException`; mọi lỗi kho kế thừa `StockException` (thông báo tiếng Việt).
 - Không có hàm huỷ phiếu / `reverse`.
 
-Inventory gọi vào Catalog chỉ qua `CatalogService` (trả mảng, không trả Model): `stockProfile($id)` (gồm cả sản phẩm xóa mềm), `setCostPrice($id, $cost)`, `trackedProducts($search, $categoryId)`, `productBrief($id)`, `briefs($ids)`, `lookupByCodes($keys)`, `categoryOptions()`.
+Inventory gọi vào Catalog chỉ qua `CatalogService` (trả mảng, không trả Model): `stockProfile($id)` (gồm cả sản phẩm xóa mềm), `setCostPrice($id, $cost)`, `trackedProducts($search, $categoryId)`, `productBrief($id)`, `briefs($ids)`, `lookupByCodes($keys)`, `categoryOptions()`, `watchedProducts()` (cảnh báo sắp hết: hàng đang bán và linh kiện của sản phẩm ghép đang bán).
+
+Sản phẩm ghép không có tồn: không hiện ở Tồn kho, phiếu kho, kiểm kho; kho trừ và nhập lại theo linh kiện.
 
 Module khác dùng được: `StockAlerts::status($qty, $min)` (`out`/`low`/`ok`), `StockAlerts::counts()`, `StockAlerts::badge()`, `StockAlerts::items($limit)` (sản phẩm đang bán có quản lý tồn đang hết / sắp hết: hết trước, rồi theo tỷ lệ tồn / tối thiểu; dùng ở khối Cần chú ý của trang Cửa hàng).
 

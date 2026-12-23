@@ -2,9 +2,12 @@
 
 namespace App\Modules\Catalog\Services;
 
+use App\Modules\Catalog\Exceptions\AssemblyException;
 use App\Modules\Catalog\Models\Category;
 use App\Modules\Catalog\Models\PriceList;
 use App\Modules\Catalog\Models\Product;
+use App\Modules\Catalog\Models\ProductComponent;
+use App\Modules\Catalog\Support\Assembly;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -135,6 +138,16 @@ class CatalogService
             ]);
     }
 
+    /** Sản phẩm cần theo dõi hết hàng: đang bán, hoặc (dù ngừng bán lẻ) là linh kiện của một sản phẩm ghép đang bán. @return Collection<int, array> */
+    public function watchedProducts(): Collection
+    {
+        $parts = ProductComponent::query()
+            ->whereIn('product_id', Product::query()->where('is_assembled', true)->where('is_active', true)->select('id'))
+            ->distinct()->pluck('component_id')->flip();
+
+        return $this->trackedProducts()->filter(fn (array $p) => $p['is_active'] || $parts->has($p['id']));
+    }
+
     /** Thông tin ngắn của một sản phẩm (kể cả đã xóa mềm) cho thẻ kho. Null nếu không có. */
     public function productBrief(int $id): ?array
     {
@@ -162,8 +175,9 @@ class CatalogService
 
     /**
      * Sản phẩm cho màn bán hàng (POS), dạng mảng thuần. Chỉ sản phẩm đang bán và chưa xóa; null nếu không có.
+     * `assembly`: công thức của sản phẩm ghép (Support\Assembly), null = sản phẩm thường.
      *
-     * @return array{id: int, code: string, name: string, barcode: ?string, unit: ?string, allow_decimal: bool, track_stock: bool, tax_rate: float, cost_price: float, qty_pricing: bool, commission_type: string, commission_value: float, image_url: ?string, price: ?float, prices: list<array{price_list_id: int, price: float, min_qty: ?float}>, default_price_list_id: int}|null
+     * @return array{id: int, code: string, name: string, barcode: ?string, unit: ?string, allow_decimal: bool, track_stock: bool, tax_rate: float, cost_price: float, qty_pricing: bool, commission_type: string, commission_value: float, image_url: ?string, price: ?float, prices: list<array{price_list_id: int, price: float, min_qty: ?float}>, default_price_list_id: int, assembly: ?array}|null
      */
     public function posProduct(int $id): ?array
     {
@@ -199,14 +213,52 @@ class CatalogService
     {
         $defaultId = $this->defaultPriceListId();
 
-        return $this->posQuery()
+        $rows = $this->posQuery()
             ->search($term)
             ->when($inStockIds !== null, fn ($q) => $q->where(fn ($w) => $w->where('track_stock', false)->orWhereIntegerInRaw('id', $inStockIds)))
             ->orderBy('name')
             ->limit(max(1, $limit))
-            ->get()
-            ->map(fn (Product $p) => $this->posArray($p, $defaultId))
-            ->all();
+            ->get();
+        Assembly::load($rows);
+
+        return $rows->map(fn (Product $p) => $this->posArray($p, $defaultId))->all();
+    }
+
+    /**
+     * Sản phẩm ghép: áp lựa chọn của khách để biết tiền cộng thêm và linh kiện phải trừ kho.
+     *
+     * @param  array  $product  một phần tử `posProduct` có `assembly`
+     * @param  mixed  $optionIds  id các lựa chọn, null = lựa chọn mặc định
+     * @return array{price: float, options: list<array{group: string, name: string, price: float}>, components: list<array>}
+     *
+     * @throws AssemblyException lựa chọn không hợp lệ
+     */
+    public function pickOptions(array $product, mixed $optionIds): array
+    {
+        return Assembly::pick($product['assembly'], $optionIds);
+    }
+
+    /**
+     * Công thức gọn cho màn POS (không có giá vốn): thêm số tồn từng linh kiện, số bộ còn ghép được, tiền cộng thêm ít nhất.
+     *
+     * @param  array  $assembly  khóa `assembly` của `posProduct`
+     * @param  array<int, float>  $onHand  [product_id => tồn] của mọi linh kiện (assemblyProductIds)
+     */
+    public function assemblyForSale(array $assembly, array $onHand): array
+    {
+        return Assembly::mapComponents($assembly, fn (array $c) => [
+            'product_id' => $c['product_id'],
+            'name' => $c['name'],
+            'unit' => $c['unit'],
+            'qty' => $c['qty'],
+            'on_hand' => $c['track_stock'] ? ($onHand[$c['product_id']] ?? 0.0) : null,
+        ]) + ['min_extra' => Assembly::minExtra($assembly), 'buildable' => Assembly::buildable($assembly, $onHand)];
+    }
+
+    /** Id mọi linh kiện của một công thức. @return list<int> */
+    public function assemblyProductIds(array $assembly): array
+    {
+        return Assembly::productIds($assembly);
     }
 
     /**
@@ -243,7 +295,7 @@ class CatalogService
             'name' => $p->name,
             'barcode' => $p->barcode,
             'unit' => $p->unit?->name,
-            'allow_decimal' => (bool) ($p->unit?->allow_decimal),
+            'allow_decimal' => $p->unit?->allow_decimal && ! $p->is_assembled, // sản phẩm ghép bán theo bộ nguyên
             'track_stock' => (bool) $p->track_stock,
             'min_stock' => (float) $p->min_stock,
             'tax_rate' => (float) $p->tax_rate,
@@ -259,6 +311,7 @@ class CatalogService
                 'min_qty' => $r->min_qty !== null ? (float) $r->min_qty : null,
             ])->values()->all(),
             'default_price_list_id' => $defaultPriceListId,
+            'assembly' => Assembly::toArray($p),
         ];
     }
 

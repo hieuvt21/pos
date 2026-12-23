@@ -61,6 +61,17 @@ Test: `tests/Feature/Sales/SalesSettingsTest.php`.
 - Gói bán cao hơn giá mẫu: `PackageService::issue` nhận `list_price` để gói ghi đúng số khách trả.
 - Bán gói từ trang Gói của khách (`PackageCheckout`) không sửa giá.
 
+## Bán sản phẩm ghép (24/12/2026, quyết định #138, #140)
+Sản phẩm dựng từ linh kiện, khai báo ở trang Sản phẩm (xem `docs/modules/catalog.md`).
+- Bấm vào sản phẩm ghép (hoặc quét mã) thì mở hộp **chọn cấu hình** (`Partials/OptionPicker.vue`; điện thoại là tấm kéo từ dưới lên): các lựa chọn mặc định đã chọn sẵn, giá và cảnh báo thiếu linh kiện đổi ngay khi bấm. Sản phẩm không có nhóm lựa chọn thì vào đơn luôn.
+- Cùng cấu hình thì cộng số lượng, khác cấu hình thì thành dòng riêng. Bấm vào dòng lựa chọn trong đơn để đổi (lấy lại công thức mới nhất; giá sửa riêng trước đó về giá của cấu hình mới).
+- Chỉ bán nguyên bộ (không số lẻ), kể cả đơn vị cho phép số lẻ.
+- **Tồn**: thẻ hàng ghi số bộ còn ghép được. Trang bán hàng cộng nhu cầu của cả đơn (hàng bán lẻ + linh kiện của mọi bộ) để cảnh báo; server kiểm tra lại khi thanh toán, thiếu thì không lập hóa đơn (trừ khi bật tồn âm).
+- **Server** (`SaleService`): dòng nhận `options` (id các lựa chọn; bỏ trống = mặc định); lỗi ở khóa `lines.N.options`. Giảm giá, sửa giá, hoa hồng, bảng giá tính trên giá đã cộng lựa chọn. Dữ liệu tính tiền trả về trình duyệt không có giá vốn, linh kiện.
+- **Lưu** (migration `2026_12_24_200002`): `sale_lines.options` (null = hàng thường; mảng `[{group, name, price}]`), bảng `sale_line_components` (tên, đơn vị, số lượng **cho một bộ**, giá vốn lúc bán). `sale_lines.cost_price` = tổng giá vốn linh kiện một bộ, nên lãi gộp trong báo cáo đúng.
+- **Trả hàng**: trả nguyên bộ, nhập lại đúng các linh kiện đã xuất theo giá vốn lúc bán, dù công thức sau đó đã đổi.
+- Chi tiết hóa đơn, bản in, trang trả hàng, trang của khách đều ghi lựa chọn ("Loại cột: Inox · Phụ kiện: Khung đỡ"); chi tiết hóa đơn có thêm mục *Linh kiện đã xuất kho*.
+
 ## Khách hàng ở trang Bán hàng (24/12/2026, quyết định #134, #135, #136)
 `Partials/CustomerBox.vue` (v-model = một dòng của `pos.customers`), chiếm trọn dòng ở đầu cột đơn hàng:
 - **Đã chọn khách:** ảnh, tên, hạng, SĐT; 4 ô Công nợ (cam khi > 0), Gói đang có (tổng số buổi còn, hạn gần nhất; cam khi còn ≤ 7 ngày; ẩn khi tắt tính năng Combo & liệu trình), Tổng chi tiêu (còn bao nhiêu lên hạng), Lần mua gần nhất; ghi chú của khách trên nền vàng. Khung hẹp (< 37rem): 2 × 2 ô, bấm ô Gói / Lần mua để mở Thông tin / Lịch sử mua.
@@ -92,7 +103,7 @@ Route JSON: `sales.lookup` (`/sales/lookup?kind=customer|item&q=`, gợi ý cho 
 `Services\SalesReport` (chỉ đọc, cho trang Cửa hàng của module Reports; ngày giờ so sánh bằng chuỗi): `totals`, `returnTotals` (trả hàng theo `returned_at`, kể cả hóa đơn kỳ trước; thuế và giá vốn trả tính theo tỷ lệ số lượng), `series($from,$to,$bucket)`, `byType` (doanh thu theo loại dòng, trừ phần trả), `payments` (theo phương thức + công nợ + tiền hoàn theo `refund_method`), `items` (mặt hàng, đã trừ phần trả), `staff` (theo `staff_id`, thiếu thì người bán; hoa hồng trừ theo tỷ lệ trả), `buyerIds`, `customersBoughtBefore`, `walkinOrders`, `customerSpending`, `sellerTotals($userId,...)`, `recent($limit, ?$sellerId)`. Doanh thu dòng = `line_total` (+ `tax_amount` nếu giá chưa gồm thuế).
 
 ## Bảng
-`sales`, `sale_lines`, `sale_payments` (migration `2026_11_27_100001`). Cột `returned_total`, `returned_qty` để sẵn cho trả hàng.
+`sales`, `sale_lines`, `sale_payments` (migration `2026_11_27_100001`), `sale_line_components` (linh kiện của sản phẩm ghép). Cột `returned_total`, `returned_qty` để sẵn cho trả hàng.
 
 ## Quyền
 `sales.pos|view|discount|debt|return|backdate|settings`. Cashier: pos, view, discount, debt. Manager thêm return, backdate, settings.

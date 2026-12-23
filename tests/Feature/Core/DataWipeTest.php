@@ -111,9 +111,9 @@ it('xóa từng mục: đúng các bảng bị dọn, mọi bảng khác giữ n
     $stock = ['stock_movements', 'stock_document_lines', 'stock_documents', 'stock_levels'];
     $expected = [
         'customers' => ['customers', 'customer_debt_entries', 'appointments', 'appointment_items', 'booking_requests', 'booking_request_items', ...$packages],
-        'products' => ['products', 'product_prices', 'categories', ...$stock],
+        'products' => ['products', 'product_prices', 'product_option_groups', 'product_options', 'product_components', 'categories', ...$stock],
         'services' => ['services', 'service_packages', 'service_package_items', 'service_categories', ...$packages],
-        'sales' => ['sales', 'sale_lines', 'sale_payments', 'sale_returns', 'sale_return_lines', 'customer_debt_entries', ...$packages],
+        'sales' => ['sales', 'sale_lines', 'sale_line_components', 'sale_payments', 'sale_returns', 'sale_return_lines', 'customer_debt_entries', ...$packages],
         'stock' => ['suppliers', ...$stock],
         'appointments' => ['appointments', 'appointment_items', 'booking_requests', 'booking_request_items'],
         'attendance' => ['attendance_records', 'attendance_requests', 'attendance_locks', 'attendance_pet_marks', 'attendance_pet_picks', 'attendance_pet_trees', 'attendance_pet_months'],

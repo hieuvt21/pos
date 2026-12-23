@@ -15,6 +15,7 @@ use App\Modules\Sales\Models\SaleReturn;
 use App\Modules\Sales\Models\SaleReturnLine;
 use App\Modules\Sales\Support\SaleNotices;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -22,6 +23,7 @@ use Illuminate\Validation\ValidationException;
  * Trả hàng (một phần hoặc toàn bộ) cho hóa đơn đã bán.
  *  - Hoàn tiền theo tỷ lệ số lượng trên giá trị thực thu của dòng (dòng cuối cùng nhận phần dư).
  *  - Hàng quản lý tồn được nhập lại kho theo giá vốn lúc bán; dịch vụ chỉ hoàn tiền.
+ *  - Sản phẩm ghép: nhập lại đúng các linh kiện đã xuất lúc bán (bản chụp ở dòng hóa đơn, công thức có sửa cũng không ảnh hưởng).
  *  - Nếu hóa đơn còn nợ: ưu tiên trừ vào công nợ, phần còn lại hoàn cho khách bằng phương thức đã chọn.
  *  - Chi tiêu của khách giảm đúng bằng giá trị hàng trả.
  */
@@ -95,6 +97,8 @@ class SaleReturnService
             'type' => $l->type,
             'code' => $l->item_code,
             'name' => $l->item_name,
+            'options' => $l->optionsText(),
+            'whole' => $l->isAssembled(), // sản phẩm ghép chỉ trả nguyên bộ
             'unit' => $l->unit_name,
             'quantity' => $l->quantity,
             'returned_qty' => $l->returned_qty,
@@ -109,7 +113,7 @@ class SaleReturnService
     private function doCreate(int $saleId, array $items, string $method, ?string $note, int $actorId, ?string $key): SaleReturn
     {
         $sale = Sale::whereKey($saleId)->lockForUpdate()->firstOrFail();
-        $lines = SaleLine::where('sale_id', $sale->id)->lockForUpdate()->get()->keyBy('id');
+        $lines = SaleLine::where('sale_id', $sale->id)->with('components')->lockForUpdate()->get()->keyBy('id');
 
         $calc = $this->compute($sale, $lines, $items);
 
@@ -132,26 +136,18 @@ class SaleReturnService
             'returned_at' => now(),
         ]);
 
+        $restocked = $this->restock($return, $calc['lines'], $lines);
+
         foreach ($calc['lines'] as $row) {
             /** @var SaleLine $line */
             $line = $lines[$row['line_id']];
-            // Sản phẩm đã bị "Xóa dữ liệu" (không còn cả bản xóa mềm) thì chỉ hoàn tiền
-            $restock = $line->type === SaleLine::PRODUCT && $this->catalog->stockProfile($line->item_id) !== null;
-
-            if ($restock) {
-                try {
-                    $this->stock->returnToStock($line->item_id, $row['quantity'], $line->cost_price, 'sale_return', $return);
-                } catch (StockException $e) {
-                    throw ValidationException::withMessages(['items' => $e->getMessage()]);
-                }
-            }
 
             SaleReturnLine::create([
                 'sale_return_id' => $return->id,
                 'sale_line_id' => $line->id,
                 'quantity' => $row['quantity'],
                 'amount' => $row['amount'],
-                'restocked' => $restock,
+                'restocked' => isset($restocked[$line->id]),
             ]);
 
             $line->forceFill([
@@ -176,6 +172,47 @@ class SaleReturnService
         SaleNotices::returned($return, $sale, $actorId);
 
         return $return;
+    }
+
+    /**
+     * Nhập hàng trả lại kho theo giá vốn lúc bán, product_id tăng dần (cùng thứ tự với lúc bán, tránh deadlock giữa hai máy).
+     * Sản phẩm đã bị "Xóa dữ liệu" (không còn cả bản xóa mềm) thì bỏ qua, chỉ hoàn tiền.
+     *
+     * @param  list<array{line_id: int, quantity: float}>  $rows
+     * @param  Collection<int, SaleLine>  $lines
+     * @return array<int, true> [id dòng hóa đơn có hàng nhập lại kho => true]
+     */
+    private function restock(SaleReturn $return, array $rows, Collection $lines): array
+    {
+        $items = [];
+        foreach ($rows as $row) {
+            $line = $lines[$row['line_id']];
+            if ($line->type !== SaleLine::PRODUCT) {
+                continue;
+            }
+            if (! $line->isAssembled()) {
+                $items[] = [$line->item_id, $row['quantity'], $line->cost_price, $line->id];
+            }
+            foreach ($line->components as $c) {
+                $items[] = [$c->product_id, round($c->quantity * $row['quantity'], 3), $c->unit_cost, $line->id];
+            }
+        }
+        usort($items, fn (array $a, array $b) => $a[0] <=> $b[0]);
+
+        $done = [];
+        foreach ($items as [$productId, $qty, $cost, $lineId]) {
+            if ($this->catalog->stockProfile($productId) === null) {
+                continue;
+            }
+            try {
+                $this->stock->returnToStock($productId, $qty, $cost, 'sale_return', $return);
+            } catch (StockException $e) {
+                throw ValidationException::withMessages(['items' => $e->getMessage()]);
+            }
+            $done[$lineId] = true;
+        }
+
+        return $done;
     }
 
     /** @return array{lines: list<array>, refund_total: float, debt_offset: float, cash_refund: float} */
@@ -209,6 +246,10 @@ class SaleReturnService
             $remaining = round($line->quantity - $line->returned_qty, 3);
             if ($qty > $remaining + 0.0004) {
                 throw ValidationException::withMessages(['items' => "“{$line->item_name}” chỉ còn trả được ".rtrim(rtrim(number_format($remaining, 3, '.', ''), '0'), '.').'.']);
+            }
+
+            if ($line->isAssembled() && floor($qty) != $qty) {
+                throw ValidationException::withMessages(['items' => "“{$line->item_name}” là sản phẩm ghép, chỉ trả được nguyên bộ."]);
             }
 
             $paid = $this->paid($line, $inclusive);

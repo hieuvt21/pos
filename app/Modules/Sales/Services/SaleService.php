@@ -2,6 +2,7 @@
 
 namespace App\Modules\Sales\Services;
 
+use App\Modules\Catalog\Exceptions\AssemblyException;
 use App\Modules\Catalog\Services\CatalogService;
 use App\Modules\Core\Models\Setting;
 use App\Modules\Core\Support\Commission;
@@ -18,6 +19,7 @@ use App\Modules\Packages\Services\PackageActivity;
 use App\Modules\Packages\Services\PackageService;
 use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleLine;
+use App\Modules\Sales\Models\SaleLineComponent;
 use App\Modules\Sales\Support\SaleNotices;
 use App\Modules\ServiceCatalog\Services\ServiceCatalogService;
 use Carbon\CarbonImmutable;
@@ -52,8 +54,9 @@ class SaleService
      * Tính tiền một giỏ hàng, không ghi gì.
      *
      * $data: customer_id?, sold_by, price_list_id?, apply_tier? (mặc định true), discount_type?, discount_value?,
-     *        lines[]: {type: product|service|package, id, qty, price_list_id?, price?, discount_type?, discount_value?, staff_id?}
+     *        lines[]: {type: product|service|package, id, qty, options?, price_list_id?, price?, discount_type?, discount_value?, staff_id?}
      *        price: giá một đơn vị do người bán sửa cho riêng đơn này (bỏ trống = giá gốc)
+     *        options: id các lựa chọn của sản phẩm ghép (bỏ trống = lựa chọn mặc định)
      * $options: allow_discount (bool, mặc định true), allow_price (bool, mặc định false)
      *
      * @return array{customer: ?array, sold_by: int, lines: list<array>, totals: array}
@@ -65,7 +68,8 @@ class SaleService
         return [
             'customer' => $built['customer'],
             'sold_by' => $built['sold_by'],
-            'lines' => $built['lines'],
+            // Giá vốn không gửi xuống trình duyệt (thu ngân không có quyền xem giá vốn)
+            'lines' => array_map(fn (array $l) => array_diff_key($l, ['cost_price' => 1, 'track_stock' => 1, 'components' => 1]), $built['lines']),
             'totals' => $built['totals'],
         ];
     }
@@ -96,12 +100,13 @@ class SaleService
      * Chi tiết một hóa đơn dạng mảng thuần cho trang xem và in.
      * `lines[].tag`: nhãn loại (product | service | combo | course | package). `lines[].package`: gói đã cấp từ dòng này kèm
      * các lượt đã dùng / bảo hành (xem PackageActivity::forPackages), null nếu không phải dòng gói.
+     * `lines[].options`, `lines[].components`: lựa chọn và linh kiện đã xuất kho của sản phẩm ghép (số lượng tính cho cả dòng).
      *
      * @return array<string, mixed>
      */
     public function detail(Sale $sale): array
     {
-        $sale->loadMissing(['lines', 'payments']);
+        $sale->loadMissing(['lines.components', 'payments']);
         $names = StaffDirectory::names([$sale->sold_by, $sale->created_by, ...$sale->lines->pluck('staff_id')->all()]);
         $packageLines = $sale->lines->where('type', SaleLine::PACKAGE);
         $types = $this->services->packageTypes($packageLines->pluck('item_id')->all());
@@ -140,6 +145,10 @@ class SaleService
                 'tag' => SaleSearch::tag($l->type, $l->item_id, $types),
                 'code' => $l->item_code,
                 'name' => $l->item_name,
+                'options' => $l->optionsText(),
+                'components' => $l->components->map(fn (SaleLineComponent $c) => [
+                    'name' => $c->name, 'unit' => $c->unit_name, 'quantity' => round($c->quantity * $l->quantity, 3),
+                ])->all(),
                 'unit' => $l->unit_name,
                 'quantity' => $l->quantity,
                 'unit_price' => $l->unit_price,
@@ -230,12 +239,14 @@ class SaleService
         $costs = $this->issueStock($sale, $built['lines']);
 
         foreach ($built['lines'] as $i => $line) {
+            $components = array_map(fn (array $c) => ['unit_cost' => $costs[$c['product_id']] ?? $c['cost_price']] + $c, $line['components'] ?? []);
             $saleLine = $sale->lines()->create([
                 'line_no' => $i + 1,
                 'type' => $line['type'],
                 'item_id' => $line['item_id'],
                 'item_code' => $line['code'],
                 'item_name' => $line['name'],
+                'options' => $line['options'],
                 'unit_name' => $line['unit'],
                 'quantity' => $line['qty'],
                 'unit_price' => $line['unit_price'],
@@ -248,7 +259,11 @@ class SaleService
                 'line_total' => $line['line_total'],
                 'tax_rate' => $line['tax_rate'],
                 'tax_amount' => $line['tax_amount'],
-                'cost_price' => $line['type'] === SaleLine::PRODUCT ? ($costs[$line['item_id']] ?? $line['cost_price']) : 0,
+                'cost_price' => match (true) {
+                    $line['components'] !== null => round(array_sum(array_map(fn (array $c) => $c['qty'] * $c['unit_cost'], $components)), 2),
+                    $line['type'] === SaleLine::PRODUCT => $costs[$line['item_id']] ?? $line['cost_price'],
+                    default => 0,
+                },
                 'price_list_id' => $line['price_list_id'],
                 'staff_id' => $line['staff_id'],
                 'commission_type' => $line['commission_type'],
@@ -256,6 +271,12 @@ class SaleService
                 'commission_amount' => $line['commission_amount'],
             ]);
 
+            foreach ($components as $c) {
+                $saleLine->components()->create([
+                    'product_id' => $c['product_id'], 'name' => $c['name'], 'unit_name' => $c['unit'],
+                    'quantity' => $c['qty'], 'unit_cost' => $c['unit_cost'],
+                ]);
+            }
             if ($line['type'] === SaleLine::PACKAGE) {
                 $this->issuePackage($sale, $saleLine, $line, $customer, $actorId);
             }
@@ -338,15 +359,23 @@ class SaleService
         $saleLine->forceFill(['customer_package_id' => $package->id])->save();
     }
 
-    /** @return array<int, float> [product_id => giá vốn lúc bán] */
+    /**
+     * Trừ kho sản phẩm thường và linh kiện của sản phẩm ghép (cùng một món nằm ở nhiều dòng thì trừ một lần).
+     *
+     * @return array<int, float> [product_id => giá vốn lúc bán]
+     */
     private function issueStock(Sale $sale, array $lines): array
     {
         $need = [];
         $names = [];
         foreach ($lines as $line) {
-            if ($line['type'] === SaleLine::PRODUCT && $line['track_stock']) {
-                $need[$line['item_id']] = round(($need[$line['item_id']] ?? 0) + $line['qty'], 3);
-                $names[$line['item_id']] = $line['name'];
+            $items = $line['components'] ?? [['product_id' => $line['item_id'], 'name' => $line['name'], 'qty' => 1, 'track_stock' => $line['track_stock']]];
+            foreach ($items as $item) {
+                if ($item['track_stock']) {
+                    $id = $item['product_id'];
+                    $need[$id] = round(($need[$id] ?? 0) + $item['qty'] * $line['qty'], 3);
+                    $names[$id] = $item['name'];
+                }
             }
         }
         ksort($need);
@@ -437,8 +466,18 @@ class SaleService
                 if ($price === null) {
                     $this->fail("lines.$i.id", '«'.$item['name'].'» chưa có giá bán.');
                 }
+                if ($item['assembly']) {
+                    try {
+                        $picked = $this->catalog->pickOptions($item, $raw['options'] ?? null);
+                    } catch (AssemblyException $e) {
+                        $this->fail("lines.$i.options", '«'.$item['name'].'»: '.$e->getMessage());
+                    }
+                    $price += $picked['price'];
+                }
                 $staffId ??= $soldBy;
                 $meta = [
+                    'options' => $item['assembly'] ? $picked['options'] : null,
+                    'components' => $item['assembly'] ? $picked['components'] : null,
                     'code' => $item['code'], 'name' => $item['name'], 'unit' => $item['unit'],
                     'tax_rate' => $taxOn ? $item['tax_rate'] : 0.0, 'cost_price' => $item['cost_price'],
                     'commission_type' => $item['commission_type'], 'commission_value' => $item['commission_value'],
@@ -497,6 +536,8 @@ class SaleService
             );
 
             $lines[] = $meta + [
+                'options' => null,
+                'components' => null, // linh kiện của một bộ, chỉ sản phẩm ghép có
                 'type' => $type,
                 'item_id' => $id,
                 'qty' => $qty,

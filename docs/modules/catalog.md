@@ -3,7 +3,7 @@
 Phụ thuộc: Core. Port từ Almira, bỏ tồn đầu kỳ, thêm xóa mềm.
 
 ## Bảng
-`categories`, `units` (có `is_default`, mỗi sản phẩm một đơn vị, không quy đổi), `price_lists` (một bảng mặc định "Bán lẻ"), `products` (xóa mềm; `code` SP-00001; `barcode` duy nhất, có thể trống; `track_stock`; `cost_price`; `qty_pricing`), `product_prices` (giá theo bảng giá, `min_qty` cho giá theo số lượng).
+`categories`, `units` (có `is_default`, mỗi sản phẩm một đơn vị, không quy đổi), `price_lists` (một bảng mặc định "Bán lẻ"), `products` (xóa mềm; `is_assembled` = sản phẩm ghép; `code` SP-00001; `barcode` duy nhất, có thể trống; `track_stock`; `cost_price`; `qty_pricing`), `product_prices` (giá theo bảng giá, `min_qty` cho giá theo số lượng).
 Migration tạo sẵn đơn vị "Cái" và bảng giá "Bán lẻ". Xóa sản phẩm: đặt `barcode = null` rồi xóa mềm; mã sản phẩm giữ lại cho lịch sử hóa đơn.
 
 ## API công khai
@@ -23,6 +23,17 @@ Migration tạo sẵn đơn vị "Cái" và bảng giá "Bán lẻ". Xóa sản 
 - `CatalogService::categoriesOf($ids)`: `[product_id => {id, name}]` danh mục của sản phẩm (kể cả sản phẩm xóa mềm), cho báo cáo danh mục bán chạy.
 - `CatalogService::stockProfile($id)`: mảng `id, track_stock, allow_decimal, cost_price, min_stock` cho Inventory (gồm cả sản phẩm xóa mềm); null nếu không có.
 - `units.allow_decimal` (mặc định tắt): đơn vị cho phép số lượng lẻ (kg, lít). `products.min_stock` (mặc định 0): ngưỡng cảnh báo sắp hết, nhập ở form sản phẩm khi bật quản lý tồn. Migration `..._300001`.
+
+## Sản phẩm ghép (24/12/2026, quyết định #138, #139)
+Sản phẩm dựng từ linh kiện (vd. hệ thống lọc tổng: cột + van + vật liệu lọc). Bán theo giá riêng, kho trừ theo linh kiện. Form Sản phẩm có ô **Loại sản phẩm**: Sản phẩm thường | Sản phẩm ghép.
+- **Khai báo** (`Partials/AssemblyEditor.vue`, `PartList.vue`): *Linh kiện cố định* (bộ nào cũng có, kèm số lượng) và *nhóm lựa chọn* giống khai báo biến thể: tên nhóm, Chọn một / Chọn nhiều, Bắt buộc chọn; mỗi lựa chọn có tên, **giá cộng thêm** (≥ 0), chọn sẵn, linh kiện trừ kho (có thể để trống, vd. công lắp đặt). Cuối form có bảng *Giá từng cấu hình*: giá, số bộ ghép được, vốn và lãi (quyền `inventory.cost`).
+- **Giá một bộ** = giá của sản phẩm theo bảng giá + tiền cộng thêm của các lựa chọn. Danh sách ghi "Từ …" (nhóm bắt buộc lấy lựa chọn rẻ nhất).
+- **Không có tồn, giá vốn riêng**: luôn `track_stock = false`, `cost_price = 0`; "Ghép được N bộ" tính từ tồn linh kiện, giá vốn tính từ giá vốn linh kiện lúc bán.
+- **Linh kiện** là sản phẩm thường (không lồng sản phẩm ghép). Loại không bán lẻ thì để "Ngừng bán": không hiện ở trang Bán hàng, vẫn ghép được và vẫn có cảnh báo sắp hết. Sản phẩm đang là linh kiện thì không xóa được, không chuyển thành sản phẩm ghép được; còn tồn cũng không chuyển được. Khung chi tiết ghi "Linh kiện của …".
+- Giới hạn: 10 nhóm, 20 lựa chọn mỗi nhóm, 30 linh kiện mỗi chỗ. Form gửi công thức dạng chuỗi JSON (khóa `assembly`) để không vượt `max_input_vars` của PHP.
+- Bảng (migration `2026_12_24_200001`): cột `products.is_assembled`; `product_option_groups`, `product_options`, `product_components` (`option_id` trống = linh kiện cố định). Sửa sản phẩm giữ nguyên id nhóm và lựa chọn cũ, vì đơn chờ ở máy bán hàng nhớ theo id.
+- Mã: `Support\Assembly` (chỉ tính toán: `toArray`, `pick`, `minExtra`, `buildable`), `Services\AssemblyForm` (kiểm tra, ghi, chặn), `Exceptions\AssemblyException`. Trình duyệt dùng `resources/js/utils/assembly.js` để hiện nhanh, server luôn tính lại. Route `products.components` (tìm linh kiện).
+- API cho Sales: `posSearch` / `findSellable` trả thêm `assembly`; `CatalogService::pickOptions($item, $optionIds)` (tiền cộng thêm, tên lựa chọn, linh kiện của một bộ), `assemblyForSale`, `assemblyProductIds`. Cho Inventory: `watchedProducts()` (hàng đang bán và linh kiện của sản phẩm ghép đang bán) dùng cho cảnh báo sắp hết.
 
 ## Chặn trùng và phân trang
 - Tên sản phẩm (chưa xóa), danh mục, đơn vị, bảng giá: không trùng, không phân biệt hoa thường nhưng phân biệt dấu ("Cá" khác "Ca"). Kiểm tra khi đang nhập qua `products.check` / `catalog.check` (dùng `useUniqueCheck('name', ...)`) và lại ở server (`Core\Support\UniqueName`). Migration `..._200002` đổi cột tên sang `utf8mb4_bin` để chỉ mục duy nhất phân biệt dấu.

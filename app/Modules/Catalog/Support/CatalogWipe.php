@@ -5,7 +5,7 @@ namespace App\Modules\Catalog\Support;
 use App\Modules\Core\Contracts\WipesData;
 use Illuminate\Support\Facades\DB;
 
-/** Xóa sản phẩm, giá bán, danh mục; giữ đơn vị tính và bảng giá. */
+/** Xóa sản phẩm (kèm công thức sản phẩm ghép), giá bán, danh mục; giữ đơn vị tính và bảng giá. */
 class CatalogWipe implements WipesData
 {
     public function counts(string $set): array
@@ -19,7 +19,9 @@ class CatalogWipe implements WipesData
     public function wipe(string $set): array
     {
         $images = DB::table('products')->whereNotNull('image')->pluck('image')->all();
-        DB::table('product_prices')->delete();
+        foreach (['product_components', 'product_options', 'product_option_groups', 'product_prices'] as $table) {
+            DB::table($table)->delete();
+        }
         DB::table('products')->delete();
         DB::table('categories')->delete();
 

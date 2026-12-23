@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['code', 'name', 'barcode', 'category_id', 'unit_id', 'tax_rate', 'qty_pricing', 'cost_price', 'track_stock', 'min_stock', 'commission_type', 'commission_value', 'image', 'description', 'is_active'])]
+#[Fillable(['code', 'name', 'barcode', 'category_id', 'unit_id', 'tax_rate', 'qty_pricing', 'cost_price', 'track_stock', 'is_assembled', 'min_stock', 'commission_type', 'commission_value', 'image', 'description', 'is_active'])]
 class Product extends Model
 {
     use SoftDeletes;
@@ -33,6 +33,7 @@ class Product extends Model
         return [
             'is_active' => 'boolean',
             'track_stock' => 'boolean',
+            'is_assembled' => 'boolean',
             'qty_pricing' => 'boolean',
             'tax_rate' => 'float',
             'cost_price' => 'float',
@@ -67,5 +68,17 @@ class Product extends Model
     public function prices(): HasMany
     {
         return $this->hasMany(ProductPrice::class);
+    }
+
+    /** Nhóm lựa chọn khi bán (chỉ sản phẩm ghép), xem Support\Assembly. */
+    public function optionGroups(): HasMany
+    {
+        return $this->hasMany(ProductOptionGroup::class)->orderBy('position')->orderBy('id');
+    }
+
+    /** Linh kiện cấu thành (chỉ sản phẩm ghép), gồm cả linh kiện của từng lựa chọn. */
+    public function components(): HasMany
+    {
+        return $this->hasMany(ProductComponent::class)->orderBy('position')->orderBy('id');
     }
 }

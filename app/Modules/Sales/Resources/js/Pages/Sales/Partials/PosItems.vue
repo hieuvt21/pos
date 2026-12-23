@@ -1,5 +1,6 @@
 <script setup>
 import { useMoney } from '@/composables/useMoney';
+import { hasPriceRange } from '@/utils/assembly';
 import { KINDS, fmtQty, initialsOf, kindOf } from '../pos';
 
 /**
@@ -21,7 +22,7 @@ const imageOf = (item) => item.image_url || props.defaultImages?.[kindOf(item)] 
 const count = (item) => props.inCart.get(`${item.type}:${item.id}`) || 0; // số lượng đang có trong đơn
 const soldOut = (item) => item.track_stock && item.on_hand <= 0;
 const stockLow = (item) => !!item.min_stock && item.on_hand <= item.min_stock;
-const priceText = (item) => (item.price === null ? 'Chưa có giá' : money(item.price));
+const priceText = (item) => (item.price === null ? 'Chưa có giá' : `${item.assembly && hasPriceRange(item.assembly) ? 'Từ ' : ''}${money(item.price)}`);
 const limitText = (item) => (item.type !== 'package' ? '' : item.validity_label || 'Không hạn');
 const label = (item) => `Thêm ${item.name}, ${priceText(item)}${count(item) ? `, trong đơn có ${fmtQty(count(item))}` : ''}`;
 </script>

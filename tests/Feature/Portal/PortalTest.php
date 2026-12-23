@@ -201,7 +201,7 @@ it('mua hàng: chỉ hóa đơn của mình, không lộ ghi chú, hoa hồng, n
     foreach ([$list->getContent(), $detail->getContent()] as $body) {
         expect(json_decode('"'.$body.'"') ?? $body)->not->toContain('nội bộ')->not->toContain('7777')->not->toContain('33333')->not->toContain('Bí Mật');
     }
-    expect(array_keys($detail->json('lines.0')))->toBe(['name', 'unit', 'quantity', 'unit_price', 'discount_amount', 'line_total', 'returned_qty']);
+    expect(array_keys($detail->json('lines.0')))->toBe(['name', 'options', 'unit', 'quantity', 'unit_price', 'discount_amount', 'line_total', 'returned_qty']);
 
     $this->getJson(route('portal.purchases.show', $other))->assertNotFound();
 });

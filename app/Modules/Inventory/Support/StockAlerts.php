@@ -20,11 +20,11 @@ final class StockAlerts
         return $qty <= 0 ? 'out' : ($min > 0 && $qty <= $min ? 'low' : 'ok');
     }
 
-    /** @return array{low: int, out: int} chỉ tính sản phẩm đang bán */
+    /** @return array{low: int, out: int} chỉ tính sản phẩm đang bán và linh kiện của sản phẩm ghép đang bán */
     public static function counts(): array
     {
         return Cache::remember(self::KEY, self::TTL, function () {
-            $products = app(CatalogService::class)->trackedProducts()->where('is_active', true);
+            $products = app(CatalogService::class)->watchedProducts();
             $onHand = app(StockService::class)->onHandMany($products->pluck('id')->all());
 
             $counts = ['low' => 0, 'out' => 0];
@@ -48,13 +48,13 @@ final class StockAlerts
     }
 
     /**
-     * Sản phẩm đang bán cần chú ý: hết hàng trước, rồi sắp hết (tồn so với ngưỡng thấp nhất trước). Cho trang Cửa hàng.
+     * Sản phẩm (đang bán, hoặc là linh kiện của sản phẩm ghép) cần chú ý: hết hàng trước, rồi sắp hết (tồn so với ngưỡng thấp nhất trước). Cho trang Cửa hàng.
      *
      * @return list<array{id: int, code: string, name: string, unit: ?string, on_hand: float, min_stock: float, status: string}>
      */
     public static function items(int $limit = 8): array
     {
-        $products = app(CatalogService::class)->trackedProducts()->where('is_active', true);
+        $products = app(CatalogService::class)->watchedProducts();
         $onHand = app(StockService::class)->onHandMany($products->pluck('id')->all());
 
         return $products

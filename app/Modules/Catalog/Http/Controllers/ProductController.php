@@ -8,6 +8,8 @@ use App\Modules\Catalog\Models\Category;
 use App\Modules\Catalog\Models\PriceList;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\Unit;
+use App\Modules\Catalog\Services\AssemblyForm;
+use App\Modules\Catalog\Support\Assembly;
 use App\Modules\Core\Support\Commission;
 use App\Modules\Core\Support\DocumentNumber;
 use App\Modules\Core\Support\Features;
@@ -26,6 +28,8 @@ use Inertia\Response;
 class ProductController extends Controller
 {
     private const CODE_REGEX = '/^[A-Za-z0-9._-]+$/';
+
+    public function __construct(private readonly AssemblyForm $assembly) {}
 
     public function index(Request $request): Response
     {
@@ -46,9 +50,15 @@ class ProductController extends Controller
             ->paginate(UniqueName::perPage($request->query('per_page')))
             ->withQueryString();
 
-        // Số tồn do module Kho cấp (qua StockReader); không có Kho thì hiện 0
-        $tracked = $products->getCollection()->where('track_stock', true)->pluck('id')->all();
-        $stock = $tracked && app()->bound(StockReader::class) ? app(StockReader::class)->onHandMany($tracked) : [];
+        // Sản phẩm ghép: công thức kèm linh kiện. Sản phẩm thường: đang là linh kiện của những sản phẩm ghép nào
+        Assembly::load($products->getCollection());
+        $recipes = $products->getCollection()->where('is_assembled', true)->mapWithKeys(fn (Product $p) => [$p->id => Assembly::toArray($p)])->all();
+        $usage = $this->assembly->usage($products->getCollection()->where('is_assembled', false)->pluck('id')->all());
+
+        $stock = $this->onHand([
+            ...$products->getCollection()->where('track_stock', true)->pluck('id')->all(),
+            ...array_merge(...array_map(Assembly::productIds(...), array_values($recipes))),
+        ]);
 
         $products->through(fn (Product $p) => [
             'created_at' => $p->created_at?->format('d/m/Y H:i'),
@@ -74,6 +84,9 @@ class ProductController extends Controller
             'commission' => Commission::amount($p->commission_type, $p->commission_value, (float) ($p->prices->firstWhere('price_list_id', $retailListId)?->price ?? 0)),
             'cost_price' => $canSeeCost ? $p->cost_price : null,
             'stock' => $p->track_stock ? ($stock[$p->id] ?? 0.0) : null,
+            'is_assembled' => $p->is_assembled,
+            'assembly' => isset($recipes[$p->id]) ? $this->recipeRow($recipes[$p->id], $stock, $canSeeCost) : null,
+            'used_in' => $usage[$p->id] ?? [], // tên các sản phẩm ghép đang dùng sản phẩm này làm linh kiện
             'prices' => $p->prices->map(fn ($pr) => [
                 'price_list_id' => $pr->price_list_id,
                 'price' => $pr->price,
@@ -132,6 +145,31 @@ class ProductController extends Controller
         ]);
     }
 
+    /** Tìm linh kiện cho sản phẩm ghép: mọi sản phẩm thường, kể cả hàng ngừng bán lẻ. `ignore` = sản phẩm đang sửa. */
+    public function components(Request $request): JsonResponse
+    {
+        $canSeeCost = (bool) $request->user()?->can('inventory.cost');
+        $retailListId = (int) PriceList::where('is_default', true)->value('id');
+        $rows = Product::with(['unit:id,name,allow_decimal', 'prices'])
+            ->where('is_assembled', false)
+            ->search(mb_substr(trim((string) $request->query('q', '')), 0, 100))
+            ->when($request->integer('ignore'), fn ($q, int $id) => $q->whereKeyNot($id))
+            ->orderBy('name')->limit(20)->get();
+        $stock = $this->onHand($rows->where('track_stock', true)->pluck('id')->all());
+
+        return response()->json($rows->map(fn (Product $p) => [
+            'product_id' => $p->id,
+            'code' => $p->code,
+            'name' => $p->name,
+            'unit' => $p->unit?->name,
+            'allow_decimal' => (bool) $p->unit?->allow_decimal,
+            'track_stock' => $p->track_stock,
+            'on_hand' => $p->track_stock ? ($stock[$p->id] ?? 0.0) : null,
+            'price' => $p->prices->firstWhere('price_list_id', $retailListId)?->price,
+            'cost_price' => $canSeeCost ? $p->cost_price : null,
+        ])->values());
+    }
+
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
@@ -144,6 +182,9 @@ class ProductController extends Controller
             $product->save();
 
             $this->syncPrices($product, $data);
+            if ($data['is_assembled']) {
+                $this->assembly->save($product, $data['assembly']);
+            }
         });
 
         return redirect()->route('products.index')->with('success', 'Đã thêm sản phẩm.');
@@ -155,7 +196,9 @@ class ProductController extends Controller
 
         $canCost = (bool) $request->user()?->can('inventory.cost');
 
-        DB::transaction(function () use ($data, $product, $canCost) {
+        $wasAssembled = $product->is_assembled;
+
+        DB::transaction(function () use ($data, $product, $canCost, $wasAssembled) {
             $product->fill($this->productFields($data, $canCost));
             if (! empty($data['code'])) {
                 $product->code = $data['code'];
@@ -164,6 +207,11 @@ class ProductController extends Controller
             $product->save();
 
             $this->syncPrices($product, $data);
+            if ($data['is_assembled']) {
+                $this->assembly->save($product, $data['assembly']);
+            } elseif ($wasAssembled) {
+                $this->assembly->clear($product);
+            }
         });
 
         return redirect()->route('products.index')->with('success', 'Đã cập nhật sản phẩm.');
@@ -179,6 +227,10 @@ class ProductController extends Controller
 
     public function destroy(Product $product): RedirectResponse
     {
+        if ($reason = $this->assembly->undeletable($product)) {
+            return back()->with('error', $reason);
+        }
+
         $product->deleteUploadedImage();
         // Giải phóng mã vạch (cột duy nhất, kể cả khi đã xóa mềm); mã sản phẩm giữ lại cho lịch sử hóa đơn
         $product->forceFill(['barcode' => null, 'image' => null])->save();
@@ -191,6 +243,8 @@ class ProductController extends Controller
     {
         $id = $product?->id;
         $qtyPricing = $request->boolean('qty_pricing');
+        $assembled = $request->boolean('is_assembled');
+        $recipe = null;
 
         $validator = validator($request->all(), [
             'code' => ['nullable', 'string', 'max:50', 'regex:'.self::CODE_REGEX, Rule::unique('products', 'code')->ignore($id)],
@@ -203,6 +257,7 @@ class ProductController extends Controller
             'is_active' => ['required', 'boolean'],
             'image_file' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'remove_image' => ['nullable', 'boolean'],
+            'is_assembled' => ['nullable', 'boolean'],
             'track_stock' => ['nullable', 'boolean'],
             'min_stock' => ['nullable', 'numeric', 'min:0', 'max:999999999', 'decimal:0,3'],
             'cost_price' => ['nullable', 'numeric', 'min:0', 'max:9999999999'],
@@ -247,7 +302,17 @@ class ProductController extends Controller
             'prices.*.min_qty.gt' => 'Số lượng phải lớn hơn 0.',
         ]);
 
-        $validator->after(function (Validator $v) use ($request, $qtyPricing) {
+        $validator->after(function (Validator $v) use ($request, $qtyPricing, $assembled, $product, &$recipe) {
+            if ($assembled) {
+                if ($product && ! $product->is_assembled && ($reason = $this->assembly->blocked($product))) {
+                    $v->errors()->add('is_assembled', $reason);
+                }
+                [$recipe, $errors] = $this->assembly->check($request->input('assembly'), $product);
+                foreach ($errors as $key => $message) {
+                    $v->errors()->add($key, $message);
+                }
+            }
+
             $prices = array_values((array) $request->input('prices', []));
             $defaultId = (int) PriceList::where('is_default', true)->value('id');
             $hasTier = false;
@@ -314,6 +379,8 @@ class ProductController extends Controller
 
         $data = $validator->validate();
         $data['prices'] = array_values($data['prices']);
+        $data['is_assembled'] = $assembled;
+        $data['assembly'] = $recipe;
 
         return $data;
     }
@@ -321,8 +388,12 @@ class ProductController extends Controller
     /** Giá vốn chỉ ghi khi người dùng có quyền `inventory.cost`; không có quyền thì giữ nguyên giá vốn cũ (sản phẩm mới: 0). */
     private function productFields(array $data, bool $canCost): array
     {
+        $assembled = $data['is_assembled'];
+
         return [
-            ...($canCost ? ['cost_price' => $data['cost_price'] ?? 0] : []),
+            // Sản phẩm ghép không có giá vốn, tồn kho riêng: tính theo linh kiện
+            ...($assembled ? ['cost_price' => 0] : ($canCost ? ['cost_price' => $data['cost_price'] ?? 0] : [])),
+            'is_assembled' => $assembled,
             'name' => $data['name'],
             'barcode' => $data['barcode'] ?? null,
             'category_id' => $data['category_id'],
@@ -331,14 +402,32 @@ class ProductController extends Controller
             'qty_pricing' => (bool) ($data['qty_pricing'] ?? false),
             // Cờ cho module Inventory / Sales: chỉ sản phẩm bật quản lý tồn kho mới bị trừ kho khi bán.
             // Số tồn thật nằm ở sổ kho (stock_movements), tồn đầu kỳ nhập bằng phiếu nhập kho.
-            'track_stock' => (bool) ($data['track_stock'] ?? false),
-            'min_stock' => $data['min_stock'] ?? 0, // ngưỡng cảnh báo sắp hết (Inventory đọc)
+            'track_stock' => ! $assembled && ($data['track_stock'] ?? false),
+            'min_stock' => $assembled ? 0 : ($data['min_stock'] ?? 0), // ngưỡng cảnh báo sắp hết (Inventory đọc)
             ...(array_key_exists('commission_type', $data) || array_key_exists('commission_value', $data) ? [
                 'commission_type' => $data['commission_type'] ?? Commission::AMOUNT,
                 'commission_value' => $data['commission_value'] ?? 0,
             ] : []),
             'description' => $data['description'] ?? null,
             'is_active' => (bool) $data['is_active'],
+        ];
+    }
+
+    /** Số tồn do module Kho cấp (qua StockReader); không có Kho thì không có số nào. @param list<int> $ids @return array<int, float> */
+    private function onHand(array $ids): array
+    {
+        return $ids && app()->bound(StockReader::class) ? app(StockReader::class)->onHandMany(array_values(array_unique($ids))) : [];
+    }
+
+    /** Công thức cho trang Sản phẩm: thêm số tồn của từng linh kiện, số bộ ghép được; giấu giá vốn nếu không có quyền. */
+    private function recipeRow(array $recipe, array $stock, bool $canSeeCost): array
+    {
+        return Assembly::mapComponents($recipe, fn (array $c) => [
+            'on_hand' => $c['track_stock'] ? ($stock[$c['product_id']] ?? 0.0) : null,
+            'cost_price' => $canSeeCost ? $c['cost_price'] : null,
+        ] + $c) + [
+            'min_extra' => Assembly::minExtra($recipe),
+            'buildable' => Assembly::buildable($recipe, $stock),
         ];
     }
 
