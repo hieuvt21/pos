@@ -4,9 +4,11 @@ namespace App\Modules\Sales\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Core\Support\PaymentMethods;
+use App\Modules\Customers\Services\CustomerForm;
 use App\Modules\Sales\Support\SalesSettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -14,17 +16,20 @@ use Inertia\Response;
 /** Bán hàng → Cài đặt bán hàng. */
 class SalesSettingsController extends Controller
 {
-    public function edit(): Response
+    private const NO_GENDER = 'none';
+
+    public function edit(CustomerForm $customers): Response
     {
         return Inertia::render('Sales/Settings', [
             'settings' => SalesSettings::get(),
+            'defaultGender' => $customers->defaultGender() ?? self::NO_GENDER,
             'tabs' => $this->options(SalesSettings::tabs()),
             'sorts' => $this->options(SalesSettings::SORTS),
             'paymentMethods' => PaymentMethods::options(),
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, CustomerForm $customers): RedirectResponse
     {
         $data = $request->validate([
             'default_tab' => ['required', Rule::in(array_keys(SalesSettings::tabs()))],
@@ -34,17 +39,21 @@ class SalesSettingsController extends Controller
             'payment_method' => ['required', Rule::in(PaymentMethods::keys())],
             'auto_print' => ['required', 'boolean'],
             'beep' => ['required', 'boolean'],
+            'edit_price' => ['required', 'boolean'],
+            'default_gender' => ['required', Rule::in([self::NO_GENDER, 'male', 'female'])],
         ], [
             'default_tab.*' => 'Hãy chọn danh mục mặc định.',
             'layout.*' => 'Hãy chọn mẫu giao diện.',
             'sort.*' => 'Hãy chọn thứ tự hàng.',
             'payment_method.*' => 'Hãy chọn hình thức thanh toán mặc định.',
+            'default_gender.*' => 'Hãy chọn giới tính chọn sẵn khi thêm khách.',
         ]);
 
-        foreach (['show_out_of_stock', 'auto_print', 'beep'] as $key) {
+        foreach (['show_out_of_stock', 'auto_print', 'beep', 'edit_price'] as $key) {
             $data[$key] = (bool) $data[$key];
         }
-        SalesSettings::put($data);
+        SalesSettings::put(Arr::except($data, 'default_gender'));
+        $customers->setDefaultGender($data['default_gender']); // của form thêm khách, dùng chung với trang Khách hàng
 
         return back()->with('success', 'Đã lưu cài đặt bán hàng.');
     }

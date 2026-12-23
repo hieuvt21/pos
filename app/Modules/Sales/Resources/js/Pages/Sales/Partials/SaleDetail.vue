@@ -55,6 +55,7 @@ const discountText = (type, value) => (value > 0 ? (type === 'percent' ? `${nf.f
                         </small>
                         <small>
                             {{ nf.format(l.quantity) }} {{ l.unit }} × {{ money(l.unit_price) }}
+                            <span v-if="l.list_price !== null" class="sd-warn">(giá gốc {{ money(l.list_price) }})</span>
                             <template v-if="l.discount_amount + l.invoice_discount > 0">
                                 · giảm {{ money(l.discount_amount + l.invoice_discount) }}<template v-if="discountText(l.discount_type, l.discount_value)"> ({{ discountText(l.discount_type, l.discount_value) }})</template>
                             </template>

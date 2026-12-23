@@ -48,6 +48,7 @@ class PackageService
      * note, purchased_at, idempotency_key (chống bấm đúp: gửi lại cùng khóa thì trả lại gói đã tạo).
      *
      * Chi tiêu khách (`total_spent`) tăng theo GIÁ BÁN sau giảm, kể cả phần còn nợ. Hoa hồng người bán tính trên giá bán sau giảm.
+     * `list_price`: giá gói trước giảm khi khác giá mẫu (hóa đơn bán cao hơn giá gói); bỏ trống = giá của mẫu gói.
      * `sale_id` (hóa đơn POS): gói bán kèm hóa đơn thì hóa đơn mới ghi chi tiêu và công nợ khách, gói chỉ ghi nhận đã thu đủ giá bán.
      * Quyền giảm giá do nơi gọi kiểm tra (service không biết người dùng).
      */
@@ -87,7 +88,7 @@ class PackageService
         }
 
         $decimals = (int) (Setting::finance()['decimals'] ?? 0);
-        $list = round((float) $template['price'], $decimals);
+        $list = round((float) ($data['list_price'] ?? $template['price']), $decimals);
 
         // Giảm giá: theo số tiền hoặc %
         $discountType = ($data['discount_type'] ?? 'amount') === 'percent' ? 'percent' : 'amount';

@@ -52,14 +52,15 @@ class SaleService
      * Tính tiền một giỏ hàng, không ghi gì.
      *
      * $data: customer_id?, sold_by, price_list_id?, apply_tier? (mặc định true), discount_type?, discount_value?,
-     *        lines[]: {type: product|service, id, qty, price_list_id?, discount_type?, discount_value?, staff_id?}
-     * $options: allow_discount (bool, mặc định true)
+     *        lines[]: {type: product|service|package, id, qty, price_list_id?, price?, discount_type?, discount_value?, staff_id?}
+     *        price: giá một đơn vị do người bán sửa cho riêng đơn này (bỏ trống = giá gốc)
+     * $options: allow_discount (bool, mặc định true), allow_price (bool, mặc định false)
      *
      * @return array{customer: ?array, sold_by: int, lines: list<array>, totals: array}
      */
     public function quote(array $data, array $options = []): array
     {
-        $built = $this->build($data, (bool) ($options['allow_discount'] ?? true));
+        $built = $this->build($data, (bool) ($options['allow_discount'] ?? true), (bool) ($options['allow_price'] ?? false));
 
         return [
             'customer' => $built['customer'],
@@ -71,7 +72,7 @@ class SaleService
 
     /**
      * Lập hóa đơn. Ngoài các khóa của `quote()`: payments[]: {method, amount}, note?, idempotency_key?, expected_total?, sold_at?
-     * $options: allow_discount, allow_debt, allow_backdate (bool, mặc định false).
+     * $options: allow_discount, allow_price, allow_debt, allow_backdate (bool, mặc định false).
      * `sold_at` (ngày giờ hóa đơn, vd nhập bù hóa đơn hôm qua) cần quyền `allow_backdate` và không được ở tương lai.
      * Sổ kho, công nợ vẫn ghi theo thời điểm nhập thực tế.
      *
@@ -142,6 +143,7 @@ class SaleService
                 'unit' => $l->unit_name,
                 'quantity' => $l->quantity,
                 'unit_price' => $l->unit_price,
+                'list_price' => $l->list_price, // giá gốc, chỉ có khi người bán đã sửa giá dòng này
                 'gross' => $l->gross,
                 'discount_type' => $l->discount_type,
                 'discount_value' => $l->discount_value,
@@ -174,7 +176,7 @@ class SaleService
 
         $decimals = $this->decimals();
         $soldAt = $this->soldAt($data['sold_at'] ?? null, (bool) ($options['allow_backdate'] ?? false));
-        $built = $this->build($data, (bool) ($options['allow_discount'] ?? false));
+        $built = $this->build($data, (bool) ($options['allow_discount'] ?? false), (bool) ($options['allow_price'] ?? false));
         $totals = $built['totals'];
         $total = $totals['total'];
 
@@ -237,6 +239,7 @@ class SaleService
                 'unit_name' => $line['unit'],
                 'quantity' => $line['qty'],
                 'unit_price' => $line['unit_price'],
+                'list_price' => $line['list_price'],
                 'gross' => $line['gross'],
                 'discount_type' => $line['discount_type'],
                 'discount_value' => $line['discount_value'],
@@ -326,6 +329,7 @@ class SaleService
             'sold_by' => $line['staff_id'],
             'created_by' => $actorId,
             'discount_type' => 'amount',
+            'list_price' => max($list, $line['line_total']), // sửa giá cao hơn giá gói: gói ghi đúng số khách trả
             'discount_value' => max(0.0, round($list - $line['line_total'], 2)),
             'sale_id' => $sale->id,
             'purchased_at' => $sale->sold_at,
@@ -367,7 +371,7 @@ class SaleService
      *
      * @return array{customer: ?array, sold_by: int, lines: list<array>, totals: array}
      */
-    private function build(array $data, bool $allowDiscount): array
+    private function build(array $data, bool $allowDiscount, bool $allowPrice): array
     {
         $finance = Setting::finance();
         $decimals = $this->decimals();
@@ -486,6 +490,7 @@ class SaleService
                 $this->fail("lines.$i.staff_id", 'Nhân viên không còn tồn tại.');
             }
 
+            [$price, $listPrice] = $this->soldPrice($raw['price'] ?? null, $price, "lines.$i.price", $allowPrice);
             $gross = round($price * $qty, $decimals);
             [$dType, $dValue, $dAmount] = $this->discount(
                 $raw['discount_type'] ?? 'amount', $raw['discount_value'] ?? 0, $gross, "lines.$i.discount_value", $allowDiscount,
@@ -496,6 +501,7 @@ class SaleService
                 'item_id' => $id,
                 'qty' => $qty,
                 'unit_price' => round($price, 2),
+                'list_price' => $listPrice,
                 'gross' => $gross,
                 'discount_type' => $dType,
                 'discount_value' => $dValue,
@@ -593,6 +599,30 @@ class SaleService
         $retail = $prices->firstWhere('price_list_id', $default);
 
         return $retail ? [$retail['price'], $default] : [null, null];
+    }
+
+    /**
+     * Giá bán một đơn vị: giá người bán sửa cho riêng đơn này, không sửa (hoặc nhập đúng giá gốc) thì lấy giá gốc.
+     *
+     * @return array{0: float, 1: ?float} [giá bán, giá gốc nếu đã sửa]
+     */
+    private function soldPrice(mixed $edited, float $price, string $key, bool $allowed): array
+    {
+        if ($edited === null || $edited === '') {
+            return [$price, null];
+        }
+        if (! is_numeric($edited) || (float) $edited < 0) {
+            $this->fail($key, 'Giá bán phải là số không âm.');
+        }
+        $edited = round((float) $edited, $this->decimals());
+        if (abs($edited - $price) < 0.005) {
+            return [$price, null];
+        }
+        if (! $allowed) {
+            $this->fail($key, 'Bạn không được sửa giá bán. Hãy đưa về giá gốc.');
+        }
+
+        return [$edited, round($price, 2)];
     }
 
     /**

@@ -12,6 +12,7 @@ use App\Modules\Inventory\Services\StockService;
 use App\Modules\Sales\Services\SaleService;
 use App\Modules\Sales\Support\SalesSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Inertia\Testing\AssertableInertia;
 
 uses(RefreshDatabase::class);
@@ -65,13 +66,14 @@ function cdbhLookup(array $query = []): array
 
 $form = fn (array $over = []) => array_replace([
     'default_tab' => 'product', 'show_out_of_stock' => false, 'layout' => 'list', 'sort' => 'name',
-    'payment_method' => 'transfer', 'auto_print' => true, 'beep' => false,
+    'payment_method' => 'transfer', 'auto_print' => true, 'beep' => false, 'edit_price' => true,
+    'default_gender' => 'none',
 ], $over);
 
 it('mặc định giống trước đây: Tất cả, thẻ ảnh, hiện hàng hết, tiền mặt, không tự in', function () {
     expect(SalesSettings::get())->toBe([
         'default_tab' => 'all', 'show_out_of_stock' => true, 'layout' => 'cards', 'sort' => 'recent',
-        'payment_method' => 'cash', 'auto_print' => false, 'beep' => true,
+        'payment_method' => 'cash', 'auto_print' => false, 'beep' => true, 'edit_price' => false,
     ]);
 });
 
@@ -84,12 +86,28 @@ it('quản lý lưu cài đặt, trang Bán hàng nhận đúng; thu ngân khôn
     $this->actingAs($this->manager)->put(route('sales-settings.update'), $form())->assertSessionHasNoErrors();
 
     $this->actingAs($this->cashier)->get(route('pos.index'))->assertOk()
-        ->assertInertia(fn (AssertableInertia $p) => $p->component('Sales/Pos')->where('settings', $form())->where('canSettings', false));
+        ->assertInertia(fn (AssertableInertia $p) => $p->component('Sales/Pos')->where('settings', Arr::except($form(), 'default_gender'))->where('canSettings', false));
 });
 
 it('không nhận giá trị lạ', function (string $key, mixed $value) use ($form) {
     $this->actingAs($this->manager)->put(route('sales-settings.update'), $form([$key => $value]))->assertSessionHasErrors($key);
-})->with([['default_tab', 'x'], ['layout', 'x'], ['sort', 'x'], ['payment_method', 'x'], ['beep', 'x']]);
+})->with([['default_tab', 'x'], ['layout', 'x'], ['sort', 'x'], ['payment_method', 'x'], ['beep', 'x'], ['edit_price', 'x'], ['default_gender', 'x']]);
+
+it('giới tính chọn sẵn khi thêm khách: đặt ở Cài đặt bán hàng, dùng cho cả trang Bán hàng và trang Khách hàng', function () use ($form) {
+    $seen = function (?string $gender) {
+        $this->actingAs($this->manager)->get(route('pos.index'))->assertInertia(fn (AssertableInertia $p) => $p->where('customerForm.defaultGender', $gender));
+        $this->get(route('customers.index'))->assertInertia(fn (AssertableInertia $p) => $p->where('formOptions.defaultGender', $gender));
+        $this->get(route('sales-settings.edit'))->assertInertia(fn (AssertableInertia $p) => $p->where('defaultGender', $gender ?? 'none'));
+    };
+    $seen(null);
+
+    $this->put(route('sales-settings.update'), $form(['default_gender' => 'female']))->assertSessionHasNoErrors();
+    $seen('female');
+    expect(SalesSettings::get())->not->toHaveKey('default_gender');
+
+    $this->put(route('sales-settings.update'), $form(['default_gender' => 'none']))->assertSessionHasNoErrors();
+    $seen(null);
+});
 
 it('tắt Combo & liệu trình: danh mục mặc định Combo về Tất cả và không chọn được nữa', function () use ($form) {
     SalesSettings::put(['default_tab' => 'combo']);

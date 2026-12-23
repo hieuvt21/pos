@@ -1,28 +1,25 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useToast } from 'primevue/usetoast';
 import AutoComplete from 'primevue/autocomplete';
 import Button from 'primevue/button';
-import InputText from 'primevue/inputtext';
 import AppDialog from '@/Components/AppDialog.vue';
-import FieldStatus from '@/Components/FieldStatus.vue';
+import CustomerFormDialog from '@/Components/CustomerFormDialog.vue';
 import HelpTip from '@/Components/HelpTip.vue';
-import PhoneInput from '@/Components/PhoneInput.vue';
 import TierBadge from '@/Components/TierBadge.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import { useFeatures } from '@/composables/useFeatures';
 import { useMoney } from '@/composables/useMoney';
-import { useUniqueCheck } from '@/composables/useUniqueCheck';
 import { formatYmd } from '@/utils/date';
 import { formatPhone } from '@/utils/phone';
-import { getJson, postJson } from '../pos';
+import { getJson, postForm } from '../pos';
 
 /**
  * Khách của đơn hàng ở trang Bán hàng: ô tìm khách (kèm Thêm khách hàng ngay trong kết quả), hoặc thẻ khách đã chọn
  * với công nợ, gói đang có, chi tiêu, lần mua gần nhất, ghi chú; bấm vào xem Thông tin và Lịch sử mua.
  */
 const props = defineProps({
-    canCreate: { type: Boolean, default: false }, // quyền thêm khách (customers.create)
+    form: { type: Object, default: null }, // CustomerForm::options(), null = không có quyền thêm khách
     canViewSales: { type: Boolean, default: false },
 });
 const customer = defineModel({ type: Object, default: null }); // một dòng của `pos.customers`
@@ -55,55 +52,35 @@ function pick(row) {
 }
 defineExpose({ clear: () => (query.value = '') });
 
-/* ---------- Thêm khách ngay từ kết quả tìm ----------
+/* ---------- Thêm khách ngay từ kết quả tìm (cùng form với trang Khách hàng) ----------
  * Gõ tên: luôn có nút Thêm (hai khách có thể trùng tên), tên tự điền. Gõ số điện thoại: đủ 10 số mà chưa có ai dùng
  * mới có nút, số tự điền. */
+const canCreate = computed(() => !!props.form);
 const isPhone = computed(() => /^[\d\s.\-+]+$/.test(searched.value));
 const digits = computed(() => searched.value.replace(/^\+84/, '0').replace(/\D/g, ''));
 const newName = computed(() => (isPhone.value ? '' : searched.value.replace(/(^|\s)(\p{Ll})/gu, (m, sp, ch) => sp + ch.toLocaleUpperCase('vi')))); // "nguyễn hoa" → "Nguyễn Hoa"
 const newPhone = computed(() => (isPhone.value && digits.value.length === 10 && !suggestions.value.some((c) => c.phone === digits.value) ? digits.value : ''));
-const canAdd = computed(() => props.canCreate && !!(newName.value || newPhone.value));
-const addHint = computed(() => (props.canCreate && isPhone.value && !suggestions.value.length && digits.value.length !== 10 ? 'Gõ đủ 10 số để thêm khách mới.' : ''));
+const canAdd = computed(() => canCreate.value && !!(newName.value || newPhone.value));
+const addHint = computed(() => (canCreate.value && isPhone.value && !suggestions.value.length && digits.value.length !== 10 ? 'Gõ đủ 10 số để thêm khách mới.' : ''));
 
 const finder = ref(null);
 const addOpen = ref(false);
-const form = reactive({ name: '', phone: '', errors: {}, saving: false });
-// Sửa ô nào thì bỏ câu báo lỗi cũ của ô đó
-watch(() => form.name, () => delete form.errors.name);
-watch(() => form.phone, () => delete form.errors.phone);
-const phoneCheck = useUniqueCheck('phone', () => form.phone, { url: () => route('customers.check') });
+const prefill = ref({});
 function openAdd() {
-    form.name = newName.value;
-    form.phone = newPhone.value;
-    form.errors = {};
+    prefill.value = { name: newName.value, phone: newPhone.value };
     finder.value?.hide();
     addOpen.value = true;
 }
-// Đã có tên thì con trỏ vào ô số điện thoại, chưa có thì vào ô họ tên
-function focusAdd() {
-    const field = document.getElementById(form.name ? 'pos-new-phone' : 'pos-new-name');
-    field?.setAttribute('autofocus', ''); // PrimeVue tự đặt con trỏ vào phần tử có thuộc tính này
-    requestAnimationFrame(() => field?.focus());
+async function saveNew(data) {
+    const row = await postForm(route('pos.customers.store'), data);
+    pick(row);
+    toast.add({ severity: 'success', summary: `Đã thêm khách hàng ${row.name}.`, life: 2500 });
 }
 // Enter khi không có khách nào khớp: mở luôn hộp Thêm khách hàng
 function onEnter(e) {
     if (!canAdd.value || suggestions.value.length || searched.value !== String(query.value ?? '').trim()) return;
     e.preventDefault(); // không thì phím Enter này rơi tiếp vào hộp thoại vừa mở và bấm Lưu luôn
     openAdd();
-}
-async function save() {
-    if (form.saving) return;
-    form.saving = true;
-    form.errors = {};
-    try {
-        pick(await postJson(route('pos.customers.store'), { name: form.name, phone: form.phone }));
-        addOpen.value = false;
-        toast.add({ severity: 'success', summary: `Đã thêm khách hàng ${customer.value.name}.`, life: 2500 });
-    } catch (e) {
-        form.errors = e.errors ?? { name: 'Không lưu được khách. Vui lòng thử lại.' };
-    } finally {
-        form.saving = false;
-    }
 }
 
 /* ---------- Hồ sơ khách: một lần gọi khi chọn khách, dùng cho thẻ khách, Thông tin và Lịch sử mua ---------- */
@@ -249,26 +226,7 @@ const fmtDate = (iso) => new Date(iso).toLocaleString('vi-VN', { day: '2-digit',
             <p v-if="profile?.customer.note" class="pos-cu-note"><i class="pi pi-info-circle" aria-hidden="true" /><span>{{ profile.customer.note }}</span></p>
         </section>
 
-        <!-- Thêm khách hàng -->
-        <AppDialog v-model:visible="addOpen" modal header="Thêm khách hàng" :focusFirst="false" :style="{ width: '26rem', maxWidth: '96vw' }" @show="focusAdd">
-            <form id="pos-new-form" @submit.prevent="save">
-                <div class="field">
-                    <label for="pos-new-name">Họ tên <span class="app-req" aria-hidden="true">*</span></label>
-                    <InputText id="pos-new-name" v-model="form.name" data-cap="words" maxlength="255" autocomplete="off" fluid aria-required="true" :invalid="!!form.errors.name" />
-                    <small v-if="form.errors.name" class="field-error">{{ form.errors.name }}</small>
-                </div>
-                <div class="field">
-                    <label for="pos-new-phone">Số điện thoại <span class="app-req" aria-hidden="true">*</span></label>
-                    <PhoneInput id="pos-new-phone" v-model="form.phone" aria-required="true" :invalid="!!form.errors.phone || phoneCheck.status === 'taken'" />
-                    <small v-if="form.errors.phone" class="field-error">{{ form.errors.phone }}</small>
-                    <FieldStatus v-else :status="phoneCheck.status" :message="phoneCheck.message" />
-                </div>
-            </form>
-            <template #footer>
-                <Button type="button" label="Hủy" severity="secondary" text @click="addOpen = false" />
-                <Button type="submit" form="pos-new-form" icon="pi pi-check" label="Lưu và chọn khách" :loading="form.saving" />
-            </template>
-        </AppDialog>
+        <CustomerFormDialog v-if="form" v-model:visible="addOpen" :prefill="prefill" :options="form" :save="saveNew" submitLabel="Lưu và chọn khách" />
 
         <!-- Thông tin khách -->
         <AppDialog v-model:visible="infoOpen" modal :header="customer?.name || 'Khách hàng'" :style="{ width: '28rem', maxWidth: '96vw' }">

@@ -16,9 +16,10 @@ const props = defineProps({
     tabs: { type: Array, default: () => [] },
     sorts: { type: Array, default: () => [] },
     paymentMethods: { type: Array, default: () => [] },
+    defaultGender: { type: String, default: 'none' },
 });
 
-const form = useForm({ ...props.settings });
+const form = useForm({ ...props.settings, default_gender: props.defaultGender });
 const save = () => form.put(route('sales-settings.update'), { preserveScroll: true });
 
 // Máy này đang dùng mẫu riêng thì đổi mẫu chung không thấy khác: nói rõ và cho quay về mẫu chung
@@ -28,7 +29,13 @@ function followStore() {
     own.value = null;
 }
 
+const GENDERS = [
+    { value: 'none', label: 'Không chọn sẵn' },
+    { value: 'female', label: 'Nữ' },
+    { value: 'male', label: 'Nam' },
+];
 const SWITCHES = [
+    { key: 'edit_price', label: 'Cho phép sửa giá khi bán', help: 'Bật thì bấm vào giá của mặt hàng trong giỏ để nhập giá khác, chỉ tính cho đơn đó. Giá trong danh mục giữ nguyên. Người bán cần quyền Giảm giá khi bán.' },
     { key: 'show_out_of_stock', label: 'Hiện sản phẩm hết hàng', help: 'Tắt thì sản phẩm hết hàng không hiện trong danh sách chọn hàng. Quét mã vạch vẫn ra, kèm cảnh báo hết hàng.' },
     { key: 'auto_print', label: 'Tự in hóa đơn sau khi thanh toán', help: 'Mỗi máy vẫn bật / tắt riêng được bằng nút In hóa đơn ở trang Bán hàng. Máy đã tự chỉnh thì giữ theo máy đó.' },
     { key: 'beep', label: 'Tiếng bíp khi quét mã' },
@@ -70,6 +77,11 @@ const SWITCHES = [
                             <FieldLabel for="ps-pay">Hình thức thanh toán mặc định</FieldLabel>
                             <Select v-model="form.payment_method" inputId="ps-pay" :options="paymentMethods" optionLabel="label" optionValue="value" fluid />
                             <small v-if="form.errors.payment_method" class="field-error">{{ form.errors.payment_method }}</small>
+                        </div>
+                        <div class="field">
+                            <FieldLabel for="ps-gender">Giới tính chọn sẵn khi thêm khách<template #help>Áp dụng khi thêm khách hàng ở trang Bán hàng và trang Khách hàng. Lúc nhập vẫn đổi được.</template></FieldLabel>
+                            <Select v-model="form.default_gender" inputId="ps-gender" :options="GENDERS" optionLabel="label" optionValue="value" fluid />
+                            <small v-if="form.errors.default_gender" class="field-error">{{ form.errors.default_gender }}</small>
                         </div>
                     </div>
 

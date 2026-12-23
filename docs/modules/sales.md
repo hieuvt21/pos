@@ -12,7 +12,7 @@ Bán sản phẩm và dịch vụ lẻ. **Chưa có:** trả hàng (S2), bán g�
   - **Quét mã vạch toàn trang:** khi con trỏ không nằm trong ô nhập, chuỗi phím gõ nhanh (< 50ms/ký tự, ≥ 3 ký tự) kết thúc bằng Enter được coi là mã vạch (`pos.scan`), có tiếng bíp. Đang gõ trong ô nhập khác thì bỏ qua. Ô tìm kiếm vẫn nhận mã như cũ.
   - **Khách** (`Partials/CustomerBox.vue`, xem mục Khách hàng ở trang Bán hàng): chọn khách thì gọi `pos.customer_profile` (thông tin, hạng, công nợ, gói đang có, 20 hóa đơn gần nhất, tổng số hóa đơn). Giảm theo hạng tự áp khi cài đặt Hạng thành viên bật (tắt được cho từng đơn).
   - **Nhân viên bán:** ở đầu phần thanh toán, một người cho cả đơn; không chọn nhân viên từng dòng. Dòng dịch vụ không gửi `staff_id` thì server lấy `sold_by`.
-  - **Giá bán:** bỏ ô Bảng giá chung. Dòng sản phẩm có ô chọn bảng giá (chỉ hiện khi sản phẩm có từ 2 bảng giá đang dùng). Dịch vụ, combo, liệu trình giá cố định, chỉnh bằng giảm giá dòng.
+  - **Giá bán:** bỏ ô Bảng giá chung. Dòng sản phẩm có ô chọn bảng giá (chỉ hiện khi sản phẩm có từ 2 bảng giá đang dùng). Dịch vụ, combo, liệu trình theo giá danh mục. Muốn bán khác giá: giảm giá dòng, hoặc bật **Cho phép sửa giá khi bán** (xem mục Sửa giá khi bán).
   - **Thanh toán:** Tiền mặt | Chuyển khoản | Thẻ, mặc định tiền mặt và đủ tiền (tự theo tổng tới khi người dùng sửa). Gợi ý mệnh giá: gõ số nhỏ (vd 50) gợi ý 50.000, 500.000 (không quá max(5 × tổng, 500.000)); chưa gõ thì gợi ý "Đủ tiền" + mức chẵn ngay trên tổng. Có "Trả bằng nhiều hình thức". Tiền thừa / còn thiếu (ghi nợ) hiện ngay.
   - **Ghi chú** (nút mở ô), **Ngày giờ hóa đơn** (nút "Đổi ngày giờ", quyền `sales.backdate`, gửi `sold_at`), ô tích **In hóa đơn** (nhớ ở trình duyệt `pos.sales.autoprint`): thanh toán xong tự in bằng khung ẩn (iframe) trang `sales.print?auto=1`, không bị chặn cửa sổ bật lên.
   - Phím tắt F2 (về ô tìm), F9 (thanh toán).
@@ -40,6 +40,9 @@ Bán sản phẩm và dịch vụ lẻ. **Chưa có:** trả hàng (S2), bán g�
 | `payment_method` | `cash`, `transfer`, `card` |
 | `auto_print` | tắt. Máy đã tự đổi ô In hóa đơn thì theo máy (`pos.sales.autoprint`) |
 | `beep` | bật |
+| `edit_price` | tắt. Bật: sửa được giá trong giỏ hàng, xem mục Sửa giá khi bán |
+
+Trang này còn có **Giới tính chọn sẵn khi thêm khách** (Không chọn sẵn, Nữ, Nam): lưu ở module Khách hàng (`CustomerForm::setDefaultGender`), dùng chung cho trang Bán hàng và trang Khách hàng.
 
 **Mẫu giao diện:** mẫu chung theo cài đặt; máy đã chọn riêng thì theo `localStorage` khóa `pos.sales.layout` (nút lưới cạnh ô tìm; bấm "Dùng theo mẫu chung" là xóa khóa). Danh sách mẫu ở `Pages/Sales/pos.js` (`LAYOUTS`), hình thu nhỏ ở `Partials/LayoutPicker.vue`, danh sách hàng (thẻ / dòng) ở `Partials/PosItems.vue`. CSS theo `.pos[data-layout]` trong `sales.css`.
 - **Thẻ mặt hàng** (24/12/2026, quyết định #134): số thẻ mỗi dòng theo bề rộng thật của khung chọn hàng (container query `posgrid` đặt ở `.pos-results`): 2 thẻ, ≥ 27rem 3 thẻ, ≥ 42rem 4 thẻ (không hơn). Ảnh 4:3 chiếm hết bề ngang thẻ; nhãn loại **góc phải** ảnh (combo / liệu trình kèm hạn dùng khi đủ chỗ), số lượng trong đơn góc trái, "Hết hàng" góc dưới; dưới ảnh là tên (2 dòng), "Còn N" bên trái (cam khi ≤ tồn tối thiểu), giá bên phải. Đang có trong đơn thì viền màu chủ đề.
@@ -50,11 +53,19 @@ Bán sản phẩm và dịch vụ lẻ. **Chưa có:** trả hàng (S2), bán g�
 
 Test: `tests/Feature/Sales/SalesSettingsTest.php`.
 
-## Khách hàng ở trang Bán hàng (24/12/2026, quyết định #134, #135)
+## Sửa giá khi bán (24/12/2026, quyết định #137)
+- Điều kiện: cửa hàng bật `edit_price` **và** người bán có quyền `sales.discount` (`SalesSettings::canEditPrice`, prop `canEditPrice`). Server kiểm tra lại ở `pos.quote` và `pos.store` (`allow_price`); không đủ điều kiện mà gửi giá khác giá gốc thì báo lỗi `lines.N.price`.
+- Bấm vào giá của mặt hàng trong giỏ (sản phẩm, dịch vụ, combo, liệu trình) để nhập, nút **Về giá gốc** để bỏ. Ô nhập ở `Partials/PriceEditor.vue`, tách riêng để không bị vẽ lại lúc đang tính tiền (gõ nhanh không mất số). Số đang gõ được tính ngay, đơn chờ giữ giá đã sửa, đổi bảng giá thì về giá của bảng mới.
+- Giá sửa chỉ thuộc đơn đó, danh mục giữ nguyên. Giảm giá dòng, giảm hạng, giảm hóa đơn, thuế, hoa hồng đều tính trên giá mới.
+- `sale_lines.unit_price` = giá bán, `sale_lines.list_price` = giá gốc (chỉ có khi đã sửa, migration `2026_12_24_100001`). Giỏ hàng và chi tiết hóa đơn có ghi giá gốc, bản in chỉ có giá bán.
+- Gói bán cao hơn giá mẫu: `PackageService::issue` nhận `list_price` để gói ghi đúng số khách trả.
+- Bán gói từ trang Gói của khách (`PackageCheckout`) không sửa giá.
+
+## Khách hàng ở trang Bán hàng (24/12/2026, quyết định #134, #135, #136)
 `Partials/CustomerBox.vue` (v-model = một dòng của `pos.customers`), chiếm trọn dòng ở đầu cột đơn hàng:
 - **Đã chọn khách:** ảnh, tên, hạng, SĐT; 4 ô Công nợ (cam khi > 0), Gói đang có (tổng số buổi còn, hạn gần nhất; cam khi còn ≤ 7 ngày; ẩn khi tắt tính năng Combo & liệu trình), Tổng chi tiêu (còn bao nhiêu lên hạng), Lần mua gần nhất; ghi chú của khách trên nền vàng. Khung hẹp (< 37rem): 2 × 2 ô, bấm ô Gói / Lần mua để mở Thông tin / Lịch sử mua.
-- **Thêm khách hàng nhanh:** nút nằm cuối kết quả tìm, cần `customers.create` (prop `canCreateCustomer`). Gõ tên: luôn có nút (khách có thể trùng tên), tên tự điền và viết hoa. Gõ số: chỉ có nút khi đủ 10 số và chưa khách nào dùng, số tự điền; chưa đủ 10 số thì nhắc gõ đủ. Không có kết quả thì bấm Enter cũng mở hộp. Lưu xong khách vào đơn luôn.
-- `POST /pos/customers` (`pos.customers.store`, quyền `sales.pos` + `customers.create`) dùng `CustomerService::quickCreate`: họ tên và SĐT bắt buộc, 10 số, không trùng; trả về cùng dạng với `pos.customers`.
+- **Thêm khách hàng nhanh:** nút nằm cuối kết quả tìm, cần `customers.create` (prop `customerForm`, null = không có quyền). Hộp thêm khách là form đầy đủ dùng chung với trang Khách hàng (`Components/CustomerFormDialog.vue`, xem `customers.md`). Gõ tên: luôn có nút (khách có thể trùng tên), tên tự điền và viết hoa. Gõ số: chỉ có nút khi đủ 10 số và chưa khách nào dùng, số tự điền; chưa đủ 10 số thì nhắc gõ đủ. Không có kết quả thì bấm Enter cũng mở hộp. Lưu xong khách vào đơn luôn.
+- `POST /pos/customers` (`pos.customers.store`, quyền `sales.pos` + `customers.create`) dùng `Customers\Services\CustomerForm::create` (gửi multipart vì có thể kèm ảnh): chỉ họ tên bắt buộc, SĐT có nhập thì đúng 10 số và không trùng; trả về cùng dạng với `pos.customers`.
 - Mọi route `/pos/*` có `throttle` **tên riêng** (`pos-find`, `pos-customer`, `pos-customer-add`, `pos-quote`, `pos-store`): trước đây đếm chung, quét và tìm nhanh có thể làm nút Thanh toán báo lỗi 429.
 
 ## Quy tắc

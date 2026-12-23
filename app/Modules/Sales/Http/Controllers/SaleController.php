@@ -12,6 +12,7 @@ use App\Modules\Core\Support\Period;
 use App\Modules\Core\Support\StaffDirectory;
 use App\Modules\Core\Support\UniqueName;
 use App\Modules\Customers\Models\Customer;
+use App\Modules\Customers\Services\CustomerForm;
 use App\Modules\Customers\Services\CustomerService;
 use App\Modules\Inventory\Services\StockService;
 use App\Modules\Packages\Services\PackageActivity;
@@ -58,7 +59,7 @@ class SaleController extends Controller
         private readonly PackageActivity $activity,
     ) {}
 
-    public function pos(Request $request): Response
+    public function pos(Request $request, CustomerForm $customerForm): Response
     {
         $user = $request->user();
 
@@ -76,7 +77,9 @@ class SaleController extends Controller
             'settings' => SalesSettings::get(),
             'browseLimit' => self::BROWSE_LIMIT,
             'canSettings' => $user->can('sales.settings'),
-            'canCreateCustomer' => $user->can('customers.create'),
+            'canEditPrice' => SalesSettings::canEditPrice($user),
+            // Form thêm khách ngay tại ô tìm khách; null = không có quyền thêm
+            'customerForm' => $user->can('customers.create') ? $customerForm->options() : null,
         ]);
     }
 
@@ -220,12 +223,10 @@ class SaleController extends Controller
         return response()->json($this->customers->search($term, 10)->map(fn (Customer $c) => $this->customerRow($c))->values());
     }
 
-    /** Thêm nhanh khách (họ tên + số điện thoại) ngay từ ô tìm khách, trả về như một dòng gợi ý để chọn luôn vào đơn. */
-    public function storeCustomer(Request $request): JsonResponse
+    /** Thêm khách ngay từ ô tìm khách (cùng form với trang Khách hàng), trả về như một dòng gợi ý để chọn luôn vào đơn. */
+    public function storeCustomer(Request $request, CustomerForm $form): JsonResponse
     {
-        $customer = $this->customers->quickCreate((string) $request->input('name'), (string) $request->input('phone'));
-
-        return response()->json($this->customerRow($customer), 201);
+        return response()->json($this->customerRow($form->create($request)->refresh()), 201);
     }
 
     /** @return array<string, mixed> một dòng ở ô tìm khách của màn Bán hàng */
@@ -253,6 +254,7 @@ class SaleController extends Controller
 
         return response()->json($this->sales->quote($data, [
             'allow_discount' => $request->user()->can('sales.discount'),
+            'allow_price' => SalesSettings::canEditPrice($request->user()),
         ]));
     }
 
@@ -273,6 +275,7 @@ class SaleController extends Controller
         $user = $request->user();
         $sale = $this->sales->checkout($data, $user->id, [
             'allow_discount' => $user->can('sales.discount'),
+            'allow_price' => SalesSettings::canEditPrice($user),
             'allow_debt' => $user->can('sales.debt'),
             'allow_backdate' => $user->can('sales.backdate'),
         ]);
@@ -483,6 +486,7 @@ class SaleController extends Controller
             'lines.*.id' => ['required', 'integer'],
             'lines.*.qty' => ['required', 'numeric', 'gt:0', 'max:999999'],
             'lines.*.price_list_id' => ['nullable', 'integer'],
+            'lines.*.price' => ['nullable', 'numeric', 'min:0', 'max:9999999999', 'decimal:0,2'],
             'lines.*.discount_type' => ['nullable', 'in:amount,percent'],
             'lines.*.discount_value' => ['nullable', 'numeric', 'min:0', 'max:9999999999', 'decimal:0,2'],
             'lines.*.staff_id' => ['nullable', 'integer'],
@@ -501,6 +505,10 @@ class SaleController extends Controller
             'lines.*.qty.numeric' => 'Số lượng phải là số.',
             'discount_value.numeric' => 'Giảm giá phải là số.',
             'discount_value.decimal' => 'Giảm giá tối đa 2 chữ số thập phân.',
+            'lines.*.price.numeric' => 'Giá bán phải là số.',
+            'lines.*.price.min' => 'Giá bán không được âm.',
+            'lines.*.price.max' => 'Giá bán quá lớn.',
+            'lines.*.price.decimal' => 'Giá bán tối đa 2 chữ số thập phân.',
             'lines.*.discount_value.numeric' => 'Giảm giá phải là số.',
             'lines.*.discount_value.decimal' => 'Giảm giá tối đa 2 chữ số thập phân.',
             'payments.*.amount.numeric' => 'Số tiền thanh toán phải là số.',

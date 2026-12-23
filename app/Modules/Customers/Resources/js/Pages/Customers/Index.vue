@@ -1,25 +1,18 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
-import AutoComplete from 'primevue/autocomplete';
+import { computed, onMounted, ref, watch } from 'vue';
+import { Head, router } from '@inertiajs/vue3';
 import Button from 'primevue/button';
-import Checkbox from 'primevue/checkbox';
 import Column from 'primevue/column';
 import DataTable from 'primevue/datatable';
-import DatePicker from 'primevue/datepicker';
 import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
 import Menu from 'primevue/menu';
 import Select from 'primevue/select';
-import Textarea from 'primevue/textarea';
 import Popover from 'primevue/popover';
 import Tooltip from 'primevue/tooltip';
 import { useConfirm } from 'primevue/useconfirm';
-import AppDialog from '@/Components/AppDialog.vue';
-import AvatarPicker from '@/Components/AvatarPicker.vue';
-import FieldStatus from '@/Components/FieldStatus.vue';
-import PhoneInput from '@/Components/PhoneInput.vue';
+import CustomerFormDialog from '@/Components/CustomerFormDialog.vue';
 import TierBadge from '@/Components/TierBadge.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import AppPaginator from '@/Components/AppPaginator.vue';
@@ -28,12 +21,9 @@ import AppLayout from '@/Layouts/AppLayout.vue';
 import { useListView } from '@/composables/useListView';
 import { useMoney } from '@/composables/useMoney';
 import { usePermission } from '@/composables/usePermission';
-import { useUniqueCheck } from '@/composables/useUniqueCheck';
 import { formatPhone } from '@/utils/phone';
 import CustomerDetail from './Partials/CustomerDetail.vue';
 import ImportDialog from './Partials/ImportDialog.vue';
-import FieldLabel from '@/Components/FieldLabel.vue';
-import HelpTip from '@/Components/HelpTip.vue';
 
 const props = defineProps({
     customers: { type: Object, required: true },
@@ -41,8 +31,7 @@ const props = defineProps({
     tiersEnabled: { type: Boolean, default: false },
     tempPassword: { type: Object, default: undefined },
     tiers: { type: Array, default: () => [] },
-    avatarPresets: { type: Array, default: () => [] },
-    occupations: { type: Array, default: () => [] },
+    formOptions: { type: Object, default: () => ({}) }, // CustomerForm::options()
     importResult: { type: Object, default: null },
 });
 
@@ -165,52 +154,7 @@ const birthdayText = (c) => {
     return n === 0 ? 'Hôm nay sinh nhật' : n === 1 ? 'Ngày mai sinh nhật' : `Sinh nhật sau ${n} ngày`;
 };
 
-/* ---------- Form ---------- */
-const dialog = ref(false);
-const editing = ref(null);
-const yearOnly = ref(false); // true: chỉ chọn năm sinh
-const today = new Date();
-
-const form = useForm({
-    name: '',
-    gender: null,
-    phone: '',
-    address: '',
-    occupation: '',
-    note: '',
-    birth: null, // Date (hoặc 1/1 của năm khi chỉ chọn năm)
-    avatar_file: null,
-    avatar_preset: null,
-    remove_avatar: false,
-});
-
-/* ---------- Giới tính -> ảnh đại diện mặc định ---------- */
-const GENDER_OPTIONS = [
-    { label: 'Nam', value: 'male', icon: 'pi-mars' },
-    { label: 'Nữ', value: 'female', icon: 'pi-venus' },
-];
-const GENDER_PRESET = { male: 'nam', female: 'nu' };
-const DEFAULT_KEYS = Object.values(GENDER_PRESET);
-
-// Bấm lại giới tính đang chọn thì bỏ chọn. Chỉ tự đổi ảnh khi người dùng chưa tự chọn ảnh khác.
-function setGender(value) {
-    form.gender = form.gender === value ? null : value;
-    if (!form.gender || form.avatar_file) return;
-    const currentKey = editing.value?.avatar?.startsWith('preset:') ? editing.value.avatar.slice(7) : null;
-    const hasOwn = form.avatar_preset ? !DEFAULT_KEYS.includes(form.avatar_preset) : editing.value?.avatar && !DEFAULT_KEYS.includes(currentKey);
-    if (!hasOwn) {
-        form.avatar_preset = GENDER_PRESET[form.gender];
-        form.remove_avatar = false;
-    }
-}
-
 /* ---------- Ngày sinh ---------- */
-const pad = (n) => String(n).padStart(2, '0');
-const toYmd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const parseYmd = (s) => {
-    const [y, m, d] = s.split('-').map(Number);
-    return new Date(y, m - 1, d);
-};
 const formatBirth = (c) => {
     if (c.birth_date) {
         const [y, m, d] = c.birth_date.split('-');
@@ -219,139 +163,30 @@ const formatBirth = (c) => {
     return c.birth_year ? String(c.birth_year) : '—';
 };
 
-// Đổi giữa "đủ ngày" và "chỉ năm" thì giữ lại năm đã chọn
-watch(yearOnly, () => {
-    if (form.birth) form.birth = new Date(form.birth.getFullYear(), 0, 1);
-});
-
-/* ---------- Gợi ý nghề nghiệp ---------- */
-const DEFAULT_OCCUPATIONS = [
-    'Giáo viên', 'Giảng viên', 'Học sinh', 'Sinh viên', 'Nhân viên văn phòng', 'Công nhân', 'Kỹ sư',
-    'Bác sĩ', 'Y tá / Điều dưỡng', 'Dược sĩ', 'Kế toán', 'Luật sư', 'Lập trình viên', 'Thiết kế',
-    'Nhân viên bán hàng', 'Nhân viên ngân hàng', 'Buôn bán / Kinh doanh', 'Kinh doanh online', 'Tiểu thương',
-    'Chủ cửa hàng', 'Chủ doanh nghiệp', 'Nội trợ', 'Nông dân', 'Tài xế', 'Tài xế công nghệ', 'Shipper',
-    'Thợ xây', 'Thợ điện', 'Thợ may', 'Đầu bếp', 'Bảo vệ', 'Công an', 'Bộ đội', 'Cán bộ / Công chức',
-    'Viên chức', 'Nhà báo', 'Nghệ sĩ', 'Lao động tự do', 'Freelancer', 'Hưu trí',
-];
-
-// bỏ dấu, viết thường: "Giáo" -> "giao"
-const plain = (s) =>
-    String(s ?? '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[đĐ]/g, 'd')
-        .toLowerCase();
-
-// Nghề đã dùng trong cửa hàng xếp trước, rồi tới danh sách mặc định
-const occupationPool = computed(() => {
-    const seen = new Set();
-    return [...props.occupations, ...DEFAULT_OCCUPATIONS].filter((o) => {
-        const k = plain(o);
-        if (!k || seen.has(k)) return false;
-        seen.add(k);
-        return true;
-    });
-});
-
-const occupationHints = ref([]);
-function suggestOccupation(e) {
-    const q = plain(e.query).trim();
-    if (!q) {
-        occupationHints.value = occupationPool.value;
-        return;
-    }
-    const scored = [];
-    for (const o of occupationPool.value) {
-        const p = plain(o);
-        const score = p.startsWith(q) ? 0 : p.split(/[\s/]+/).some((w) => w.startsWith(q)) ? 1 : q.length >= 2 && p.includes(q) ? 2 : -1;
-        if (score >= 0) scored.push([score, o]);
-    }
-    occupationHints.value = scored.sort((a, b) => a[0] - b[0]).map((x) => x[1]).slice(0, 8);
-}
-
-/* ---------- Kiểm tra trùng số điện thoại ---------- */
-const phoneCheck = useUniqueCheck('phone', () => form.phone, {
-    ignoreId: () => editing.value?.id ?? null,
-    original: () => editing.value?.phone,
-    url: () => route('customers.check'),
-});
-
-watch(() => form.name, () => form.clearErrors('name'));
-watch(() => form.phone, () => form.clearErrors('phone'));
-watch(() => form.birth, () => form.clearErrors('birth_date', 'birth_year'));
-
-const phoneInvalid = computed(() => ['taken', 'invalid'].includes(phoneCheck.status));
-
-/* ---------- Thêm / sửa / xóa ---------- */
+/* ---------- Thêm / sửa / xóa (form: Components/CustomerFormDialog.vue) ---------- */
+const dialog = ref(false);
+const editing = ref(null);
 function openCreate() {
     editing.value = null;
-    form.reset();
-    form.clearErrors();
-    yearOnly.value = false;
-    phoneCheck.reset();
     dialog.value = true;
 }
-
 function openEdit(c) {
     detailOpen.value = false;
     editing.value = c;
-    form.clearErrors();
-    form.name = c.name;
-    form.gender = c.gender ?? null;
-    form.phone = c.phone ?? '';
-    form.address = c.address ?? '';
-    form.occupation = c.occupation ?? '';
-    form.note = c.note ?? '';
-    form.avatar_file = null;
-    form.avatar_preset = null;
-    form.remove_avatar = false;
-    if (c.birth_date) {
-        yearOnly.value = false;
-        form.birth = parseYmd(c.birth_date);
-    } else if (c.birth_year) {
-        yearOnly.value = true;
-        form.birth = new Date(c.birth_year, 0, 1);
-    } else {
-        yearOnly.value = false;
-        form.birth = null;
-    }
-    phoneCheck.reset();
     dialog.value = true;
 }
-
-function submit() {
-    if (phoneInvalid.value) return;
-
-    // Có thể kèm file ảnh nên gửi dạng multipart; khi sửa dùng _method=put
-    form.transform((d) => ({
-        name: d.name,
-        gender: d.gender,
-        phone: d.phone,
-        address: d.address,
-        occupation: d.occupation,
-        note: d.note,
-        birth_date: d.birth && !yearOnly.value ? toYmd(d.birth) : null,
-        birth_year: d.birth && yearOnly.value ? d.birth.getFullYear() : null,
-        avatar_file: d.avatar_file,
-        avatar_preset: d.avatar_preset,
-        remove_avatar: d.remove_avatar,
-        ...(editing.value ? { _method: 'put' } : {}),
-    }));
-
-    const options = {
-        preserveScroll: true,
-        forceFormData: true,
-        onSuccess: () => {
-            dialog.value = false;
-            form.reset();
-        },
-    };
-    if (editing.value) {
-        form.post(route('customers.update', editing.value.id), options);
-    } else {
-        form.post(route('customers.store'), options);
-    }
-}
+// Có thể kèm file ảnh nên gửi dạng multipart; khi sửa dùng _method=put
+const saveCustomer = (data) =>
+    new Promise((resolve, reject) => {
+        const c = editing.value;
+        router.post(c ? route('customers.update', c.id) : route('customers.store'), c ? { ...data, _method: 'put' } : data, {
+            preserveScroll: true,
+            forceFormData: true,
+            onSuccess: resolve,
+            onError: (errors) => reject({ errors }),
+            onFinish: () => reject({}), // mất mạng, lỗi server: không chờ mãi (đã xong ở trên thì dòng này không có tác dụng)
+        });
+    });
 
 function remove(c) {
     confirm.require({
@@ -617,133 +452,7 @@ function openDetail(c) {
         <ImportDialog v-model:visible="importOpen" :result="importResult" />
 
         <!-- Thêm / sửa -->
-        <AppDialog
-            v-model:visible="dialog"
-            :header="editing ? 'Sửa khách hàng' : 'Thêm khách hàng'"
-            :style="{ width: '34rem' }"
-            :breakpoints="{ '640px': '94vw' }"
-        >
-            <form novalidate @submit.prevent="submit">
-                <AvatarPicker
-                    v-model:file="form.avatar_file"
-                    v-model:preset="form.avatar_preset"
-                    v-model:remove="form.remove_avatar"
-                    :name="form.name"
-                    :currentUrl="editing?.avatar_url ?? null"
-                    :presets="avatarPresets"
-                />
-                <small v-if="form.errors.avatar_file" class="field-error" style="display: block; margin: -0.5rem 0 1rem">{{ form.errors.avatar_file }}</small>
-
-                <div class="field">
-                    <div class="field-label">
-                        <span class="cu-gender-label" id="c-gender-l">Giới tính</span>
-                        <HelpTip>Chọn giới tính để tự gán ảnh đại diện nam/nữ, vẫn đổi được ảnh khác.</HelpTip>
-                    </div>
-                    <div class="cu-gender" role="group" aria-labelledby="c-gender-l">
-                        <button
-                            v-for="g in GENDER_OPTIONS"
-                            :key="g.value"
-                            type="button"
-                            class="cu-gender-btn"
-                            :class="{ 'is-on': form.gender === g.value }"
-                            :aria-pressed="form.gender === g.value"
-                            @click="setGender(g.value)"
-                        >
-                            <i :class="['pi', g.icon]" aria-hidden="true" /> {{ g.label }}
-                        </button>
-                    </div>
-                </div>
-
-                <div class="field">
-                    <label for="c-name">Họ tên <span class="app-req" aria-hidden="true">*</span></label>
-                    <InputText id="c-name" data-cap="words" v-model="form.name" autocomplete="off" aria-required="true" fluid :invalid="!!form.errors.name" />
-                    <small v-if="form.errors.name" class="field-error">{{ form.errors.name }}</small>
-                </div>
-
-                <div class="field">
-                    <FieldLabel for="c-phone">Số điện thoại
-                        <template #help>Gồm 10 số.</template>
-                    </FieldLabel>
-                    <PhoneInput
-                        id="c-phone"
-                        v-model="form.phone"
-                        :invalid="!!form.errors.phone || phoneInvalid"
-                        @blur="phoneCheck.check()"
-                    />
-                    <small v-if="form.errors.phone" class="field-error">{{ form.errors.phone }}</small>
-                    <FieldStatus v-else :status="phoneCheck.status" :message="phoneCheck.message" />
-                </div>
-
-                <div class="field">
-                    <label for="c-birth">Ngày sinh</label>
-                    <DatePicker
-                        :key="yearOnly ? 'year' : 'date'"
-                        v-model="form.birth"
-                        inputId="c-birth"
-                        :view="yearOnly ? 'year' : 'date'"
-                        :dateFormat="yearOnly ? 'yy' : 'dd/mm/yy'"
-                        :placeholder="yearOnly ? 'Chọn năm sinh' : 'dd/mm/yyyy'"
-                        :maxDate="today"
-                        showIcon
-                        showButtonBar
-                        fluid
-                        :invalid="!!(form.errors.birth_date || form.errors.birth_year)"
-                    />
-                    <div class="cu-toggle">
-                        <Checkbox v-model="yearOnly" binary inputId="c-yearonly" />
-                        <label for="c-yearonly">Chỉ biết năm sinh</label>
-                    </div>
-                    <small v-if="form.errors.birth_date || form.errors.birth_year" class="field-error">
-                        {{ form.errors.birth_date || form.errors.birth_year }}
-                    </small>
-                </div>
-
-                <div class="field">
-                    <label for="c-job">Nghề nghiệp</label>
-                    <AutoComplete
-                        v-model="form.occupation"
-                        inputId="c-job"
-                        :suggestions="occupationHints"
-                        dropdown
-                        placeholder="Gõ để gợi ý, ví dụ: G"
-                        autocomplete="off"
-                        fluid
-                        @complete="suggestOccupation"
-                    />
-                </div>
-
-                <div class="field">
-                    <label for="c-addr">Địa chỉ</label>
-                    <InputText id="c-addr" v-model="form.address" autocomplete="off" fluid />
-                </div>
-
-                <div class="field">
-                    <label for="c-note">Ghi chú</label>
-                    <Textarea id="c-note" v-model="form.note" rows="3" autoResize fluid />
-                </div>
-
-                <div v-if="editing" class="field">
-                    <FieldLabel for="c-spent">Chi tiêu
-                        <template #help>Tự cộng dồn từ các đơn hàng đã thanh toán, không sửa tay.</template>
-                    </FieldLabel>
-                    <div id="c-spent" class="pf-readonly">
-                        <i class="pi pi-wallet" aria-hidden="true" />
-                        <span>{{ money(editing.total_spent) }}</span>
-                        <TierBadge :tier="editing.tier" />
-                    </div>
-                </div>
-
-                <div class="dialog-actions">
-                    <Button type="button" label="Hủy" severity="secondary" outlined @click="dialog = false" />
-                    <Button
-                        type="submit"
-                        :label="editing ? 'Lưu thay đổi' : 'Thêm khách hàng'"
-                        :loading="form.processing"
-                        :disabled="phoneInvalid"
-                    />
-                </div>
-            </form>
-        </AppDialog>
+        <CustomerFormDialog v-model:visible="dialog" :customer="editing" :options="formOptions" :save="saveCustomer" />
     </AppLayout>
 </template>
 
@@ -753,8 +462,6 @@ function openDetail(c) {
     .cu-hide-md { display: none !important; }
 }
 .req { margin-left: 0.15rem; color: #dc2626; font-weight: 700; }
-.cu-toggle { display: flex; align-items: center; gap: 0.7rem; margin-top: 0.5rem; }
-.cu-toggle label { font-weight: 400; cursor: pointer; }
 .cu-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: inherit; text-align: left; cursor: pointer; }
 .cu-link:hover { color: var(--app-primary); text-decoration: underline; }
 .cu-link:focus-visible { outline: 2px solid var(--app-primary); outline-offset: 2px; border-radius: 0.3rem; }
@@ -824,9 +531,4 @@ function openDetail(c) {
     .cu-card { transition: none; }
     .cu-card:hover { transform: none; }
 }
-.cu-gender-label { display: block; margin-bottom: 0.35rem; font-size: 0.9rem; font-weight: 500; }
-.cu-gender { display: flex; gap: 0.5rem; }
-.cu-gender-btn { flex: 1; min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; border: 1px solid var(--app-line); border-radius: 0.7rem; background: rgba(255, 255, 255, 0.7); color: var(--app-text); font: inherit; cursor: pointer; }
-.cu-gender-btn.is-on { border-color: var(--app-primary); background: var(--app-primary-soft); color: var(--app-primary); font-weight: 600; }
-.cu-gender-btn:focus-visible { outline: 2px solid var(--app-primary); outline-offset: 2px; }
 </style>

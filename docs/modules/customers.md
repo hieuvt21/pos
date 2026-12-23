@@ -9,6 +9,7 @@ Xóa khách (chỉ khi chưa có chi tiêu) sẽ đặt `phone = null` rồi xó
 ## API công khai (module khác chỉ gọi qua đây)
 - `CustomerService::find($id)`, `search($term, $limit)`
 - `CustomerService::addSpent($id, $amount)` / `subtractSpent($id, $amount)` (trong transaction hóa đơn / trả hàng)
+- `CustomerForm` (form thêm / sửa đầy đủ, dùng ở trang Khách hàng và trang Bán hàng): `options()` {avatarPresets, occupations, defaultGender}, `create(Request)`, `update(Request, Customer)` (kiểm tra dữ liệu, cấp mã, ảnh đại diện), `defaultGender()`, `setDefaultGender()`. Lịch hẹn vẫn dùng `CustomerService::quickCreate` (họ tên + SĐT bắt buộc).
 - Hạng và % giảm: `Core\Support\CustomerTiers::for($total_spent)`, `discountFor()`
 - Công nợ: `debtBalance($id)`, `addDebt($id,$amount,$refType,$refId,$userId,$note)`, `receiveDebt($id,$amount,$method,$userId,$note)` (không thu quá số nợ), `debtEntries($id,$limit)`. Sổ `customer_debt_entries` chỉ thêm, có `balance_after`; số dư ở `customers.debt_balance`.
 - `Customer::purchaseHistory()` hiện trả rỗng; module Sales thay phần thân.
@@ -20,6 +21,8 @@ Xóa khách (chỉ khi chưa có chi tiêu) sẽ đặt `phone = null` rồi xó
 ## Giao diện
 - Danh sách bảng (máy tính) / thẻ (tablet, điện thoại), tìm theo tên-SĐT-mã / địa chỉ-ghi chú / năm sinh, lọc hạng, sắp xếp (kể cả sinh nhật sắp tới).
 - Chọn giới tính: Nam gán ảnh `nam`, Nữ gán ảnh `nu` (`public/avatars/nam.svg`, `nu.svg`); chọn ảnh/tải ảnh khác thì không bị ghi đè. Bấm lại để bỏ chọn.
+- **Giới tính chọn sẵn khi thêm khách** (24/12/2026, quyết định #136): đặt ở Bán hàng → Cài đặt bán hàng (setting `customer_form`), mặc định không chọn sẵn; chỉ áp dụng khi thêm mới, sửa khách thì giữ nguyên.
+- Form thêm / sửa: `resources/js/Components/CustomerFormDialog.vue` (props `customer`, `prefill` {name, phone}, `options`, `save` trả Promise, `submitLabel`). Nút Lưu cố định ở đáy hộp.
 - Nhập/xuất Excel (.xlsx, .csv) cần quyền `customers.import`.
 - Khung chi tiết khách (`Partials/CustomerDetail.vue`) có liên kết "Xem các hóa đơn và mặt hàng đã mua" mở trang Hóa đơn lọc theo khách, mọi ngày (khi có `sales.view`; thêm 12/12/2026).
 

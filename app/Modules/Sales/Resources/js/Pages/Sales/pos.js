@@ -57,13 +57,8 @@ export async function getJson(url) {
 }
 
 /** Lỗi nhập liệu (422): `err.errors` = { khóa: câu báo lỗi đầu tiên }. */
-export async function postJson(url, body) {
-    const res = await xsrfFetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-        credentials: 'same-origin',
-        body: JSON.stringify(body),
-    });
+async function post(url, body, headers = {}) {
+    const res = await xsrfFetch(url, { method: 'POST', headers: { Accept: 'application/json', ...headers }, body });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
         const err = new Error(String(res.status));
@@ -75,4 +70,14 @@ export async function postJson(url, body) {
         throw err;
     }
     return data;
+}
+export const postJson = (url, body) => post(url, JSON.stringify(body), { 'Content-Type': 'application/json' });
+
+/** Gửi dạng form, dùng khi có file ảnh. Ô trống (null) thì bỏ qua, đúng / sai gửi 1 / 0. */
+export function postForm(url, data) {
+    const body = new FormData();
+    Object.entries(data).forEach(([k, v]) => {
+        if (v !== null && v !== undefined) body.append(k, typeof v === 'boolean' ? (v ? '1' : '0') : v);
+    });
+    return post(url, body);
 }

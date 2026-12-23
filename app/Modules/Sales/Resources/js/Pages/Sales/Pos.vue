@@ -17,6 +17,7 @@ import { useMoney } from '@/composables/useMoney';
 import CustomerBox from './Partials/CustomerBox.vue';
 import LayoutPicker from './Partials/LayoutPicker.vue';
 import PosItems from './Partials/PosItems.vue';
+import PriceEditor from './Partials/PriceEditor.vue';
 import { KINDS, LAYOUTS, LAYOUT_KEY, fmtQty, getJson, kindOf, postJson, readStore, writeStore } from './pos';
 import './sales.css';
 
@@ -42,7 +43,8 @@ const props = defineProps({
     settings: { type: Object, required: true }, // Cài đặt bán hàng (SalesSettings::get)
     browseLimit: { type: Number, default: 60 },
     canSettings: { type: Boolean, default: false },
-    canCreateCustomer: { type: Boolean, default: false },
+    customerForm: { type: Object, default: null }, // form thêm khách (CustomerForm::options), null = không có quyền thêm
+    canEditPrice: { type: Boolean, default: false }, // cửa hàng cho sửa giá khi bán và người này có quyền giảm giá
 });
 
 const toast = useToast();
@@ -110,6 +112,7 @@ function addItem(item, qty = 1) {
         allow_decimal: !!item.allow_decimal,
         price: item.price,
         qty: item.type === 'package' ? 1 : qty,
+        new_price: null, // giá sửa riêng cho đơn này, null = giá gốc
         discount_type: 'amount',
         discount_value: null,
         price_list_id: item.default_price_list_id ?? null,
@@ -120,6 +123,7 @@ function addItem(item, qty = 1) {
         track_stock: !!item.track_stock,
         on_hand: item.on_hand ?? null,
         open: false,
+        price_open: false,
     });
 }
 const removeLine = (i) => cart.value.splice(i, 1);
@@ -156,7 +160,31 @@ function resetCart() {
 function tierFor(line) {
     if (!line.qty_pricing || !line.tiers.length) return null;
     const hit = line.tiers.filter((t) => t.min_qty <= (line.qty || 0)).sort((a, b) => b.min_qty - a.min_qty)[0];
-    return hit && line.price_list_id !== hit.price_list_id ? hit : null;
+    return hit && line.price_list_id !== hit.price_list_id && soldPrice(line) === null ? hit : null;
+}
+
+/* ---------- Sửa giá riêng cho đơn này (bật ở Cài đặt bán hàng) ----------
+ * Giá trong danh mục không đổi. Số đang gõ (`price_typing`) được tính ngay, không chờ rời ô, để bấm F9 là đúng giá. */
+function soldPrice(line) {
+    if (!props.canEditPrice) return null;
+    return (line.price_typing !== undefined ? line.price_typing : line.new_price) ?? null;
+}
+const isRepriced = (i) => !!quote.value?.lines?.[i] && !stale.value ? quote.value.lines[i].list_price !== null : soldPrice(cart.value[i]) !== null;
+// Giá gốc của dòng thứ i theo lần tính gần nhất ở server (có cả giá theo bảng giá, theo số lượng)
+function basePrice(i) {
+    const line = cart.value[i];
+    const q = quote.value?.lines?.[i];
+    return (q && q.type === line.type && q.item_id === line.id ? (q.list_price ?? q.unit_price) : line.price) ?? 0;
+}
+// Nhập đúng giá gốc (hoặc để trống) thì coi như không sửa
+function setPrice(line, i, value) {
+    line.new_price = value === null || value === undefined || Math.abs(value - basePrice(i)) < 0.005 ? null : value;
+    line.price_typing = undefined;
+}
+// Đổi bảng giá: bán theo giá của bảng mới
+function changePriceList(line, i) {
+    line.price_open = false;
+    setPrice(line, i, null);
 }
 
 // Bảng giá chọn được cho một dòng sản phẩm (chỉ bảng giá đang dùng và có giá cho sản phẩm này)
@@ -349,6 +377,7 @@ const cartPayload = () => ({
         id: l.id,
         qty: l.qty || 0,
         price_list_id: l.price_list_id,
+        price: soldPrice(l),
         discount_type: l.discount_type,
         discount_value: l.discount_value || 0,
     })),
@@ -390,12 +419,12 @@ const lineView = (i) => {
     const q = !stale.value ? quote.value?.lines?.[i] : null;
     const l = cart.value[i];
     return {
-        unitPrice: q?.unit_price ?? l.price ?? 0,
-        total: q ? q.line_total : (l.price ?? 0) * (l.qty || 0),
+        unitPrice: q?.unit_price ?? soldPrice(l) ?? basePrice(i),
+        total: q ? q.line_total : (soldPrice(l) ?? basePrice(i)) * (l.qty || 0),
     };
 };
 const lineError = (i) =>
-    errors.value[`lines.${i}.qty`] || errors.value[`lines.${i}.staff_id`] || errors.value[`lines.${i}.discount_value`] || errors.value[`lines.${i}.id`] || '';
+    errors.value[`lines.${i}.qty`] || errors.value[`lines.${i}.price`] || errors.value[`lines.${i}.staff_id`] || errors.value[`lines.${i}.discount_value`] || errors.value[`lines.${i}.id`] || '';
 const generalError = computed(() => {
     const e = errors.value;
     const key = ['general', 'lines', 'sold_by', 'customer_id', 'discount_value'].find((k) => e[k]);
@@ -630,8 +659,12 @@ function resumeHeld(h) {
     if (lines.length < s.cart.length) {
         toast.add({ severity: 'warn', summary: `Đã bỏ ${s.cart.length - lines.length} gói khỏi đơn vì cửa hàng đang tắt Combo & liệu trình.`, life: 4000 });
     }
+    if (!props.canEditPrice && lines.some((l) => (l.new_price ?? null) !== null)) {
+        toast.add({ severity: 'warn', summary: 'Các mặt hàng đã sửa giá trong đơn này về giá gốc, vì hiện không được sửa giá khi bán.', life: 5000 });
+        lines.forEach((l) => (l.new_price = null));
+    }
     // Đơn chờ lưu từ bản cũ có thể thiếu vài trường
-    cart.value = lines.map((l) => ({ prices: [], tiers: [], default_price_list_id: null, kind: l.type, image_url: null, ...l, staff_id: undefined }));
+    cart.value = lines.map((l) => ({ prices: [], tiers: [], default_price_list_id: null, kind: l.type, image_url: null, new_price: null, ...l, price_typing: undefined, price_open: false, staff_id: undefined }));
     customer.value = s.customer;
     applyTier.value = s.applyTier;
     invDiscount.type = s.inv.type;
@@ -774,7 +807,7 @@ const lineDiscountText = (line) =>
             <!-- Khách, đơn hàng và thanh toán -->
             <section v-show="!isNarrow || view === 'order'" class="app-panel pos-cart" aria-label="Đơn hàng và thanh toán">
                 <div class="pos-cart-body">
-                    <CustomerBox ref="customerBox" :modelValue="customer" :canCreate="canCreateCustomer" :canViewSales="canViewSales" @update:modelValue="setCustomer" />
+                    <CustomerBox ref="customerBox" :modelValue="customer" :form="customerForm" :canViewSales="canViewSales" @update:modelValue="setCustomer" />
 
                     <!-- Đơn hàng -->
                     <div class="pos-order">
@@ -825,8 +858,14 @@ const lineDiscountText = (line) =>
                                     </span>
                                     <div class="pos-line-name">
                                         <strong>{{ line.name }}</strong>
-                                        <small>
-                                            {{ KINDS[line.kind]?.label }} · {{ money(lineView(i).unitPrice) }}<template v-if="line.unit">/{{ line.unit }}</template><template v-if="line.validity_label"> · hạn {{ line.validity_label }}</template>
+                                        <small :class="{ 'pos-line-sub': canEditPrice }">
+                                            {{ KINDS[line.kind]?.label }}
+                                            <button v-if="canEditPrice" type="button" class="pos-price" :class="{ on: isRepriced(i) }" :aria-expanded="line.price_open" :aria-label="`Sửa giá ${line.name}`" @click="line.price_open = !line.price_open">
+                                                {{ money(lineView(i).unitPrice) }}<template v-if="line.unit">/{{ line.unit }}</template><i class="pi pi-pencil" aria-hidden="true" />
+                                            </button>
+                                            <template v-else> · {{ money(lineView(i).unitPrice) }}<template v-if="line.unit">/{{ line.unit }}</template></template>
+                                            <span v-if="isRepriced(i)" class="pos-price-old">giá gốc {{ money(basePrice(i)) }}</span>
+                                            <template v-if="line.validity_label">{{ canEditPrice ? '' : ' · ' }}hạn {{ line.validity_label }}</template>
                                             <span v-if="lineDiscountText(line)" class="pos-tag pos-tag-off">{{ lineDiscountText(line) }}</span>
                                         </small>
                                     </div>
@@ -858,6 +897,7 @@ const lineDiscountText = (line) =>
                                         class="pos-price-sel"
                                         size="small"
                                         :aria-label="`Bảng giá ${line.name}`"
+                                        @change="changePriceList(line, i)"
                                     />
                                     <span class="pos-line-tools">
                                         <Button
@@ -874,6 +914,17 @@ const lineDiscountText = (line) =>
                                     </span>
                                 </div>
 
+                                <PriceEditor
+                                    v-if="line.price_open && canEditPrice"
+                                    :id="`pos-price-${line.key}`"
+                                    :price="lineView(i).unitPrice"
+                                    :base="basePrice(i)"
+                                    :edited="isRepriced(i)"
+                                    :decimals="decimals"
+                                    @typing="(v) => (line.price_typing = v)"
+                                    @change="(v) => setPrice(line, i, v)"
+                                    @done="line.price_open = false"
+                                />
                                 <div v-if="line.open && canDiscount" class="pos-disc">
                                     <span>Giảm giá dòng</span>
                                     <SelectButton v-model="line.discount_type" :options="DISCOUNT_TYPES" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Kiểu giảm giá" />

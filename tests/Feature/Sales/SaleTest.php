@@ -16,6 +16,7 @@ use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleReturn;
 use App\Modules\Sales\Services\SaleReturnService;
 use App\Modules\Sales\Services\SaleService;
+use App\Modules\Sales\Support\SalesSettings;
 use App\Modules\ServiceCatalog\Models\Service;
 use App\Modules\ServiceCatalog\Models\ServiceCategory;
 use App\Modules\ServiceCatalog\Models\ServicePackage;
@@ -557,7 +558,7 @@ it('tìm khách theo 4 số cuối điện thoại: khách có SĐT kết thúc 
         ->assertJsonCount(2)->assertJsonPath('0.name', 'Lan');
 });
 
-it('thêm nhanh khách ở ô tìm khách: trả về như một dòng gợi ý để chọn luôn vào đơn, SĐT bắt buộc 10 số và không trùng', function () {
+it('thêm khách ở ô tìm khách: trả về như một dòng gợi ý để chọn luôn vào đơn, SĐT không bắt buộc nhưng đúng 10 số và không trùng', function () {
     $row = $this->actingAs($this->cashier)->postJson(route('pos.customers.store'), ['name' => 'Nguyễn Hoa', 'phone' => '0912.345.678'])
         ->assertCreated()->assertJsonPath('name', 'Nguyễn Hoa')->assertJsonPath('phone', '0912345678')->json();
 
@@ -570,17 +571,34 @@ it('thêm nhanh khách ở ô tìm khách: trả về như một dòng gợi ý 
     expect($sale->customer_id)->toBe($row['id']);
 
     $this->postJson(route('pos.customers.store'), ['name' => 'Hoa 2', 'phone' => '0912345678'])->assertStatus(422)->assertJsonValidationErrors('phone');
-    $this->postJson(route('pos.customers.store'), ['name' => 'Không số', 'phone' => ''])->assertStatus(422)->assertJsonValidationErrors('phone');
+    $this->postJson(route('pos.customers.store'), ['name' => 'Thiếu số', 'phone' => '09123'])->assertStatus(422)->assertJsonValidationErrors('phone');
     $this->postJson(route('pos.customers.store'), ['name' => ' ', 'phone' => '0912345679'])->assertStatus(422)->assertJsonValidationErrors('name');
     expect(Customer::count())->toBe(2);
+
+    $this->postJson(route('pos.customers.store'), ['name' => 'Không số', 'phone' => ''])->assertCreated()->assertJsonPath('phone', null);
+});
+
+it('thêm khách ở trang Bán hàng lưu đủ thông tin và ảnh như trang Khách hàng', function () {
+    $this->actingAs($this->cashier)->post(route('pos.customers.store'), [
+        'name' => 'Nguyễn Hoa', 'gender' => 'female', 'phone' => '0912345678', 'birth_year' => '1990', 'occupation' => 'Giáo viên',
+        'address' => '12 Lê Lợi', 'note' => 'Da nhạy cảm', 'avatar_preset' => 'a03', 'remove_avatar' => '0',
+    ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('name', 'Nguyễn Hoa');
+
+    $c = Customer::where('phone', '0912345678')->firstOrFail();
+    expect($c->only(['gender', 'occupation', 'address', 'note', 'avatar']))->toBe([
+        'gender' => 'female', 'occupation' => 'Giáo viên', 'address' => '12 Lê Lợi', 'note' => 'Da nhạy cảm', 'avatar' => 'preset:a03',
+    ])->and((int) $c->birth_year)->toBe(1990)->and($c->code)->toStartWith('KH-');
+
+    $this->postJson(route('pos.customers.store'), ['name' => 'Bé', 'birth_date' => now()->addDay()->toDateString()])
+        ->assertStatus(422)->assertJsonValidationErrors('birth_date');
 });
 
 it('thêm nhanh khách cần cả quyền bán hàng và quyền thêm khách', function () {
     $data = ['name' => 'Hoa', 'phone' => '0912345678'];
-    $this->actingAs($this->cashier)->get(route('pos.index'))->assertInertia(fn ($page) => $page->where('canCreateCustomer', true));
+    $this->actingAs($this->cashier)->get(route('pos.index'))->assertInertia(fn ($page) => $page->has('customerForm.avatarPresets')->has('customerForm.occupations')->where('customerForm.defaultGender', null));
 
     $seller = bhUser(null)->givePermissionTo('sales.pos'); // chỉ bán hàng
-    $this->actingAs($seller)->get(route('pos.index'))->assertInertia(fn ($page) => $page->where('canCreateCustomer', false));
+    $this->actingAs($seller)->get(route('pos.index'))->assertInertia(fn ($page) => $page->where('customerForm', null));
     $this->actingAs($seller)->postJson(route('pos.customers.store'), $data)->assertForbidden();
 
     $receptionist = bhUser(null)->givePermissionTo('customers.create'); // chỉ thêm khách
@@ -597,3 +615,87 @@ it('màn Bán hàng: mỗi nhóm thao tác đếm giới hạn riêng, quét và
     $limits->each(fn ($limit, $name) => expect($limit)->toMatch('/^throttle:\d+,1,pos-[a-z-]+$/', $name));
     expect($limits->reject(fn ($limit, $name) => $name === 'pos.store')->all())->not->toContain($limits['pos.store']);
 });
+
+/* ---------- Sửa giá khi bán ---------- */
+
+function bhAllowPrice(): void
+{
+    SalesSettings::put(['edit_price' => true]);
+}
+
+it('sửa giá: phải bật ở Cài đặt bán hàng và có quyền giảm giá', function () {
+    $cart = ['sold_by' => $this->cashier->id, 'lines' => [['type' => 'service', 'id' => $this->svc->id, 'qty' => 1, 'price' => 40000]]];
+
+    // Đang tắt: không nhận giá sửa, kể cả thanh toán
+    $this->actingAs($this->cashier)->get(route('pos.index'))->assertInertia(fn ($page) => $page->where('canEditPrice', false));
+    $this->postJson(route('pos.quote'), $cart)->assertStatus(422)->assertJsonValidationErrors('lines.0.price');
+    $this->post(route('pos.store'), $cart + ['payments' => [['method' => 'cash', 'amount' => 40000]]])->assertSessionHasErrors('lines.0.price');
+    expect(Sale::count())->toBe(0);
+
+    bhAllowPrice();
+    $this->get(route('pos.index'))->assertInertia(fn ($page) => $page->where('canEditPrice', true));
+    $this->postJson(route('pos.quote'), $cart)->assertOk()
+        ->assertJsonPath('lines.0.unit_price', 40000)->assertJsonPath('lines.0.list_price', 50000)->assertJsonPath('totals.total', 40000);
+
+    // Bật rồi nhưng không có quyền giảm giá
+    $seller = bhUser(null)->givePermissionTo('sales.pos');
+    $this->actingAs($seller)->get(route('pos.index'))->assertInertia(fn ($page) => $page->where('canEditPrice', false));
+    $this->postJson(route('pos.quote'), $cart)->assertStatus(422)->assertJsonValidationErrors('lines.0.price');
+    // Gửi đúng giá gốc thì không phải là sửa giá
+    $cart['lines'][0]['price'] = 50000;
+    $this->postJson(route('pos.quote'), $cart)->assertOk()->assertJsonPath('lines.0.list_price', null);
+});
+
+it('sửa giá: hóa đơn ghi giá bán và giá gốc, danh mục giữ nguyên, hoa hồng và giảm giá tính trên giá mới', function () {
+    bhAllowPrice();
+    $p = bhProduct(20000, 10);
+
+    $this->actingAs($this->cashier)->post(route('pos.store'), [
+        'sold_by' => $this->cashier->id,
+        'lines' => [
+            ['type' => 'product', 'id' => $p->id, 'qty' => 2, 'price' => 15000, 'discount_type' => 'percent', 'discount_value' => 10],
+            ['type' => 'service', 'id' => $this->svc->id, 'qty' => 1, 'price' => 80000],
+            ['type' => 'service', 'id' => $this->svc->id, 'qty' => 1],
+        ],
+        'payments' => [['method' => 'cash', 'amount' => 157000]],
+        'expected_total' => 157000,
+    ])->assertSessionDoesntHaveErrors();
+
+    $sale = Sale::with('lines')->firstOrFail();
+    [$a, $b, $c] = $sale->lines->all();
+    expect($sale->total)->toBe(157000.0)
+        ->and([$a->unit_price, $a->list_price, $a->line_total])->toBe([15000.0, 20000.0, 27000.0])
+        ->and([$b->unit_price, $b->list_price, $b->commission_amount])->toBe([80000.0, 50000.0, 8000.0])
+        ->and([$c->unit_price, $c->list_price])->toBe([50000.0, null])
+        ->and((float) ProductPrice::where('product_id', $p->id)->value('price'))->toBe(20000.0)
+        ->and((float) $this->svc->refresh()->price)->toBe(50000.0);
+
+    $detail = app(SaleService::class)->detail($sale);
+    expect(array_column($detail['lines'], 'list_price'))->toBe([20000.0, 50000.0, null]);
+
+    // Trả hàng hoàn theo số tiền khách đã trả
+    expect(bhReturn($sale, [['line_id' => $a->id, 'quantity' => 1]])->refund_total)->toBe(13500.0);
+});
+
+it('sửa giá gói: gói của khách ghi đúng số khách trả, cả khi cao hơn giá gói', function (float $price, float $list, float $discount) {
+    bhAllowPrice();
+    $this->actingAs($this->cashier)->post(route('pos.store'), [
+        'sold_by' => $this->cashier->id, 'customer_id' => $this->customer->id, 'apply_tier' => false,
+        'lines' => [['type' => 'package', 'id' => bhPackage(600000)->id, 'qty' => 1, 'price' => $price]],
+        'payments' => [['method' => 'cash', 'amount' => $price]],
+    ])->assertSessionDoesntHaveErrors();
+
+    $owned = CustomerPackage::firstOrFail();
+    expect([(float) $owned->price, (float) $owned->list_price, (float) $owned->discount_amount])->toBe([$price, $list, $discount])
+        ->and((float) $this->customer->refresh()->total_spent)->toBe($price);
+})->with([
+    'thấp hơn' => [500000.0, 600000.0, 100000.0],
+    'cao hơn' => [700000.0, 700000.0, 0.0],
+]);
+
+it('sửa giá: không nhận giá âm hoặc chữ', function (mixed $price) {
+    bhAllowPrice();
+    $this->actingAs($this->cashier)->postJson(route('pos.quote'), [
+        'sold_by' => $this->cashier->id, 'lines' => [['type' => 'service', 'id' => $this->svc->id, 'qty' => 1, 'price' => $price]],
+    ])->assertStatus(422)->assertJsonValidationErrors('lines.0.price');
+})->with([-1, 'abc']);

@@ -15,7 +15,7 @@ Tìm khách (tên, SĐT, mã) → thấy mọi gói: Đang dùng / Đã kết th
 - Bán và trừ buổi có `idempotency_key` (bấm đúp không trừ hai lần), khóa dòng trong transaction.
 
 ## API công khai
-`PackageService::issue(array)`, `consume(...)`, `undo(...)`, `forCustomer($id)`, `history(...)`. POS sau này gọi lại `issue`.
+`PackageService::issue(array)`, `consume(...)`, `undo(...)`, `forCustomer($id)`, `history(...)`. POS gọi `issue` với `sale_id`, kèm `list_price` khi bán cao hơn giá mẫu (sửa giá trong giỏ).
 
 `Services\PackageReport` (chỉ đọc, cho trang Cửa hàng): chỉ tính gói bán **trực tiếp** ở trang này (`sale_id` null, theo `purchased_at`; gói bán qua POS đã nằm trong hóa đơn) và tiền hoàn khi hủy (theo `cancelled_at`): `totals`, `series`, `payments`, `staff` (doanh số + hoa hồng bán theo `sold_by`, buổi làm + hoa hồng làm theo `customer_package_uses`, dòng hoàn trừ lại), `buyerIds`, `customersBoughtBefore`, `customerSpending`, `usesCount`.
 
