@@ -2,7 +2,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { useToast } from 'primevue/usetoast';
-import AutoComplete from 'primevue/autocomplete';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import DatePicker from 'primevue/datepicker';
@@ -12,17 +11,13 @@ import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
 import Textarea from 'primevue/textarea';
 import AppDialog from '@/Components/AppDialog.vue';
-import HelpTip from '@/Components/HelpTip.vue';
-import TierBadge from '@/Components/TierBadge.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useFeatures } from '@/composables/useFeatures';
 import { useMoney } from '@/composables/useMoney';
-import { formatYmd } from '@/utils/date';
-import { formatPhone } from '@/utils/phone';
-import { xsrfFetch } from '@/utils/xsrfFetch';
+import CustomerBox from './Partials/CustomerBox.vue';
 import LayoutPicker from './Partials/LayoutPicker.vue';
 import PosItems from './Partials/PosItems.vue';
-import { KINDS, LAYOUTS, LAYOUT_KEY, fmtQty, kindOf, readStore, writeStore } from './pos';
+import { KINDS, LAYOUTS, LAYOUT_KEY, fmtQty, getJson, kindOf, postJson, readStore, writeStore } from './pos';
 import './sales.css';
 
 /**
@@ -47,6 +42,7 @@ const props = defineProps({
     settings: { type: Object, required: true }, // Cài đặt bán hàng (SalesSettings::get)
     browseLimit: { type: Number, default: 60 },
     canSettings: { type: Boolean, default: false },
+    canCreateCustomer: { type: Boolean, default: false },
 });
 
 const toast = useToast();
@@ -56,32 +52,6 @@ const decimals = computed(() => Number(config.value.decimals) || 0);
 
 const newKey = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 const round3 = (n) => Math.round(n * 1000) / 1000;
-
-async function getJson(url) {
-    const res = await fetch(url, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' });
-    if (!res.ok) throw new Error(String(res.status));
-    return res.json();
-}
-
-async function postJson(url, body) {
-    const res = await xsrfFetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-        credentials: 'same-origin',
-        body: JSON.stringify(body),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-        const err = new Error(String(res.status));
-        err.status = res.status;
-        err.errors = null;
-        if (res.status === 422 && data.errors) {
-            err.errors = Object.fromEntries(Object.entries(data.errors).map(([k, v]) => [k, Array.isArray(v) ? v[0] : String(v)]));
-        }
-        throw err;
-    }
-    return data;
-}
 
 /* ---------- Mẫu giao diện: mẫu chung của cửa hàng, hoặc mẫu riêng của máy này ---------- */
 const ownLayout = ref(readStore(LAYOUT_KEY, null));
@@ -169,7 +139,7 @@ const inCart = computed(() => {
 function resetCart() {
     cart.value = [];
     customer.value = null;
-    custQuery.value = '';
+    customerBox.value?.clear();
     applyTier.value = true;
     invDiscount.type = 'amount';
     invDiscount.value = null;
@@ -351,67 +321,14 @@ async function onGlobalScan(code) {
     toast.add({ severity: 'warn', summary: `Không thấy mặt hàng có mã «${code}».`, life: 2500 });
 }
 
-/* ---------- Khách hàng ---------- */
-const custQuery = ref('');
-const custSuggestions = ref([]);
-let custSeq = 0;
-async function searchCustomers(e) {
-    const seq = ++custSeq;
-    const term = (e.query ?? '').trim();
-    if (!term) {
-        custSuggestions.value = [];
-        return;
-    }
-    try {
-        const rows = await getJson(route('pos.customers', { q: term }));
-        if (seq === custSeq) custSuggestions.value = rows;
-    } catch {
-        if (seq === custSeq) custSuggestions.value = [];
-    }
-}
-
-// Hồ sơ khách: thông tin, gói đang có, hóa đơn gần đây (một lần gọi khi chọn khách)
-const profile = ref(null);
-const pkgExpiringSoon = computed(() => (profile.value?.packages ?? []).filter((p) => p.status === 'active' && p.days_left !== null && p.days_left <= 7).length);
-function pkgNote(p) {
-    if (p.status === 'warranty') return p.warranty_left_days !== null ? `bảo hành còn ${p.warranty_left_days} ngày` : p.status_label;
-    const parts = [];
-    if (p.days_left === null) parts.push('không hạn');
-    else if (p.days_left === 0) parts.push('hết hạn hôm nay');
-    else parts.push(`hạn đến ${formatYmd(p.expires_on)} (còn ${p.days_left} ngày)`);
-    if (p.remaining !== null && p.remaining !== undefined) parts.push(`còn ${p.remaining} buổi`);
-    return parts.join(' · ');
-}
-const profileLoading = ref(false);
-let profileSeq = 0;
-watch(
-    () => customer.value?.id,
-    async (id) => {
-        const mine = ++profileSeq;
-        profile.value = null;
-        if (!id) return;
-        profileLoading.value = true;
-        try {
-            const data = await getJson(route('pos.customer_profile', id));
-            if (mine === profileSeq) profile.value = data;
-        } catch {
-            // không bắt buộc
-        } finally {
-            if (mine === profileSeq) profileLoading.value = false;
-        }
-    },
-);
-function pickCustomer(e) {
-    customer.value = e.value;
+/* ---------- Khách hàng (ô tìm, thẻ khách, hồ sơ: Partials/CustomerBox.vue) ---------- */
+const customerBox = ref(null);
+function setCustomer(row) {
+    customer.value = row;
     applyTier.value = true;
-    custQuery.value = '';
 }
-const infoOpen = ref(false);
-const historyOpen = ref(false);
-const GENDER = { male: 'Nam', female: 'Nữ' };
 const tierDiscount = computed(() => Number(customer.value?.tier?.discount) || 0);
 const needCustomer = computed(() => !customer.value && cart.value.some((l) => l.type === 'package'));
-const STATUS_LABEL = { partial_return: 'Trả một phần', returned: 'Đã trả hàng' };
 
 /* ---------- Tính tiền ở server ---------- */
 const quote = ref(null); // { customer, sold_by, lines[], totals }
@@ -729,7 +646,6 @@ function dropHeld(h) {
     saveHeld();
 }
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-const fmtDate = (iso) => new Date(iso).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /* ---------- Điện thoại, máy tính bảng dọc: hai tab ---------- */
 const NARROW = '(max-width: 1023px)';
@@ -822,7 +738,7 @@ const lineDiscountText = (line) =>
             </button>
         </div>
 
-        <div ref="posEl" class="pos" :data-layout="layout" :class="{ 'pos-narrow': isNarrow }">
+        <div ref="posEl" class="pos" :data-layout="layout" :class="{ 'pos-narrow': isNarrow, 'pos-has-bar': isNarrow && cart.length }">
             <!-- Chọn hàng (mẫu Quét mã trên máy tính: nằm trong hộp thoại, xem bên dưới) -->
             <section v-if="!scanDesk" v-show="!isNarrow || view === 'items'" class="app-panel pos-find" aria-label="Chọn hàng">
                 <div class="pos-find-in">
@@ -858,52 +774,7 @@ const lineDiscountText = (line) =>
             <!-- Khách, đơn hàng và thanh toán -->
             <section v-show="!isNarrow || view === 'order'" class="app-panel pos-cart" aria-label="Đơn hàng và thanh toán">
                 <div class="pos-cart-body">
-                    <!-- Khách hàng, nhân viên bán -->
-                    <div class="pos-top">
-                        <div class="pos-field pos-field-cust">
-                            <span class="pos-field-label">
-                                Khách hàng
-                                <HelpTip v-if="!customer">Gõ tên, SĐT, 4 số cuối SĐT hoặc mã khách. Bỏ trống nếu là khách lẻ.</HelpTip>
-                            </span>
-                            <AutoComplete
-                                v-if="!customer"
-                                v-model="custQuery"
-                                :suggestions="custSuggestions"
-                                optionLabel="name"
-                                placeholder="Tên hoặc SĐT"
-                                aria-label="Chọn khách hàng, bỏ trống nếu là khách lẻ"
-                                data-nocap
-                                fluid
-                                @complete="searchCustomers"
-                                @item-select="pickCustomer"
-                            >
-                                <template #option="{ option }">
-                                    <div class="pos-opt">
-                                        <span>{{ option.name }} <small>{{ formatPhone(option.phone) }}</small></span>
-                                        <TierBadge :tier="option.tier" show-discount />
-                                    </div>
-                                </template>
-                            </AutoComplete>
-                            <div v-else class="pos-cust">
-                                <div class="pos-cust-main">
-                                    <strong>{{ customer.name }}</strong>
-                                    <small>{{ formatPhone(customer.phone) }}</small>
-                                    <TierBadge :tier="customer.tier" show-discount />
-                                    <span v-if="customer.debt_balance > 0" class="pos-debt">Đang nợ {{ money(customer.debt_balance) }}</span>
-                                    <span v-if="profile?.packages?.length" class="pos-pkg">Còn {{ profile.packages.length }} gói<template v-if="pkgExpiringSoon"> ({{ pkgExpiringSoon }} sắp hết hạn)</template></span>
-                                </div>
-                                <div class="pos-cust-actions">
-                                    <button type="button" class="pos-link" :disabled="!profile" @click="infoOpen = true"><i class="pi pi-id-card" aria-hidden="true" /> Thông tin</button>
-                                    <button type="button" class="pos-link" :disabled="!profile" @click="historyOpen = true"><i class="pi pi-history" aria-hidden="true" /> Lịch sử mua{{ profile ? ` (${profile.orders_count})` : '' }}</button>
-                                </div>
-                                <Button icon="pi pi-times" text rounded severity="secondary" class="pos-cust-x" aria-label="Bỏ chọn khách" @click="customer = null" />
-                            </div>
-                        </div>
-                        <label v-if="on('commission')" class="pos-field pos-field-staff">
-                            <span class="pos-field-label">Nhân viên bán <span class="app-req" aria-hidden="true">*</span></span>
-                            <Select v-model="soldBy" :options="staffOptions" optionLabel="label" optionValue="value" filter aria-label="Nhân viên bán" fluid />
-                        </label>
-                    </div>
+                    <CustomerBox ref="customerBox" :modelValue="customer" :canCreate="canCreateCustomer" :canViewSales="canViewSales" @update:modelValue="setCustomer" />
 
                     <!-- Đơn hàng -->
                     <div class="pos-order">
@@ -1031,6 +902,11 @@ const lineDiscountText = (line) =>
 
                     <!-- Thanh toán -->
                     <div class="pos-checkout">
+                        <label v-if="on('commission')" class="pos-staff">
+                            <span>Nhân viên bán <span class="app-req" aria-hidden="true">*</span></span>
+                            <Select v-model="soldBy" :options="staffOptions" optionLabel="label" optionValue="value" filter aria-label="Nhân viên bán" fluid />
+                        </label>
+
                         <div class="pos-extra">
                             <button type="button" class="pos-opt-btn" :class="{ on: note }" :aria-expanded="noteOpen" @click="noteOpen = !noteOpen">
                                 <i class="pi pi-pencil" aria-hidden="true" /> Ghi chú
@@ -1160,7 +1036,7 @@ const lineDiscountText = (line) =>
         <!-- Thanh dưới cùng ở điện thoại khi đang chọn hàng -->
         <div v-if="isNarrow && view === 'items' && cart.length" class="pos-bar">
             <span>{{ cart.length }} dòng · <strong :class="{ 'pos-dim': stale }">{{ money(shownTotal) }}</strong></span>
-            <Button label="Xem đơn, thanh toán" icon="pi pi-arrow-right" iconPos="right" @click="view = 'order'" />
+            <Button label="Xem đơn" icon="pi pi-arrow-right" iconPos="right" @click="view = 'order'" />
         </div>
 
         <!-- Mẫu Quét mã: danh sách hàng để chọn khi không quét -->
@@ -1206,59 +1082,6 @@ const lineDiscountText = (line) =>
                 <Button label="Hủy" severity="secondary" text @click="dateOpen = false" />
                 <Button icon="pi pi-check" label="Dùng ngày giờ này" @click="applyDate" />
             </template>
-        </AppDialog>
-
-        <!-- Thông tin khách -->
-        <AppDialog v-model:visible="infoOpen" modal :header="customer?.name || 'Khách hàng'" :style="{ width: '28rem', maxWidth: '96vw' }">
-            <p v-if="!profile" class="pos-empty">Đang tải...</p>
-            <template v-else>
-                <dl class="pos-facts">
-                    <div><dt>Mã khách</dt><dd>{{ profile.customer.code }}</dd></div>
-                    <div><dt>Số điện thoại</dt><dd><a :href="`tel:${profile.customer.phone}`">{{ formatPhone(profile.customer.phone) }}</a></dd></div>
-                    <div v-if="profile.customer.gender"><dt>Giới tính</dt><dd>{{ GENDER[profile.customer.gender] || profile.customer.gender }}</dd></div>
-                    <div v-if="profile.customer.birth_date || profile.customer.birth_year"><dt>Ngày sinh</dt><dd>{{ profile.customer.birth_date || profile.customer.birth_year }}</dd></div>
-                    <div v-if="profile.customer.address"><dt>Địa chỉ</dt><dd>{{ profile.customer.address }}</dd></div>
-                    <div v-if="profile.customer.occupation"><dt>Nghề nghiệp</dt><dd>{{ profile.customer.occupation }}</dd></div>
-                    <div><dt>Hạng</dt><dd><TierBadge :tier="profile.customer.tier" show-discount /></dd></div>
-                    <div v-if="profile.customer.tier?.next">
-                        <dt>Lên hạng {{ profile.customer.tier.next.name }}</dt>
-                        <dd>còn {{ money(profile.customer.tier.next.remaining) }}</dd>
-                    </div>
-                    <div><dt>Tổng chi tiêu</dt><dd>{{ money(profile.customer.total_spent) }}</dd></div>
-                    <div><dt>Số hóa đơn</dt><dd>{{ profile.orders_count }}</dd></div>
-                    <div v-if="profile.customer.debt_balance > 0"><dt>Công nợ</dt><dd class="pos-debt">{{ money(profile.customer.debt_balance) }}</dd></div>
-                    <div v-if="profile.customer.note" class="pos-facts-wide"><dt>Ghi chú</dt><dd>{{ profile.customer.note }}</dd></div>
-                </dl>
-                <div v-if="profile.packages.length" class="pos-pkgs">
-                    <strong>Gói đang có</strong>
-                    <ul>
-                        <li v-for="p in profile.packages" :key="p.id">{{ p.name }} <small>{{ pkgNote(p) }}</small></li>
-                    </ul>
-                    <a :href="route('customer_packages.index', { customer: customer.id })" target="_blank" rel="noopener">Xem / dùng buổi</a>
-                </div>
-            </template>
-        </AppDialog>
-
-        <!-- Lịch sử mua -->
-        <AppDialog v-model:visible="historyOpen" modal :header="`Lịch sử mua · ${customer?.name ?? ''}`" :style="{ width: '34rem', maxWidth: '96vw' }">
-            <p v-if="!profile" class="pos-empty">Đang tải...</p>
-            <p v-else-if="!profile.sales.length" class="pos-empty">Khách chưa có hóa đơn nào.</p>
-            <ul v-else class="pos-hist">
-                <li v-for="s in profile.sales" :key="s.id">
-                    <div class="pos-hist-top">
-                        <a v-if="canViewSales" :href="route('sales.show', s.id)" target="_blank" rel="noopener" class="pos-hist-code">{{ s.code }}</a>
-                        <span v-else class="pos-hist-code">{{ s.code }}</span>
-                        <small>{{ fmtDate(s.sold_at) }}</small>
-                        <strong>{{ money(s.total) }}</strong>
-                    </div>
-                    <p class="pos-hist-items">{{ s.items }}</p>
-                    <div class="pos-hist-tags">
-                        <span v-if="s.debt_amount > 0" class="pos-tag pos-tag-off">Nợ {{ money(s.debt_amount) }}</span>
-                        <span v-if="STATUS_LABEL[s.status]" class="pos-tag">{{ STATUS_LABEL[s.status] }}</span>
-                    </div>
-                </li>
-            </ul>
-            <p v-if="profile && profile.orders_count > profile.sales.length" class="pos-muted">Hiện {{ profile.sales.length }} hóa đơn gần nhất / {{ profile.orders_count }}.</p>
         </AppDialog>
 
         <!-- Đơn chờ -->

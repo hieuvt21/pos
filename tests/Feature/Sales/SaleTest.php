@@ -556,3 +556,44 @@ it('tìm khách theo 4 số cuối điện thoại: khách có SĐT kết thúc 
     $this->actingAs($this->cashier)->getJson(route('pos.customers', ['q' => '4567']))->assertOk()
         ->assertJsonCount(2)->assertJsonPath('0.name', 'Lan');
 });
+
+it('thêm nhanh khách ở ô tìm khách: trả về như một dòng gợi ý để chọn luôn vào đơn, SĐT bắt buộc 10 số và không trùng', function () {
+    $row = $this->actingAs($this->cashier)->postJson(route('pos.customers.store'), ['name' => 'Nguyễn Hoa', 'phone' => '0912.345.678'])
+        ->assertCreated()->assertJsonPath('name', 'Nguyễn Hoa')->assertJsonPath('phone', '0912345678')->json();
+
+    // Cùng dạng dữ liệu với kết quả tìm khách, có đủ hạng để tính giảm giá
+    $found = $this->getJson(route('pos.customers', ['q' => '0912345678']))->assertOk()->assertJsonCount(1)->json('0');
+    expect($found)->toBe($row)->and($row['tier']['name'])->not->toBeEmpty();
+
+    // Bán được ngay cho khách vừa thêm
+    $sale = bhSell(bhCart([['type' => 'product', 'id' => bhProduct(10000)->id, 'qty' => 1]], ['customer_id' => $row['id']]));
+    expect($sale->customer_id)->toBe($row['id']);
+
+    $this->postJson(route('pos.customers.store'), ['name' => 'Hoa 2', 'phone' => '0912345678'])->assertStatus(422)->assertJsonValidationErrors('phone');
+    $this->postJson(route('pos.customers.store'), ['name' => 'Không số', 'phone' => ''])->assertStatus(422)->assertJsonValidationErrors('phone');
+    $this->postJson(route('pos.customers.store'), ['name' => ' ', 'phone' => '0912345679'])->assertStatus(422)->assertJsonValidationErrors('name');
+    expect(Customer::count())->toBe(2);
+});
+
+it('thêm nhanh khách cần cả quyền bán hàng và quyền thêm khách', function () {
+    $data = ['name' => 'Hoa', 'phone' => '0912345678'];
+    $this->actingAs($this->cashier)->get(route('pos.index'))->assertInertia(fn ($page) => $page->where('canCreateCustomer', true));
+
+    $seller = bhUser(null)->givePermissionTo('sales.pos'); // chỉ bán hàng
+    $this->actingAs($seller)->get(route('pos.index'))->assertInertia(fn ($page) => $page->where('canCreateCustomer', false));
+    $this->actingAs($seller)->postJson(route('pos.customers.store'), $data)->assertForbidden();
+
+    $receptionist = bhUser(null)->givePermissionTo('customers.create'); // chỉ thêm khách
+    $this->actingAs($receptionist)->postJson(route('pos.customers.store'), $data)->assertForbidden();
+    expect(Customer::where('phone', '0912345678')->exists())->toBeFalse();
+});
+
+it('màn Bán hàng: mỗi nhóm thao tác đếm giới hạn riêng, quét và tìm nhiều không chặn nút Thanh toán', function () {
+    $limits = collect(app('router')->getRoutes()->getRoutesByName())
+        ->filter(fn ($route, $name) => str_starts_with($name, 'pos.') && $name !== 'pos.index')
+        ->map(fn ($route) => collect($route->gatherMiddleware())->first(fn ($m) => str_starts_with((string) $m, 'throttle:')));
+
+    expect($limits)->not->toBeEmpty();
+    $limits->each(fn ($limit, $name) => expect($limit)->toMatch('/^throttle:\d+,1,pos-[a-z-]+$/', $name));
+    expect($limits->reject(fn ($limit, $name) => $name === 'pos.store')->all())->not->toContain($limits['pos.store']);
+});

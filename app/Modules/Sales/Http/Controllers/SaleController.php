@@ -76,6 +76,7 @@ class SaleController extends Controller
             'settings' => SalesSettings::get(),
             'browseLimit' => self::BROWSE_LIMIT,
             'canSettings' => $user->can('sales.settings'),
+            'canCreateCustomer' => $user->can('customers.create'),
         ]);
     }
 
@@ -216,20 +217,32 @@ class SaleController extends Controller
             return response()->json([]);
         }
 
-        return response()->json($this->customers->search($term, 10)->map(function (Customer $c) {
-            $tier = CustomerTiers::for((float) $c->total_spent);
+        return response()->json($this->customers->search($term, 10)->map(fn (Customer $c) => $this->customerRow($c))->values());
+    }
 
-            return [
-                'id' => $c->id,
-                'code' => $c->code,
-                'name' => $c->name,
-                'phone' => $c->phone,
-                'avatar_url' => $c->avatar_url,
-                'debt_balance' => (float) $c->debt_balance,
-                'total_spent' => (float) $c->total_spent,
-                'tier' => ['name' => $tier['name'], 'discount' => $tier['discount'], 'color' => $tier['color'], 'icon' => $tier['icon']],
-            ];
-        })->values());
+    /** Thêm nhanh khách (họ tên + số điện thoại) ngay từ ô tìm khách, trả về như một dòng gợi ý để chọn luôn vào đơn. */
+    public function storeCustomer(Request $request): JsonResponse
+    {
+        $customer = $this->customers->quickCreate((string) $request->input('name'), (string) $request->input('phone'));
+
+        return response()->json($this->customerRow($customer), 201);
+    }
+
+    /** @return array<string, mixed> một dòng ở ô tìm khách của màn Bán hàng */
+    private function customerRow(Customer $c): array
+    {
+        $tier = CustomerTiers::for((float) $c->total_spent);
+
+        return [
+            'id' => $c->id,
+            'code' => $c->code,
+            'name' => $c->name,
+            'phone' => $c->phone,
+            'avatar_url' => $c->avatar_url,
+            'debt_balance' => (float) $c->debt_balance,
+            'total_spent' => (float) $c->total_spent,
+            'tier' => ['name' => $tier['name'], 'discount' => $tier['discount'], 'color' => $tier['color'], 'icon' => $tier['icon']],
+        ];
     }
 
     /** Tính tiền giỏ hàng ở server (không ghi gì), để màn POS hiện đúng số sẽ chốt. */

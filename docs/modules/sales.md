@@ -8,10 +8,10 @@ Bán sản phẩm và dịch vụ lẻ. **Chưa có:** trả hàng (S2), bán g�
 ## Trang
 - `/pos` (`pos.index`), làm lại 11/12/2026, **sắp xếp lại 23/12/2026** (xem mục Mẫu giao diện và Cài đặt bán hàng; chỗ nào khác với các dòng dưới thì theo mục đó):
   - **Bố cục:** máy tính / tablet ngang 2 cột (chọn hàng 40% | đơn hàng + thanh toán 60%, cột phải đủ rộng thì chia đôi: đơn hàng | thanh toán, dùng container query). Điện thoại / tablet dọc (≤1023px): một cột, 2 tab "Chọn hàng | Đơn hàng", thanh dưới hiện tổng tiền. Không còn hộp thoại Thanh toán.
-  - **Chọn hàng:** tab Tất cả | Sản phẩm | Dịch vụ | Combo | Liệu trình (`pos.lookup?type=all|product|service|combo|course`). Tất cả khi chưa gõ = 20 mặt hàng vừa bán gần nhất (bù hàng khác nếu chưa đủ). Thẻ: ảnh, nhãn loại (màu theo loại), tên, giá, nút −/số lượng/+, dấu tích xanh khi đã có trong đơn.
+  - **Chọn hàng:** tab Tất cả | Sản phẩm | Dịch vụ | Combo | Liệu trình (`pos.lookup?type=all|product|service|combo|course`). Tất cả khi chưa gõ = 20 mặt hàng vừa bán gần nhất (bù hàng khác nếu chưa đủ). Thẻ và dòng: xem mục Mẫu giao diện.
   - **Quét mã vạch toàn trang:** khi con trỏ không nằm trong ô nhập, chuỗi phím gõ nhanh (< 50ms/ký tự, ≥ 3 ký tự) kết thúc bằng Enter được coi là mã vạch (`pos.scan`), có tiếng bíp. Đang gõ trong ô nhập khác thì bỏ qua. Ô tìm kiếm vẫn nhận mã như cũ.
-  - **Khách:** chọn khách thì gọi `pos.customer_profile` (thông tin, hạng, công nợ, gói đang có, 20 hóa đơn gần nhất, tổng số hóa đơn); nút "Thông tin" và "Lịch sử mua". Giảm theo hạng tự áp khi cài đặt Hạng thành viên bật (tắt được cho từng đơn).
-  - **Nhân viên bán:** một người cho cả đơn; không chọn nhân viên từng dòng. Dòng dịch vụ không gửi `staff_id` thì server lấy `sold_by`.
+  - **Khách** (`Partials/CustomerBox.vue`, xem mục Khách hàng ở trang Bán hàng): chọn khách thì gọi `pos.customer_profile` (thông tin, hạng, công nợ, gói đang có, 20 hóa đơn gần nhất, tổng số hóa đơn). Giảm theo hạng tự áp khi cài đặt Hạng thành viên bật (tắt được cho từng đơn).
+  - **Nhân viên bán:** ở đầu phần thanh toán, một người cho cả đơn; không chọn nhân viên từng dòng. Dòng dịch vụ không gửi `staff_id` thì server lấy `sold_by`.
   - **Giá bán:** bỏ ô Bảng giá chung. Dòng sản phẩm có ô chọn bảng giá (chỉ hiện khi sản phẩm có từ 2 bảng giá đang dùng). Dịch vụ, combo, liệu trình giá cố định, chỉnh bằng giảm giá dòng.
   - **Thanh toán:** Tiền mặt | Chuyển khoản | Thẻ, mặc định tiền mặt và đủ tiền (tự theo tổng tới khi người dùng sửa). Gợi ý mệnh giá: gõ số nhỏ (vd 50) gợi ý 50.000, 500.000 (không quá max(5 × tổng, 500.000)); chưa gõ thì gợi ý "Đủ tiền" + mức chẵn ngay trên tổng. Có "Trả bằng nhiều hình thức". Tiền thừa / còn thiếu (ghi nợ) hiện ngay.
   - **Ghi chú** (nút mở ô), **Ngày giờ hóa đơn** (nút "Đổi ngày giờ", quyền `sales.backdate`, gửi `sold_at`), ô tích **In hóa đơn** (nhớ ở trình duyệt `pos.sales.autoprint`): thanh toán xong tự in bằng khung ẩn (iframe) trang `sales.print?auto=1`, không bị chặn cửa sổ bật lên.
@@ -42,10 +42,20 @@ Bán sản phẩm và dịch vụ lẻ. **Chưa có:** trả hàng (S2), bán g�
 | `beep` | bật |
 
 **Mẫu giao diện:** mẫu chung theo cài đặt; máy đã chọn riêng thì theo `localStorage` khóa `pos.sales.layout` (nút lưới cạnh ô tìm; bấm "Dùng theo mẫu chung" là xóa khóa). Danh sách mẫu ở `Pages/Sales/pos.js` (`LAYOUTS`), hình thu nhỏ ở `Partials/LayoutPicker.vue`, danh sách hàng (thẻ / dòng) ở `Partials/PosItems.vue`. CSS theo `.pos[data-layout]` trong `sales.css`.
+- **Thẻ mặt hàng** (24/12/2026, quyết định #134): số thẻ mỗi dòng theo bề rộng thật của khung chọn hàng (container query `posgrid` đặt ở `.pos-results`): 2 thẻ, ≥ 27rem 3 thẻ, ≥ 42rem 4 thẻ (không hơn). Ảnh 4:3 chiếm hết bề ngang thẻ; nhãn loại **góc phải** ảnh (combo / liệu trình kèm hạn dùng khi đủ chỗ), số lượng trong đơn góc trái, "Hết hàng" góc dưới; dưới ảnh là tên (2 dòng), "Còn N" bên trái (cam khi ≤ tồn tối thiểu), giá bên phải. Đang có trong đơn thì viền màu chủ đề.
+- **Dòng mặt hàng** (mẫu Danh sách gọn, ô gõ tên của mẫu Quét mã): mỗi mặt hàng một khung riêng, ảnh nhỏ bên trái, giá bên phải.
+- **Chưa có ảnh** (kể cả ảnh mặc định của loại): hiện 2 chữ cái đầu của tên trên nền màu theo loại, `initialsOf()` trong `pos.js` (bỏ chữ "Combo 5 lần", "Liệu trình", phần trong ngoặc để các gói không ra cùng một chữ).
 - *Quét mã*: từ 1024px không có cột chọn hàng, ô quét nằm trên đơn hàng (gõ tên thì hiện danh sách xổ xuống, tìm mọi loại), nút Chọn hàng mở hộp thoại; điện thoại mở sẵn tab Đơn hàng.
 - **Cột đơn hàng** đổi theo bề rộng của chính nó (container query), không theo màn hình: `poscart` ≥ 44rem chia đôi đơn hàng | tiền; `posorder` ≥ 30rem mỗi mặt hàng một dòng (≥ 40rem thêm ô bảng giá cùng dòng); `posmoney` ≥ 27rem hình thức trả và ô tiền chung một dòng. Màn hình cao ≥ 800px và cột ≥ 27rem: chỉ danh sách mặt hàng cuộn, phần tiền luôn thấy; còn lại cả cột cuộn, nút Thanh toán dính đáy.
 
 Test: `tests/Feature/Sales/SalesSettingsTest.php`.
+
+## Khách hàng ở trang Bán hàng (24/12/2026, quyết định #134, #135)
+`Partials/CustomerBox.vue` (v-model = một dòng của `pos.customers`), chiếm trọn dòng ở đầu cột đơn hàng:
+- **Đã chọn khách:** ảnh, tên, hạng, SĐT; 4 ô Công nợ (cam khi > 0), Gói đang có (tổng số buổi còn, hạn gần nhất; cam khi còn ≤ 7 ngày; ẩn khi tắt tính năng Combo & liệu trình), Tổng chi tiêu (còn bao nhiêu lên hạng), Lần mua gần nhất; ghi chú của khách trên nền vàng. Khung hẹp (< 37rem): 2 × 2 ô, bấm ô Gói / Lần mua để mở Thông tin / Lịch sử mua.
+- **Thêm khách hàng nhanh:** nút nằm cuối kết quả tìm, cần `customers.create` (prop `canCreateCustomer`). Gõ tên: luôn có nút (khách có thể trùng tên), tên tự điền và viết hoa. Gõ số: chỉ có nút khi đủ 10 số và chưa khách nào dùng, số tự điền; chưa đủ 10 số thì nhắc gõ đủ. Không có kết quả thì bấm Enter cũng mở hộp. Lưu xong khách vào đơn luôn.
+- `POST /pos/customers` (`pos.customers.store`, quyền `sales.pos` + `customers.create`) dùng `CustomerService::quickCreate`: họ tên và SĐT bắt buộc, 10 số, không trùng; trả về cùng dạng với `pos.customers`.
+- Mọi route `/pos/*` có `throttle` **tên riêng** (`pos-find`, `pos-customer`, `pos-customer-add`, `pos-quote`, `pos-store`): trước đây đếm chung, quét và tìm nhanh có thể làm nút Thanh toán báo lỗi 429.
 
 ## Quy tắc
 - **Giá luôn tính ở server** (`SaleService::quote`, route `pos.quote`); màn hình không tự tính. Bấm Thanh toán gửi kèm `expected_total`, lệch thì không lập hóa đơn.
