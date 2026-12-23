@@ -64,8 +64,16 @@ jobs:
           npm run build
 
       - name: Nén mã nguồn thành deploy.zip
-        # Đã loại trừ file deploy-helper.php khỏi file zip để xử lý tải lên riêng
-        run: zip -rq deploy.zip . -x "**/.git/**" "**/.github/**" "**/node_modules/**" "tests/**" ".env*" "public/hot" "deploy-helper.php"
+        # Chỉ nén thứ máy chủ cần. Mẫu "**/x/**" KHÔNG khớp thư mục x ở gốc, nên phải ghi cả "x/*" và "*/x/*".
+        # deploy-helper.php tải lên riêng ở bước sau.
+        run: |
+          zip -rq deploy.zip . -x ".git/*" "*/.git/*" ".github/*" "node_modules/*" "*/node_modules/*" ".claude/*" "tests/*" "docs/*" "storage/backups/*" ".env*" "public/hot" "deploy-helper.php"
+          ls -lh deploy.zip
+          if unzip -Z1 deploy.zip | grep -qE '^(node_modules|\.git|tests)/|^\.env'; then
+            echo "::error::deploy.zip còn lẫn thư mục không cần đưa lên máy chủ"
+            exit 1
+          fi
+          unzip -Z1 deploy.zip | grep -q '^public/build/manifest.json$' && unzip -Z1 deploy.zip | grep -q '^vendor/autoload.php$'
 
       - name: Lưu bản build cho các web
         uses: actions/upload-artifact@v7
@@ -81,6 +89,7 @@ jobs:
     name: Deploy ${{ matrix.site.name }}
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 40 # FTP treo thì dừng, không giữ hàng đợi deploy tới 6 giờ
     strategy:
       # Một web lỗi thì web kia vẫn chạy tiếp
       fail-fast: false
@@ -113,17 +122,18 @@ jobs:
           name: ban-build
 
       - name: Upload File ZIP lên thư mục gốc
-        run: curl -T deploy.zip --ssl-reqd --insecure -u "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER/"
+        # Đứng yên 60 giây hoặc quá 12 phút thì bỏ, tải lại từ đầu (tối đa 3 lần)
+        run: curl -T deploy.zip --connect-timeout 30 --speed-limit 1024 --speed-time 60 --max-time 720 --retry 2 --retry-all-errors --retry-delay 10 --ssl-reqd --insecure -u "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER/"
 
       - name: Upload File Helper thẳng vào thư mục Public
         # Đẩy file này vào public/ để nó có thể được gọi thông qua domain
-        run: curl -T deploy-helper.php --ssl-reqd --ftp-create-dirs --insecure -u "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER/public/deploy-helper.php"
+        run: curl -T deploy-helper.php --connect-timeout 30 --max-time 120 --retry 2 --retry-all-errors --retry-delay 5 --ssl-reqd --ftp-create-dirs --insecure -u "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER/public/deploy-helper.php"
 
       - name: Gọi File Helper kích hoạt quá trình
         run: |
           sleep 3
           for i in 1 2 3; do
-            code=$(curl -sS -o response.json -w "%{http_code}" -X POST "${APP_URL%/}/deploy-helper.php" \
+            code=$(curl -sS --connect-timeout 30 --max-time 330 -o response.json -w "%{http_code}" -X POST "${APP_URL%/}/deploy-helper.php" \
               -H "X-Deploy-Token: $DT" -H "Accept: application/json")
             echo "Lần $i - HTTP $code"
             cat response.json; echo

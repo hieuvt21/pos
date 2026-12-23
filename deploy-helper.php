@@ -84,6 +84,15 @@ try {
     $kernel->call('pos:sync');
 
     $app[PermissionRegistrar::class]->forgetCachedPermissions();
+
+    // Lưu sẵn danh sách route: mỗi trang mở nhanh hơn. Không lưu được thì bỏ qua, web vẫn chạy như thường.
+    // (Không lưu config: sửa .env trên máy chủ vẫn có tác dụng ngay.)
+    try {
+        $kernel->call('route:cache');
+    } catch (Throwable $e) {
+        $kernel->call('route:clear');
+        $routeCache = $e->getMessage();
+    }
 } catch (Throwable $e) {
     http_response_code(500);
     echo json_encode([
@@ -97,4 +106,4 @@ try {
 }
 
 @unlink(__FILE__);
-echo json_encode(['success' => true, 'message' => 'Triển khai thành công!', 'files' => $files, 'migrate' => trim($migrate ?? '')], JSON_UNESCAPED_UNICODE);
+echo json_encode(['success' => true, 'message' => 'Triển khai thành công!', 'files' => $files, 'migrate' => trim($migrate ?? ''), 'route_cache' => $routeCache ?? 'ok'], JSON_UNESCAPED_UNICODE);
