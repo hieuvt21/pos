@@ -103,8 +103,8 @@ function save() {
 
 <style>
 .ty-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
-.ty-card { position: relative; display: flex; flex-direction: column; gap: 0.5rem; min-height: 44px; padding: 0.9rem 1rem; border: 2px solid transparent; border-radius: 0.9rem; background: rgba(255, 255, 255, 0.7); cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
-.ty-card:hover { background: rgba(255, 255, 255, 0.95); }
+.ty-card { position: relative; display: flex; flex-direction: column; gap: 0.5rem; min-height: 44px; padding: 0.9rem 1rem; border: 2px solid transparent; border-radius: 0.9rem; background: var(--app-fill, rgba(255, 255, 255, 0.7)); cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+.ty-card:hover { background: var(--app-hover, rgba(255, 255, 255, 0.95)); }
 .ty-card.is-on { border-color: var(--app-primary); background: var(--app-primary-soft); }
 .ty-card:focus-within { outline: 2px solid var(--app-primary); outline-offset: 2px; }
 .ty-radio { position: absolute; width: 1px; height: 1px; opacity: 0; }
@@ -113,7 +113,7 @@ function save() {
 .ty-text small { font-size: 0.85rem; line-height: 1.4; color: var(--app-muted); }
 .ty-check { position: absolute; top: 0.8rem; right: 0.8rem; color: var(--app-primary); }
 .ty-sub { margin-top: 1.5rem; }
-.ty-list { margin: 0; padding: 0 1rem; border-radius: 0.9rem; background: rgba(255, 255, 255, 0.7); list-style: none; }
+.ty-list { margin: 0; padding: 0 1rem; border-radius: 0.9rem; background: var(--app-fill, rgba(255, 255, 255, 0.7)); list-style: none; }
 .ty-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.25rem; }
 .ty-list li + li { border-top: 1px solid var(--app-line); }
 .ty-name { display: flex; align-items: center; gap: 0.25rem; min-width: 0; font-weight: 500; }

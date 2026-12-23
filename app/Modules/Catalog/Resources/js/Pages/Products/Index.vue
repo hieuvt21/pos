@@ -907,7 +907,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
 .pr-dot { width: 0.8rem; height: 0.8rem; border-radius: 50%; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 18%, transparent); }
 .pr-dot.is-on { color: #16a34a; background: #16a34a; }
 .pr-dot.is-off { color: #dc2626; background: #dc2626; }
-.pr-note { display: flex; gap: 0.5rem; margin: 0; padding: 0.55rem 0.75rem; border-radius: 0.8rem; background: rgba(255, 255, 255, 0.7); color: var(--app-muted); font-size: 0.84rem; line-height: 1.4; }
+.pr-note { display: flex; gap: 0.5rem; margin: 0; padding: 0.55rem 0.75rem; border-radius: 0.8rem; background: var(--app-fill, rgba(255, 255, 255, 0.7)); color: var(--app-muted); font-size: 0.84rem; line-height: 1.4; }
 .pr-note i { flex: none; margin-top: 0.15rem; font-size: 0.8rem; }
 .pr-note span:last-child { min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .pr-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.3rem; }

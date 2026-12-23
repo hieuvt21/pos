@@ -161,7 +161,7 @@ async function test() {
 
 <style>
 .np-channels { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1rem; }
-.np-ch { display: flex; align-items: center; gap: 0.7rem; padding: 0.6rem 0.75rem; border-radius: 0.8rem; background: rgba(255, 255, 255, 0.6); }
+.np-ch { display: flex; align-items: center; gap: 0.7rem; padding: 0.6rem 0.75rem; border-radius: 0.8rem; background: var(--app-fill, rgba(255, 255, 255, 0.6)); }
 .np-ch-icon { color: var(--app-primary); font-size: 1.1rem; }
 .np-ch-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.05rem; }
 .np-ch-main strong { font-weight: 500; font-size: 0.92rem; }

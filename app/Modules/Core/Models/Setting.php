@@ -131,6 +131,21 @@ class Setting extends Model
         return $out;
     }
 
+    /** Các loại thiết bị bật / tắt được màu nền riêng (nhận biết ở resources/views/app.blade.php). */
+    public const DEVICES = ['pc', 'tablet', 'phone'];
+
+    /**
+     * Màu nền có hiện trên từng loại thiết bị không (cả cửa hàng). Tắt thì nền xám nhạt trơn, không còn lớp màu phủ.
+     *
+     * @return array{pc: bool, tablet: bool, phone: bool}
+     */
+    public static function backgroundOn(): array
+    {
+        $saved = static::json('background_on', []);
+
+        return array_map(fn (string $d) => (bool) ($saved[$d] ?? true), array_combine(self::DEVICES, self::DEVICES));
+    }
+
     /** Thông tin thương hiệu cửa hàng, dùng chung cho mọi trang. */
     public static function branding(): array
     {
@@ -147,6 +162,7 @@ class Setting extends Model
                 'icon' => static::read('logo_icon', 'letter'),
                 'image_url' => $image ? asset($image) : null,
             ],
+            'background_on' => static::backgroundOn(),
         ];
     }
 }

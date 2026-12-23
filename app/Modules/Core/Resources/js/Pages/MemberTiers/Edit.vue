@@ -322,7 +322,7 @@ function save() {
 .tr-iconname-row { display: flex; gap: 0.4rem; }
 .tr-iconname-row .p-inputtext { flex: 1; min-width: 0; }
 .tr-icons { display: grid; grid-template-columns: repeat(6, 2.6rem); gap: 0.35rem; max-height: 14rem; overflow-y: auto; padding: 0.15rem; }
-.tr-icon { display: grid; place-items: center; height: 2.6rem; border: 2px solid transparent; border-radius: 0.7rem; background: rgba(255, 255, 255, 0.6); color: var(--app-text); cursor: pointer; }
+.tr-icon { display: grid; place-items: center; height: 2.6rem; border: 2px solid transparent; border-radius: 0.7rem; background: var(--app-fill, rgba(255, 255, 255, 0.6)); color: var(--app-text); cursor: pointer; }
 .tr-icon:hover { background: #fff; }
 .tr-icon.is-on { border-color: var(--app-primary); color: var(--app-primary); }
 .tr-icon:focus-visible { outline: 2px solid var(--app-primary); outline-offset: 2px; }

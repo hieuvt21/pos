@@ -174,7 +174,7 @@ function copyBarcode() {
 .pd-status.is-on { color: #15803d; }
 .pd-status.is-off { color: #dc2626; }
 .pd-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); gap: 0.5rem; }
-.pd-stats > div { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.6rem 0.7rem; border-radius: 0.8rem; background: rgba(255, 255, 255, 0.6); }
+.pd-stats > div { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.6rem 0.7rem; border-radius: 0.8rem; background: var(--app-fill, rgba(255, 255, 255, 0.6)); }
 .pd-stats span { color: var(--app-muted); font-size: 0.74rem; }
 .pd-stats strong { font-size: 0.95rem; }
 .pd-money { display: flex; align-items: center; gap: 0.2rem; color: var(--app-primary); font-variant-numeric: tabular-nums; }

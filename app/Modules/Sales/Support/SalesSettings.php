@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Modules\Sales\Support;
+
+use App\Modules\Core\Models\Setting;
+use App\Modules\Core\Support\Features;
+use App\Modules\Core\Support\PaymentMethods;
+
+/**
+ * Cài đặt trang Bán hàng (Bán hàng → Cài đặt bán hàng), dùng chung cho cả cửa hàng, lưu JSON ở khóa `sales_settings`.
+ * Mẫu giao diện và tự in hóa đơn: từng máy đổi riêng được (nhớ ở trình duyệt), giá trị ở đây là mặc định.
+ */
+final class SalesSettings
+{
+    private const KEY = 'sales_settings';
+
+    /** Danh mục đang mở khi vào trang (khớp tham số `type` của pos.lookup). */
+    public const TABS = ['all' => 'Tất cả', 'product' => 'Sản phẩm', 'service' => 'Dịch vụ', 'combo' => 'Combo', 'course' => 'Liệu trình'];
+
+    /** Thứ tự hàng ở mục Tất cả khi chưa gõ tìm kiếm. */
+    public const SORTS = ['recent' => 'Vừa bán gần đây', 'best' => 'Bán chạy 30 ngày qua', 'name' => 'Tên A-Z'];
+
+    /** Mẫu giao diện: thẻ ảnh, danh sách gọn, ba cột, quét mã (hình và mô tả ở Partials/LayoutPicker.vue). */
+    public const LAYOUTS = ['cards', 'list', 'columns', 'scan'];
+
+    /** Danh mục chọn được: bỏ Combo, Liệu trình khi cửa hàng tắt tính năng đó. @return array<string, string> */
+    public static function tabs(): array
+    {
+        return Features::on('packages') ? self::TABS : array_diff_key(self::TABS, ['combo' => 1, 'course' => 1]);
+    }
+
+    /**
+     * Cài đặt đã chuẩn hóa: giá trị lạ (hoặc danh mục của tính năng đang tắt) về mặc định.
+     *
+     * @return array{default_tab: string, show_out_of_stock: bool, layout: string, sort: string, payment_method: string, auto_print: bool, beep: bool}
+     */
+    public static function get(): array
+    {
+        $s = Setting::json(self::KEY, []);
+        $pick = fn (string $key, array $allowed, string $default) => in_array($s[$key] ?? null, $allowed, true) ? $s[$key] : $default;
+
+        return [
+            'default_tab' => $pick('default_tab', array_keys(self::tabs()), 'all'),
+            'show_out_of_stock' => (bool) ($s['show_out_of_stock'] ?? true),
+            'layout' => $pick('layout', self::LAYOUTS, 'cards'),
+            'sort' => $pick('sort', array_keys(self::SORTS), 'recent'),
+            'payment_method' => $pick('payment_method', PaymentMethods::keys(), PaymentMethods::CASH),
+            'auto_print' => (bool) ($s['auto_print'] ?? false),
+            'beep' => (bool) ($s['beep'] ?? true),
+        ];
+    }
+
+    /** @param  array<string, mixed>  $data */
+    public static function put(array $data): void
+    {
+        Setting::putJson(self::KEY, array_replace(self::get(), $data));
+    }
+}

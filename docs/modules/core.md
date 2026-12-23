@@ -61,6 +61,8 @@ resources/css/{app.css,ui.css}
 
 **Khoảng cách dùng chung (`ui.css`, quyết định #109, tom-tat mục 4):** biến `--app-gap-xs` 6px, `--app-gap-sm` 12px, `--app-gap-md` 16px, `--app-gap-lg` 24px, `--app-gap-btn` 10px, `--app-gap-card` (16px, 20px từ 768px). Lớp dùng cho màn mới: `.app-sec-head` (hàng tiêu đề + nút, cách chữ dưới 12px, tự xuống dòng), `.app-desc` (đoạn mô tả, cách khối sau 12px), `.app-btnrow` (hàng nút). Đoạn `p` nằm thẳng trong hộp thoại tự cách 12px (luật `:where`, lớp của module vẫn thắng); `.st-switch-row` không phải phần tử cuối thì cách 16px.
 
+**Tắt màu nền theo loại máy (23/12/2026, quyết định #129):** Hệ thống → Giao diện, 3 công tắc PC / Máy tính bảng / Điện thoại, `PUT /appearance/background` (`appearance.background`, quyền `settings.manage`), setting `background_on` {pc, tablet, phone} (`Setting::backgroundOn()`, có trong `Setting::branding()`; chưa có = bật hết). Đoạn mã nhỏ trong `resources/views/app.blade.php` đặt `data-device`, `data-tint` lên `<html>` trước khi vẽ trang (không nháy màu, có cả ở trang đăng nhập); `useBranding.js` có `currentDevice()`, `applyBackground()` để đổi ngay sau khi lưu. Hai nơi này phải nhận loại máy giống nhau. CSS: khối `html[data-tint='off']` ở `ui.css`, biến `--app-fill`, `--app-hover` (cách dùng ở tom-tat mục 4). Chọn kiểu màu nền (Theo màu chủ đề, Cực quang...) vẫn là của từng máy. Test: `tests/Feature/Core/BackgroundSwitchTest.php`.
+
 ## Dữ liệu chia sẻ cho mọi trang (Inertia)
 `auth.user {id,name,username,email,avatar_url,roles,permissions}`, `auth.password_fresh` (giây còn lại trước khi phải nhập lại mật khẩu), `navigation` (menu đã lọc quyền), `branding`, `finance`, `flash {success,error}`.
 

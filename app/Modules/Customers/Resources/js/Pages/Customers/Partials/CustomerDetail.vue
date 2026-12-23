@@ -229,7 +229,7 @@ const progress = computed(() => {
 .cd-code { color: var(--app-muted); font-size: 0.82rem; }
 .cd-tags { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .cd-stats { display: grid; grid-template-columns: 1.4fr 0.7fr 1fr; gap: 0.5rem; }
-.cd-stats > div { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.6rem 0.7rem; border-radius: 0.8rem; background: rgba(255, 255, 255, 0.6); }
+.cd-stats > div { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.6rem 0.7rem; border-radius: 0.8rem; background: var(--app-fill, rgba(255, 255, 255, 0.6)); }
 .cd-stats span { color: var(--app-muted); font-size: 0.74rem; }
 .cd-stats strong { font-size: 0.95rem; }
 .cd-pkg > div { display: flex; flex-direction: column; gap: 0.1rem; }

@@ -163,6 +163,16 @@ class StockService implements StockReader
         return $result;
     }
 
+    /**
+     * Mọi sản phẩm đang còn tồn (> 0), để màn Bán hàng ẩn sản phẩm hết hàng.
+     *
+     * @return list<int>
+     */
+    public function inStockIds(): array
+    {
+        return StockLevel::where('on_hand', '>', 0)->pluck('product_id')->map(fn ($id) => (int) $id)->all();
+    }
+
     /** @return array{id: int, track_stock: bool, allow_decimal: bool, cost_price: float, min_stock: float} */
     private function profile(int $productId): array
     {

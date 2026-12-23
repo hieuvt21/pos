@@ -8,6 +8,7 @@ Migration tạo sẵn đơn vị "Cái" và bảng giá "Bán lẻ". Xóa sản 
 
 ## API công khai
 - `CatalogService::find($id)`, `search($term)`
+- `CatalogService::posSearch($term, $limit, ?array $inStockIds = null)`: hàng cho trang Bán hàng; có `$inStockIds` thì chỉ lấy sản phẩm trong danh sách hoặc không quản lý tồn.
 - `CatalogService::findByBarcode($code)`: khớp mã vạch trước, không có thì khớp mã sản phẩm; chỉ sản phẩm đang bán.
 - `CatalogService::priceFor($product, $qty, $priceListId = null)`: bảng giá chỉ định > giá theo số lượng (mức min_qty cao nhất đạt tới, khi `qty_pricing`) > giá bán lẻ.
 - Cờ `products.track_stock`: Inventory/Sales dùng để biết có trừ kho hay không. Số tồn thật nằm ở Inventory (`stock_movements`).

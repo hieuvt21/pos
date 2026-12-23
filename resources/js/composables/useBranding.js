@@ -2,7 +2,7 @@ import { computed, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 
 const SHADES = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
-const FALLBACK = { name: 'Pos', theme: 'teal', theme_custom: '#0f766e', logo: { type: 'icon', icon: 'letter', image_url: null } };
+const FALLBACK = { name: 'Pos', theme: 'teal', theme_custom: '#0f766e', logo: { type: 'icon', icon: 'letter', image_url: null }, background_on: { pc: true, tablet: true, phone: true } };
 
 // ---- Tên cửa hàng cho tiêu đề tab ----
 let brandName = import.meta.env.VITE_APP_NAME || 'Pos';
@@ -54,6 +54,13 @@ export function applyTheme(key, custom) {
 
     const name = key && key !== 'custom' ? key : 'teal';
     SHADES.forEach((shade) => root.style.setProperty(`--p-primary-${shade}`, `var(--p-${name}-${shade})`));
+}
+
+// ---- Tắt màu nền theo loại thiết bị ----
+// Loại thiết bị (pc | tablet | phone) do app.blade.php nhận biết và đặt ở <html data-device>.
+export const currentDevice = () => document.documentElement.dataset.device || 'pc';
+export function applyBackground(on) {
+    document.documentElement.dataset.tint = on?.[currentDevice()] === false ? 'off' : 'on';
 }
 
 // ---- Favicon theo logo ----
@@ -132,6 +139,8 @@ export function useBranding() {
     const branding = computed(() => page.props.branding ?? FALLBACK);
 
     watch(() => [branding.value.theme, branding.value.theme_custom], ([theme, custom]) => applyTheme(theme, custom), { immediate: true });
+
+    watch(() => branding.value.background_on, applyBackground, { immediate: true });
 
     // Tên cửa hàng đổi -> cập nhật luôn tiêu đề tab đang hiển thị
     watch(

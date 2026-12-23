@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { useToast } from 'primevue/usetoast';
 import AutoComplete from 'primevue/autocomplete';
 import Button from 'primevue/button';
@@ -12,6 +12,7 @@ import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
 import Textarea from 'primevue/textarea';
 import AppDialog from '@/Components/AppDialog.vue';
+import HelpTip from '@/Components/HelpTip.vue';
 import TierBadge from '@/Components/TierBadge.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useFeatures } from '@/composables/useFeatures';
@@ -19,10 +20,15 @@ import { useMoney } from '@/composables/useMoney';
 import { formatYmd } from '@/utils/date';
 import { formatPhone } from '@/utils/phone';
 import { xsrfFetch } from '@/utils/xsrfFetch';
+import LayoutPicker from './Partials/LayoutPicker.vue';
+import PosItems from './Partials/PosItems.vue';
+import { KINDS, LAYOUTS, LAYOUT_KEY, fmtQty, kindOf, readStore, writeStore } from './pos';
 import './sales.css';
 
 /**
- * Màn bán hàng (POS). Trái: chọn hàng (thẻ có ảnh). Phải: đơn hàng + thanh toán ngay trên màn (không hộp thoại).
+ * Trang Bán hàng. Trái: chọn hàng. Phải: khách, đơn hàng, thanh toán ngay trên màn (không hộp thoại).
+ * Bốn mẫu giao diện (thẻ ảnh, danh sách gọn, ba cột, quét mã): cùng một mã, khác nhau ở `data-layout` và sales.css.
+ * Mẫu chung và các mặc định đặt ở Cài đặt bán hàng; máy này có thể dùng mẫu riêng (nút Mẫu giao diện).
  * Mọi con số tiền lấy từ server (`pos.quote`), màn hình không tự tính giá hay giảm giá, nên số hiện ra luôn đúng số
  * hóa đơn sẽ chốt. Khi bấm Thanh toán, gửi kèm tổng tiền đang hiện (`expected_total`).
  * Máy quét mã vạch dùng được bất cứ lúc nào, không cần bấm vào ô tìm kiếm (xem "Quét mã vạch toàn trang").
@@ -38,6 +44,9 @@ const props = defineProps({
     defaultImages: { type: Object, default: () => ({}) }, // ảnh mặc định theo loại (Cài đặt > Giao diện)
     defaultStaffId: { type: Number, default: null },
     lastSale: { type: Object, default: null },
+    settings: { type: Object, required: true }, // Cài đặt bán hàng (SalesSettings::get)
+    browseLimit: { type: Number, default: 60 },
+    canSettings: { type: Boolean, default: false },
 });
 
 const toast = useToast();
@@ -47,21 +56,6 @@ const decimals = computed(() => Number(config.value.decimals) || 0);
 
 const newKey = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 const round3 = (n) => Math.round(n * 1000) / 1000;
-const readStore = (key, fallback) => {
-    try {
-        const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : fallback;
-    } catch {
-        return fallback;
-    }
-};
-const writeStore = (key, value) => {
-    try {
-        localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-        // bỏ qua
-    }
-};
 
 async function getJson(url) {
     const res = await fetch(url, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' });
@@ -89,14 +83,16 @@ async function postJson(url, body) {
     return data;
 }
 
-/* ---------- Loại mặt hàng ---------- */
-const KINDS = {
-    product: { label: 'Sản phẩm', icon: 'pi-box' },
-    service: { label: 'Dịch vụ', icon: 'pi-heart' },
-    combo: { label: 'Combo', icon: 'pi-gift' },
-    course: { label: 'Liệu trình', icon: 'pi-calendar' },
-};
-const kindOf = (item) => (item.type === 'package' ? item.kind || 'course' : item.type);
+/* ---------- Mẫu giao diện: mẫu chung của cửa hàng, hoặc mẫu riêng của máy này ---------- */
+const ownLayout = ref(readStore(LAYOUT_KEY, null));
+const hasOwnLayout = computed(() => LAYOUTS.some((l) => l.value === ownLayout.value));
+const layout = computed(() => (hasOwnLayout.value ? ownLayout.value : props.settings.layout));
+const layoutOpen = ref(false);
+function chooseLayout(value) {
+    ownLayout.value = value;
+    writeStore(LAYOUT_KEY, value);
+}
+
 // Ảnh riêng của mặt hàng, không có thì ảnh mặc định của loại, không có nữa thì biểu tượng
 const imageOf = (item) => item.image_url || props.defaultImages?.[item.kind || kindOf(item)] || null;
 
@@ -169,7 +165,6 @@ const inCart = computed(() => {
     });
     return map;
 });
-const qtyInCart = (item) => inCart.value.get(`${item.type}:${item.id}`) || 0;
 
 function resetCart() {
     cart.value = [];
@@ -210,26 +205,36 @@ function priceOptions(line) {
 
 /* ---------- Tìm hàng ---------- */
 const query = ref('');
-const tab = ref('all');
 const results = ref([]);
+const resultsKey = ref(null); // từ khóa của kết quả đang hiện (mẫu Quét mã chỉ mở danh sách khi đã có kết quả đúng từ khóa)
 const loading = ref(false);
-const searchEl = ref(null);
+const searchEl = ref(null); // ô tìm ở cột chọn hàng
+const scanEl = ref(null); // ô tìm ở mẫu Quét mã (trên đơn hàng)
 const TABS = [
     { value: 'all', label: 'Tất cả' },
     { value: 'product', label: 'Sản phẩm' },
     { value: 'service', label: 'Dịch vụ' },
     ...(on('packages') ? [{ value: 'combo', label: 'Combo' }, { value: 'course', label: 'Liệu trình' }] : []),
 ];
-const showingRecent = computed(() => tab.value === 'all' && !query.value.trim());
+const tab = ref(TABS.some((t) => t.value === props.settings.default_tab) ? props.settings.default_tab : 'all');
+const ALL_HINT = { recent: 'Vừa bán gần đây', best: 'Bán chạy 30 ngày qua' };
+const allHint = computed(() => (tab.value === 'all' && !query.value.trim() ? ALL_HINT[props.settings.sort] : null));
+const emptyText = computed(() => {
+    const base = query.value.trim() ? 'Không có mặt hàng nào khớp với từ khóa.' : 'Không có mặt hàng nào.';
+    return props.settings.show_out_of_stock ? base : `${base} Sản phẩm hết hàng đang được ẩn.`;
+});
+const moreHint = computed(() => !query.value.trim() && results.value.length >= props.browseLimit);
 let searchSeq = 0;
 let searchTimer = null;
 
 async function runSearch() {
     const seq = ++searchSeq;
+    const term = query.value.trim();
     loading.value = true;
     try {
-        const rows = await getJson(route('pos.lookup', { q: query.value.trim(), type: tab.value }));
+        const rows = await getJson(route('pos.lookup', { q: term, type: searchType.value }));
         if (seq === searchSeq) results.value = rows;
+        if (seq === searchSeq) resultsKey.value = term;
     } catch {
         if (seq === searchSeq) results.value = [];
     } finally {
@@ -247,7 +252,7 @@ async function scanCode(code) {
         const r = await getJson(route('pos.scan', { code }));
         if (r.found) {
             addItem(r.item);
-            beep();
+            if (props.settings.beep) beep();
             return true;
         }
     } catch {
@@ -271,7 +276,24 @@ async function onSearchEnter() {
         toast.add({ severity: 'warn', summary: results.value.length ? 'Có nhiều kết quả, hãy chọn một mặt hàng.' : `Không thấy mặt hàng «${code}».`, life: 2500 });
     }
 }
-const focusSearch = () => searchEl.value?.$el?.focus();
+const focusSearch = () => (scanDesk.value || (layout.value === 'scan' && view.value === 'order') ? scanEl : searchEl).value?.$el?.focus();
+
+/* Mẫu Quét mã: gõ tên thì kết quả hiện ngay dưới ô tìm; nút Chọn hàng mở cả danh sách trong hộp thoại */
+const pickOpen = ref(false);
+const dropOpen = computed(() => layout.value === 'scan' && !pickOpen.value && !!query.value.trim() && resultsKey.value === query.value.trim());
+function addFromDrop(item) {
+    addItem(item);
+    query.value = '';
+    if (!isNarrow.value) nextTick(focusSearch);
+}
+function openPicker() {
+    query.value = '';
+    pickOpen.value = true;
+}
+watch(pickOpen, () => {
+    query.value = '';
+    runSearch();
+});
 
 // Tiếng bíp ngắn khi quét được hàng (không có âm thanh thì bỏ qua)
 let audioCtx = null;
@@ -478,7 +500,8 @@ const typed = reactive({}); // số đang gõ ở từng ô (InputNumber chỉ c
 const touched = ref(false); // người dùng đã sửa số tiền: thôi tự lấy theo tổng tiền
 
 function resetPayment() {
-    payRows.value = [{ key: newKey(), method: methodOptions.value.find((m) => m.value === 'cash')?.value ?? methodOptions.value[0]?.value ?? 'cash', amount: 0 }];
+    const preferred = methodOptions.value.find((m) => m.value === props.settings.payment_method) ?? methodOptions.value[0];
+    payRows.value = [{ key: newKey(), method: preferred?.value ?? 'cash', amount: 0 }];
     Object.keys(typed).forEach((k) => delete typed[k]);
     touched.value = false;
     submitErrors.value = {};
@@ -586,7 +609,7 @@ const localIso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.get
 
 /* ---------- In hóa đơn sau khi thanh toán ---------- */
 const PRINT_KEY = 'pos.sales.autoprint';
-const autoPrint = ref(!!readStore(PRINT_KEY, false));
+const autoPrint = ref(!!(readStore(PRINT_KEY, null) ?? props.settings.auto_print)); // máy chưa tự chỉnh: theo Cài đặt bán hàng
 watch(autoPrint, (v) => writeStore(PRINT_KEY, v));
 
 // In ngầm bằng khung ẩn ngay trong trang, trình duyệt không chặn như mở cửa sổ mới
@@ -631,7 +654,7 @@ function submit() {
                 resetCart();
                 idemKey.value = newKey();
                 runSearch(); // cập nhật số tồn, hàng vừa bán
-                if (isNarrow.value) view.value = 'items';
+                if (isNarrow.value) view.value = startView();
             },
             onError: (errs) => {
                 submitErrors.value = errs;
@@ -722,13 +745,28 @@ function fitHeight() {
     const top = el.getBoundingClientRect().top + window.scrollY;
     el.style.height = `${Math.max(480, window.innerHeight - top - 16)}px`;
 }
-const isNarrow = ref(false);
-const view = ref('items'); // items | order
+const isNarrow = ref(window.matchMedia(NARROW).matches);
+const startView = () => (layout.value === 'scan' ? 'order' : 'items'); // mẫu Quét mã mở sẵn đơn hàng (có ô quét)
+const view = ref(startView()); // items | order
+const scanDesk = computed(() => layout.value === 'scan' && !isNarrow.value);
+// Mẫu Quét mã: gõ tên ở ô trên đơn hàng thì tìm mọi loại, không theo danh mục đang chọn
+const searchType = computed(() => (layout.value === 'scan' && !pickOpen.value && (scanDesk.value || view.value === 'order') ? 'all' : tab.value));
+watch(view, () => layout.value === 'scan' && tab.value !== 'all' && runSearch());
+watch(layout, () => {
+    view.value = startView();
+    pickOpen.value = false;
+    query.value = '';
+    runSearch();
+    nextTick(fitHeight);
+});
 let mql = null;
 const onMql = () => {
     isNarrow.value = !!mql?.matches;
     nextTick(fitHeight);
 };
+
+const itemMode = computed(() => (layout.value === 'list' || layout.value === 'scan' ? 'list' : 'cards'));
+const searchHint = computed(() => (isNarrow.value ? 'Tìm tên, mã hàng' : 'Tìm tên, mã, mã vạch (F2)'));
 
 /* ---------- Phím tắt ---------- */
 function onKey(e) {
@@ -767,7 +805,6 @@ const qtyStep = (line) => (line.allow_decimal ? 0.5 : 1);
 const stockLow = (line) => line.track_stock && line.on_hand !== null && (line.qty || 0) > line.on_hand;
 const lineDiscountText = (line) =>
     line.discount_value > 0 ? (line.discount_type === 'percent' ? `-${line.discount_value}%` : `-${money(line.discount_value)}`) : '';
-const fmtQty = (n) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 }).format(n);
 </script>
 
 <template>
@@ -775,7 +812,7 @@ const fmtQty = (n) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 
 
     <AppLayout title="Bán hàng">
         <!-- Điện thoại / máy tính bảng dọc: chuyển giữa chọn hàng và đơn hàng -->
-        <div v-if="isNarrow" class="pos-switch" role="tablist" aria-label="Màn bán hàng">
+        <div v-if="isNarrow" class="pos-switch" role="tablist" aria-label="Trang bán hàng">
             <button type="button" role="tab" :aria-selected="view === 'items'" :class="{ on: view === 'items' }" @click="view = 'items'">
                 <i class="pi pi-th-large" aria-hidden="true" /> Chọn hàng
             </button>
@@ -785,89 +822,56 @@ const fmtQty = (n) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 
             </button>
         </div>
 
-        <div ref="posEl" class="pos" :class="{ 'pos-narrow': isNarrow }">
-            <!-- Cột trái: chọn hàng -->
-            <section v-show="!isNarrow || view === 'items'" class="app-panel pos-find" aria-label="Chọn hàng">
-                <div class="pos-find-head">
-                    <InputText
-                        ref="searchEl"
-                        v-model="query"
-                        class="pos-search"
-                        data-nocap
-                        type="search"
-                        placeholder="Tìm tên, mã hàng (F2) — quét mã vạch lúc nào cũng được"
-                        aria-label="Tìm hàng hoặc quét mã vạch"
-                        autocomplete="off"
-                        fluid
-                        @keydown.enter.prevent="onSearchEnter"
-                    />
+        <div ref="posEl" class="pos" :data-layout="layout" :class="{ 'pos-narrow': isNarrow }">
+            <!-- Chọn hàng (mẫu Quét mã trên máy tính: nằm trong hộp thoại, xem bên dưới) -->
+            <section v-if="!scanDesk" v-show="!isNarrow || view === 'items'" class="app-panel pos-find" aria-label="Chọn hàng">
+                <div class="pos-find-in">
+                    <div class="pos-find-top">
+                        <InputText
+                            ref="searchEl"
+                            v-model="query"
+                            class="pos-search"
+                            data-nocap
+                            type="search"
+                            :placeholder="searchHint"
+                            aria-label="Tìm hàng hoặc quét mã vạch"
+                            autocomplete="off"
+                            fluid
+                            @keydown.enter.prevent="onSearchEnter"
+                        />
+                        <Button icon="pi pi-table" severity="secondary" outlined aria-label="Mẫu giao diện" title="Mẫu giao diện" class="pos-iconbtn" @click="layoutOpen = true" />
+                    </div>
                     <div class="pos-tabs" role="tablist" aria-label="Loại mặt hàng">
                         <button v-for="t in TABS" :key="t.value" type="button" role="tab" :aria-selected="tab === t.value" :class="{ on: tab === t.value }" @click="tab = t.value">
-                            {{ t.label }}
+                            <i :class="['pi', KINDS[t.value]?.icon ?? 'pi-th-large']" aria-hidden="true" /> {{ t.label }}
                         </button>
                     </div>
-                </div>
-
-                <p v-if="showingRecent && results.length" class="pos-hint">Vừa bán gần đây</p>
-                <p v-if="!results.length && !loading" class="pos-empty">Không có mặt hàng nào{{ query ? ' khớp với từ khóa.' : '.' }}</p>
-                <div v-else class="pos-grid">
-                    <article
-                        v-for="item in results"
-                        :key="item.type + item.id"
-                        class="pos-card"
-                        :class="{ 'is-in': qtyInCart(item) > 0, 'is-off': item.price === null }"
-                    >
-                        <button type="button" class="pos-card-hit" :aria-label="`Thêm ${item.name}`" @click="addItem(item)">
-                            <span class="pos-card-img" :data-kind="kindOf(item)">
-                                <img v-if="imageOf(item)" :src="imageOf(item)" alt="" loading="lazy" />
-                                <i v-else :class="['pi', KINDS[kindOf(item)].icon]" aria-hidden="true" />
-                                <span v-if="item.track_stock && item.on_hand <= 0" class="pos-card-flag">Hết hàng</span>
-                            </span>
-                            <span class="pos-card-kind" :data-kind="kindOf(item)">
-                                {{ KINDS[kindOf(item)].label }}
-                                <b v-if="item.track_stock && item.on_hand > 0" class="pos-card-stock" :class="{ low: item.min_stock && item.on_hand <= item.min_stock }">· Còn {{ fmtQty(item.on_hand) }}</b>
-                                <template v-if="item.type === 'package'">· {{ item.validity_label ? `Hạn ${item.validity_label}` : 'Không hạn' }}</template>
-                            </span>
-                            <span class="pos-card-name">{{ item.name }}</span>
-                            <strong class="pos-card-price">{{ item.price === null ? 'Chưa có giá' : money(item.price) }}</strong>
-                        </button>
-                        <i v-if="qtyInCart(item) > 0" class="pi pi-check pos-card-tick" aria-label="Đã thêm vào đơn" />
-                    </article>
+                    <div class="pos-results">
+                        <p v-if="allHint && results.length" class="pos-hint">{{ allHint }}</p>
+                        <p v-if="!results.length && !loading" class="pos-empty">{{ emptyText }}</p>
+                        <PosItems v-else :items="results" :mode="itemMode" :inCart="inCart" :defaultImages="defaultImages" @add="addItem" />
+                        <p v-if="moreHint" class="pos-more">Còn mặt hàng khác, gõ tên để tìm.</p>
+                    </div>
                 </div>
             </section>
 
-            <!-- Cột phải: đơn hàng và thanh toán -->
+            <!-- Khách, đơn hàng và thanh toán -->
             <section v-show="!isNarrow || view === 'order'" class="app-panel pos-cart" aria-label="Đơn hàng và thanh toán">
                 <div class="pos-cart-body">
-                    <!-- Đơn hàng -->
-                    <div class="pos-order">
-                        <div class="pos-block">
-                            <div class="pos-row2" :class="{ 'is-solo': !on('commission') }">
-                                <label v-if="on('commission')" class="pos-field">
-                                    <span>Nhân viên bán <span class="app-req" aria-hidden="true">*</span></span>
-                                    <Select v-model="soldBy" :options="staffOptions" optionLabel="label" optionValue="value" filter aria-label="Nhân viên bán" fluid />
-                                </label>
-                                <div class="pos-held-btns">
-                                    <Button icon="pi pi-pause" label="Lưu chờ" severity="secondary" outlined size="small" :disabled="!cart.length" @click="holdCurrent" />
-                                    <Button
-                                        icon="pi pi-list"
-                                        :label="`Đơn chờ${held.length ? ` (${held.length})` : ''}`"
-                                        severity="secondary"
-                                        outlined
-                                        size="small"
-                                        :disabled="!held.length"
-                                        @click="heldOpen = true"
-                                    />
-                                </div>
-                            </div>
-
+                    <!-- Khách hàng, nhân viên bán -->
+                    <div class="pos-top">
+                        <div class="pos-field pos-field-cust">
+                            <span class="pos-field-label">
+                                Khách hàng
+                                <HelpTip v-if="!customer">Gõ tên, SĐT, 4 số cuối SĐT hoặc mã khách. Bỏ trống nếu là khách lẻ.</HelpTip>
+                            </span>
                             <AutoComplete
                                 v-if="!customer"
                                 v-model="custQuery"
                                 :suggestions="custSuggestions"
                                 optionLabel="name"
-                                placeholder="Khách: tên, SĐT, 4 số cuối SĐT hoặc mã (bỏ trống nếu khách lẻ)"
-                                aria-label="Chọn khách hàng"
+                                placeholder="Tên hoặc SĐT"
+                                aria-label="Chọn khách hàng, bỏ trống nếu là khách lẻ"
                                 data-nocap
                                 fluid
                                 @complete="searchCustomers"
@@ -881,46 +885,69 @@ const fmtQty = (n) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 
                                 </template>
                             </AutoComplete>
                             <div v-else class="pos-cust">
-                                <div class="pos-cust-top">
-                                    <div class="pos-cust-main">
-                                        <strong>{{ customer.name }}</strong>
-                                        <small>{{ formatPhone(customer.phone) }}</small>
-                                        <TierBadge :tier="customer.tier" show-discount />
-                                    </div>
-                                    <Button icon="pi pi-times" text rounded severity="secondary" aria-label="Bỏ chọn khách" @click="customer = null" />
-                                </div>
-                                <div class="pos-cust-meta">
+                                <div class="pos-cust-main">
+                                    <strong>{{ customer.name }}</strong>
+                                    <small>{{ formatPhone(customer.phone) }}</small>
+                                    <TierBadge :tier="customer.tier" show-discount />
                                     <span v-if="customer.debt_balance > 0" class="pos-debt">Đang nợ {{ money(customer.debt_balance) }}</span>
                                     <span v-if="profile?.packages?.length" class="pos-pkg">Còn {{ profile.packages.length }} gói<template v-if="pkgExpiringSoon"> ({{ pkgExpiringSoon }} sắp hết hạn)</template></span>
                                 </div>
                                 <div class="pos-cust-actions">
-                                    <Button icon="pi pi-id-card" label="Thông tin" size="small" severity="secondary" outlined :loading="profileLoading && !profile" @click="infoOpen = true" />
-                                    <Button
-                                        icon="pi pi-history"
-                                        :label="`Lịch sử mua${profile ? ` (${profile.orders_count})` : ''}`"
-                                        size="small"
-                                        severity="secondary"
-                                        outlined
-                                        :loading="profileLoading && !profile"
-                                        @click="historyOpen = true"
-                                    />
-                                    <label v-if="tierDiscount > 0" class="pos-check">
-                                        <Checkbox v-model="applyTier" binary input-id="pos-tier" />
-                                        <span>Giảm theo hạng {{ tierDiscount }}%</span>
-                                    </label>
+                                    <button type="button" class="pos-link" :disabled="!profile" @click="infoOpen = true"><i class="pi pi-id-card" aria-hidden="true" /> Thông tin</button>
+                                    <button type="button" class="pos-link" :disabled="!profile" @click="historyOpen = true"><i class="pi pi-history" aria-hidden="true" /> Lịch sử mua{{ profile ? ` (${profile.orders_count})` : '' }}</button>
                                 </div>
+                                <Button icon="pi pi-times" text rounded severity="secondary" class="pos-cust-x" aria-label="Bỏ chọn khách" @click="customer = null" />
+                            </div>
+                        </div>
+                        <label v-if="on('commission')" class="pos-field pos-field-staff">
+                            <span class="pos-field-label">Nhân viên bán <span class="app-req" aria-hidden="true">*</span></span>
+                            <Select v-model="soldBy" :options="staffOptions" optionLabel="label" optionValue="value" filter aria-label="Nhân viên bán" fluid />
+                        </label>
+                    </div>
+
+                    <!-- Đơn hàng -->
+                    <div class="pos-order">
+                        <!-- Mẫu Quét mã: ô quét nằm trên đơn hàng, gõ tên thì kết quả hiện ngay bên dưới -->
+                        <div v-if="layout === 'scan'" class="pos-scan">
+                            <InputText
+                                ref="scanEl"
+                                v-model="query"
+                                class="pos-search"
+                                data-nocap
+                                type="search"
+                                :placeholder="isNarrow ? 'Mã hàng hoặc tên hàng' : 'Quét mã vạch hoặc gõ tên hàng (F2)'"
+                                aria-label="Quét mã vạch hoặc tìm hàng"
+                                autocomplete="off"
+                                fluid
+                                @keydown.enter.prevent="onSearchEnter"
+                                @keydown.esc="query = ''"
+                            />
+                            <template v-if="!isNarrow">
+                                <Button icon="pi pi-th-large" label="Chọn hàng" severity="secondary" outlined class="pos-iconbtn" @click="openPicker" />
+                                <Button icon="pi pi-table" severity="secondary" outlined aria-label="Mẫu giao diện" title="Mẫu giao diện" class="pos-iconbtn" @click="layoutOpen = true" />
+                            </template>
+                            <div v-if="dropOpen" class="pos-drop">
+                                <PosItems v-if="results.length" :items="results" mode="list" :inCart="inCart" :defaultImages="defaultImages" @add="addFromDrop" />
+                                <p v-else class="pos-empty">{{ emptyText }}</p>
                             </div>
                         </div>
 
                         <div class="pos-lines-head">
                             <strong>Đơn hàng</strong>
                             <span v-if="cart.length" class="pos-chip">{{ cart.length }} dòng</span>
-                            <Button v-if="cart.length" label="Xóa hết" icon="pi pi-trash" text size="small" severity="danger" class="pos-clear" @click="resetCart" />
+                            <span class="pos-held-btns">
+                                <button type="button" class="pos-opt-btn" :disabled="!cart.length" @click="holdCurrent"><i class="pi pi-pause" aria-hidden="true" /> Lưu chờ</button>
+                                <button type="button" class="pos-opt-btn" :class="{ on: held.length }" :disabled="!held.length" @click="heldOpen = true">
+                                    <i class="pi pi-list" aria-hidden="true" /> Đơn chờ{{ held.length ? ` (${held.length})` : '' }}
+                                </button>
+                                <Button icon="pi pi-trash" text rounded severity="danger" aria-label="Xóa hết đơn hàng" title="Xóa hết" :disabled="!cart.length" @click="resetCart" />
+                            </span>
                         </div>
-                        <p v-if="!cart.length" class="pos-empty pos-empty-cart">Chưa có mặt hàng. Quét mã vạch hoặc chọn hàng bên cạnh.</p>
+                        <p v-if="!cart.length" class="pos-empty pos-empty-cart">Chưa có mặt hàng. Quét mã vạch hoặc chọn hàng để bắt đầu.</p>
                         <ul v-else class="pos-lines">
                             <li v-for="{ line, i } in orderView" :key="line.key" class="pos-line">
                                 <div class="pos-line-top">
+                                    <span class="pos-line-no" aria-hidden="true">{{ i + 1 }}</span>
                                     <span class="pos-line-img" :data-kind="line.kind">
                                         <img v-if="imageOf(line)" :src="imageOf(line)" alt="" />
                                         <i v-else :class="['pi', KINDS[line.kind]?.icon || 'pi-box']" aria-hidden="true" />
@@ -928,7 +955,7 @@ const fmtQty = (n) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 
                                     <div class="pos-line-name">
                                         <strong>{{ line.name }}</strong>
                                         <small>
-                                            {{ KINDS[line.kind]?.label }} · {{ money(lineView(i).unitPrice) }}<template v-if="line.unit">/{{ line.unit }}</template>
+                                            {{ KINDS[line.kind]?.label }} · {{ money(lineView(i).unitPrice) }}<template v-if="line.unit">/{{ line.unit }}</template><template v-if="line.validity_label"> · hạn {{ line.validity_label }}</template>
                                             <span v-if="lineDiscountText(line)" class="pos-tag pos-tag-off">{{ lineDiscountText(line) }}</span>
                                         </small>
                                     </div>
@@ -950,7 +977,7 @@ const fmtQty = (n) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 
                                         :aria-label="`Số lượng ${line.name}`"
                                         :input-props="{ inputmode: 'decimal' }"
                                     />
-                                    <span v-else class="pos-muted">1 gói<template v-if="line.validity_label">, hạn {{ line.validity_label }} từ ngày bán</template> (cấp cho khách khi thanh toán)</span>
+                                    <span v-else class="pos-muted pos-line-pkg">1 gói</span>
                                     <Select
                                         v-if="priceOptions(line).length > 1"
                                         v-model="line.price_list_id"
@@ -1004,6 +1031,27 @@ const fmtQty = (n) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 
 
                     <!-- Thanh toán -->
                     <div class="pos-checkout">
+                        <div class="pos-extra">
+                            <button type="button" class="pos-opt-btn" :class="{ on: note }" :aria-expanded="noteOpen" @click="noteOpen = !noteOpen">
+                                <i class="pi pi-pencil" aria-hidden="true" /> Ghi chú
+                            </button>
+                            <button v-if="canViewSales" type="button" class="pos-opt-btn" :class="{ on: autoPrint }" :aria-pressed="autoPrint" @click="autoPrint = !autoPrint">
+                                <i :class="['pi', autoPrint ? 'pi-check-square' : 'pi-stop']" aria-hidden="true" /> In hóa đơn
+                            </button>
+                            <button
+                                type="button"
+                                class="pos-opt-btn"
+                                :class="{ warn: soldAt }"
+                                :disabled="!canBackdate"
+                                :title="canBackdate ? 'Đổi ngày giờ hóa đơn' : 'Bạn không có quyền đổi ngày giờ hóa đơn'"
+                                @click="openDate"
+                            >
+                                <i class="pi pi-calendar" aria-hidden="true" /> {{ soldAtText }}
+                            </button>
+                            <button v-if="soldAt" type="button" class="pos-link" @click="soldAt = null">Về hiện tại</button>
+                            <Textarea v-if="noteOpen" v-model="note" rows="2" maxlength="500" autoResize fluid placeholder="Ghi chú trên hóa đơn" aria-label="Ghi chú hóa đơn" />
+                        </div>
+
                         <p v-if="generalError" class="pos-error" role="alert">{{ generalError }}</p>
 
                         <dl class="pos-sum" :class="{ 'pos-dim': stale }">
@@ -1011,9 +1059,14 @@ const fmtQty = (n) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 
                                 <dt>Tạm tính ({{ fmtQty(itemCount) }} món)</dt>
                                 <dd>{{ money(shownSubtotal) }}</dd>
                             </div>
-                            <div v-if="totals?.tier_discount > 0">
-                                <dt>Giảm hạng {{ totals.tier_name }} ({{ totals.tier_percent }}%)</dt>
-                                <dd>-{{ money(totals.tier_discount) }}</dd>
+                            <div v-if="tierDiscount > 0">
+                                <dt>
+                                    <label class="pos-check">
+                                        <Checkbox v-model="applyTier" binary input-id="pos-tier" />
+                                        <span>Giảm hạng {{ customer.tier?.name }} ({{ tierDiscount }}%)</span>
+                                    </label>
+                                </dt>
+                                <dd>{{ totals?.tier_discount > 0 ? `-${money(totals.tier_discount)}` : '0' }}</dd>
                             </div>
                             <div v-if="canDiscount">
                                 <dt>
@@ -1072,13 +1125,13 @@ const fmtQty = (n) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 
                                 <div class="pos-quick">
                                     <Button v-if="i === 0" label="Đủ tiền" size="small" severity="secondary" outlined @mousedown.prevent @click="setAmount(row, Math.max(0, total - (paidSum - rowAmount(row))))" />
                                     <Button v-for="v in suggestions(row)" :key="v" :label="money(v)" size="small" severity="secondary" outlined @mousedown.prevent @click="setAmount(row, v)" />
+                                    <button v-if="i === payRows.length - 1 && payRows.length < methodOptions.length" type="button" class="pos-link" title="Trả bằng nhiều hình thức" @click="addPayRow">
+                                        <i class="pi pi-plus" aria-hidden="true" /> Hình thức khác
+                                    </button>
                                 </div>
                             </div>
-                            <button v-if="payRows.length < methodOptions.length" type="button" class="pos-link" @click="addPayRow">
-                                <i class="pi pi-plus" aria-hidden="true" /> Trả bằng nhiều hình thức
-                            </button>
 
-                            <dl class="pos-sum">
+                            <dl v-if="change > 0 || (owed > 0 && cart.length)" class="pos-sum">
                                 <div v-if="change > 0" class="pos-sum-change">
                                     <dt>Tiền thừa trả khách</dt>
                                     <dd>{{ money(change) }}</dd>
@@ -1091,47 +1144,15 @@ const fmtQty = (n) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 
                             <p v-if="changeBlocked" class="pos-error" role="alert">Tiền thừa chỉ trả lại được từ tiền mặt.</p>
                             <p v-if="debtMessage" class="pos-error" role="alert">{{ debtMessage }}</p>
                         </div>
-
-                        <div class="pos-extra">
-                            <button type="button" class="pos-link" :aria-expanded="noteOpen" @click="noteOpen = !noteOpen">
-                                <i class="pi pi-pencil" aria-hidden="true" /> {{ note ? 'Ghi chú: ' + note.slice(0, 30) + (note.length > 30 ? '…' : '') : 'Thêm ghi chú' }}
-                            </button>
-                            <Textarea v-if="noteOpen" v-model="note" rows="2" maxlength="500" autoResize fluid aria-label="Ghi chú hóa đơn" />
-
-                        </div>
                         <p v-if="submitError" class="pos-error" role="alert">{{ submitError }}</p>
                     </div>
-                </div>
 
-                <div class="pos-cart-foot">
-                    <div class="pos-foot-opts">
-                        <button
-                            v-if="canViewSales"
-                            type="button"
-                            class="pos-opt-btn"
-                            :class="{ on: autoPrint }"
-                            :aria-pressed="autoPrint"
-                            @click="autoPrint = !autoPrint"
-                        >
-                            <i :class="['pi', autoPrint ? 'pi-check-square' : 'pi-stop']" aria-hidden="true" />
-                            <i class="pi pi-print" aria-hidden="true" /> In hóa đơn
-                        </button>
-                        <button
-                            type="button"
-                            class="pos-opt-btn"
-                            :class="{ warn: soldAt }"
-                            :disabled="!canBackdate"
-                            :title="canBackdate ? 'Đổi ngày giờ hóa đơn' : 'Bạn không có quyền đổi ngày giờ hóa đơn'"
-                            @click="openDate"
-                        >
-                            <i class="pi pi-calendar" aria-hidden="true" /> {{ soldAtText }}
-                        </button>
-                        <button v-if="soldAt" type="button" class="pos-link" @click="soldAt = null">Về hiện tại</button>
+                    <div class="pos-payline">
+                        <Button class="pos-pay" :loading="submitting" :disabled="payBlocked" @click="submit">
+                            <span class="pos-pay-label">Thanh toán <small>(F9)</small></span>
+                            <strong :class="{ 'pos-dim': stale }">{{ money(shownTotal) }}</strong>
+                        </Button>
                     </div>
-                    <Button class="pos-pay" :loading="submitting" :disabled="payBlocked" @click="submit">
-                        <span class="pos-pay-label">Thanh toán <small>(F9)</small></span>
-                        <strong :class="{ 'pos-dim': stale }">{{ money(shownTotal) }}</strong>
-                    </Button>
                 </div>
             </section>
         </div>
@@ -1141,6 +1162,40 @@ const fmtQty = (n) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 
             <span>{{ cart.length }} dòng · <strong :class="{ 'pos-dim': stale }">{{ money(shownTotal) }}</strong></span>
             <Button label="Xem đơn, thanh toán" icon="pi pi-arrow-right" iconPos="right" @click="view = 'order'" />
         </div>
+
+        <!-- Mẫu Quét mã: danh sách hàng để chọn khi không quét -->
+        <AppDialog v-model:visible="pickOpen" modal header="Chọn hàng" :style="{ width: '60rem', maxWidth: '96vw' }">
+            <div class="pos-pick">
+                <InputText v-model="query" data-nocap type="search" placeholder="Tìm tên, mã hàng" aria-label="Tìm hàng" autocomplete="off" fluid @keydown.enter.prevent="onSearchEnter" />
+                <div class="pos-tabs" role="tablist" aria-label="Loại mặt hàng">
+                    <button v-for="t in TABS" :key="t.value" type="button" role="tab" :aria-selected="tab === t.value" :class="{ on: tab === t.value }" @click="tab = t.value">
+                        <i :class="['pi', KINDS[t.value]?.icon ?? 'pi-th-large']" aria-hidden="true" /> {{ t.label }}
+                    </button>
+                </div>
+                <div class="pos-results">
+                    <p v-if="!results.length && !loading" class="pos-empty">{{ emptyText }}</p>
+                    <PosItems v-else :items="results" mode="cards" :inCart="inCart" :defaultImages="defaultImages" @add="addItem" />
+                    <p v-if="moreHint" class="pos-more">Còn mặt hàng khác, gõ tên để tìm.</p>
+                </div>
+            </div>
+            <template #footer>
+                <Button icon="pi pi-check" :label="cart.length ? `Xong (${cart.length} dòng)` : 'Xong'" @click="pickOpen = false" />
+            </template>
+        </AppDialog>
+
+        <!-- Mẫu giao diện của riêng máy này -->
+        <AppDialog v-model:visible="layoutOpen" modal header="Mẫu giao diện trên máy này" :style="{ width: '54rem', maxWidth: '96vw' }">
+            <LayoutPicker :modelValue="layout" @update:modelValue="chooseLayout" />
+            <p class="pos-muted pos-own">
+                <template v-if="hasOwnLayout">Máy này đang dùng mẫu riêng.</template>
+                <template v-else>Đang theo mẫu chung của cửa hàng.</template>
+                <button v-if="hasOwnLayout" type="button" class="pos-link" @click="chooseLayout(null)">Dùng theo mẫu chung</button>
+                <Link v-if="canSettings" :href="route('sales-settings.edit')" class="pos-link">Đổi mẫu chung ở Cài đặt bán hàng</Link>
+            </p>
+            <template #footer>
+                <Button icon="pi pi-check" label="Xong" @click="layoutOpen = false" />
+            </template>
+        </AppDialog>
 
         <!-- Đổi ngày giờ hóa đơn -->
         <AppDialog v-model:visible="dateOpen" modal header="Ngày giờ hóa đơn" :style="{ width: '24rem', maxWidth: '96vw' }">

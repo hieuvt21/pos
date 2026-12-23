@@ -57,6 +57,16 @@ class AppearanceController extends Controller
         return back()->with('success', 'Đã lưu ảnh mặc định mặt hàng.');
     }
 
+    /** Bật / tắt màu nền trên PC, máy tính bảng, điện thoại (dùng chung toàn hệ thống). */
+    public function updateBackground(Request $request): RedirectResponse
+    {
+        $data = $request->validate(array_fill_keys(Setting::DEVICES, ['required', 'boolean']));
+
+        Setting::putJson('background_on', array_map(fn ($v) => (bool) $v, $data));
+
+        return back()->with('success', 'Đã lưu màu nền.');
+    }
+
     /** Lưu tên cửa hàng, logo, màu chủ đề (dùng chung toàn hệ thống). */
     public function updateBranding(Request $request): RedirectResponse
     {

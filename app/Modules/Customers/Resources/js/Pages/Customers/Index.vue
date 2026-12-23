@@ -807,7 +807,7 @@ function openDetail(c) {
 .cu-line a { color: inherit; font-weight: 500; text-decoration: none; }
 .cu-line a:hover { color: var(--app-primary); text-decoration: underline; }
 
-.cu-note { display: flex; gap: 0.5rem; margin: 0; padding: 0.55rem 0.75rem; border-radius: 0.8rem; background: rgba(255, 255, 255, 0.7); color: var(--app-muted); font-size: 0.84rem; line-height: 1.4; }
+.cu-note { display: flex; gap: 0.5rem; margin: 0; padding: 0.55rem 0.75rem; border-radius: 0.8rem; background: var(--app-fill, rgba(255, 255, 255, 0.7)); color: var(--app-muted); font-size: 0.84rem; line-height: 1.4; }
 .cu-note i { flex: none; margin-top: 0.15rem; font-size: 0.8rem; }
 .cu-note span:last-child { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 

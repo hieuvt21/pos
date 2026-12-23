@@ -109,6 +109,7 @@ Tất cả trong `Services\StockService`, mỗi hàm tự chạy trong transacti
 - `returnToStock($productId, $qty, ?$unitCost, $reason, $reference = null)`: trả hàng, theo giá vốn gốc, không đổi giá vốn.
 - `adjustToCount($productId, $counted, $reason, ...)`: kiểm kho, ghi dòng chênh lệch (null nếu không chênh).
 - `onHand($productId)`, `onHandMany($ids)`: tồn hiện tại (0 nếu chưa có phát sinh).
+- `inStockIds()`: id các sản phẩm còn tồn (> 0), dùng khi trang Bán hàng ẩn hàng hết.
 - Số lượng sai thì ném `InvalidStockQuantityException`; mọi lỗi kho kế thừa `StockException` (thông báo tiếng Việt).
 - Không có hàm huỷ phiếu / `reverse`.
 

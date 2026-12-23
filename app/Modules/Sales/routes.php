@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Sales\Http\Controllers\SaleController;
+use App\Modules\Sales\Http\Controllers\SalesSettingsController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function () {
@@ -13,6 +14,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/pos/customers', [SaleController::class, 'customers'])->middleware(['can:sales.pos', 'throttle:120,1'])->name('pos.customers');
     Route::post('/pos/quote', [SaleController::class, 'quote'])->middleware(['can:sales.pos', 'throttle:240,1'])->name('pos.quote');
     Route::post('/pos/checkout', [SaleController::class, 'store'])->middleware(['can:sales.pos', 'throttle:60,1'])->name('pos.store');
+
+    // Cài đặt bán hàng (tên riêng `sales-settings.*` để menu Bán hàng, Hóa đơn không sáng theo)
+    Route::get('/sales-settings', [SalesSettingsController::class, 'edit'])->middleware('can:sales.settings')->name('sales-settings.edit');
+    Route::put('/sales-settings', [SalesSettingsController::class, 'update'])->middleware('can:sales.settings')->name('sales-settings.update');
 
     // Hóa đơn đã lập
     Route::get('/sales', [SaleController::class, 'index'])->middleware('can:sales.view')->name('sales.index');

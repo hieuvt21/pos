@@ -10,12 +10,13 @@ return [
         'sales' => [
             'label' => 'Bán hàng',
             'actions' => [
-                'pos' => 'Bán hàng tại quầy (POS)',
+                'pos' => 'Bán hàng tại quầy',
                 'view' => 'Xem hóa đơn',
                 'discount' => 'Giảm giá khi bán',
                 'debt' => 'Bán nợ (ghi công nợ khách)',
                 'return' => 'Trả hàng',
                 'backdate' => 'Đổi ngày giờ hóa đơn khi bán',
+                'settings' => 'Cài đặt bán hàng',
             ],
         ],
     ],
@@ -28,7 +29,7 @@ return [
     ],
 
     'default_roles' => [
-        'manager' => ['sales.pos', 'sales.view', 'sales.discount', 'sales.debt', 'sales.return', 'sales.backdate'],
+        'manager' => ['sales.pos', 'sales.view', 'sales.discount', 'sales.debt', 'sales.return', 'sales.backdate', 'sales.settings'],
         'cashier' => ['sales.pos', 'sales.view', 'sales.discount', 'sales.debt'],
     ],
 
@@ -36,8 +37,9 @@ return [
         [
             'group' => 'Bán hàng',
             'items' => [
-                ['label' => 'Bán hàng (POS)', 'icon' => 'pi pi-shopping-cart', 'route' => 'pos.index', 'match' => 'pos.*', 'can' => 'sales.pos', 'order' => 1],
+                ['label' => 'Bán hàng', 'icon' => 'pi pi-shopping-cart', 'route' => 'pos.index', 'match' => 'pos.*', 'can' => 'sales.pos', 'order' => 1],
                 ['label' => 'Hóa đơn', 'icon' => 'pi pi-receipt', 'route' => 'sales.index', 'match' => 'sales.*', 'can' => 'sales.view', 'order' => 2],
+                ['label' => 'Cài đặt bán hàng', 'icon' => 'pi pi-cog', 'route' => 'sales-settings.edit', 'match' => 'sales-settings.*', 'can' => 'sales.settings', 'order' => 90],
             ],
         ],
     ],
@@ -49,7 +51,7 @@ return [
 
     // Nút tắt trên thanh trên
     'shortcuts' => [
-        ['label' => 'POS', 'icon' => 'pi pi-desktop', 'route' => 'pos.index', 'match' => 'pos.*', 'can' => 'sales.pos', 'order' => 10, 'dark' => true],
+        ['label' => 'Bán hàng', 'icon' => 'pi pi-shopping-cart', 'route' => 'pos.index', 'match' => 'pos.*', 'can' => 'sales.pos', 'order' => 10, 'dark' => true],
     ],
 
     // Hệ thống → Dữ liệu → Xóa dữ liệu (xem Core\Support\DataWiper)

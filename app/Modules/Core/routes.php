@@ -93,6 +93,8 @@ Route::middleware('auth')->group(function () {
         ->middleware('can:settings.manage')->name('appearance.branding');
     Route::post('/appearance/item-images', [AppearanceController::class, 'updateItemImages'])
         ->middleware('can:settings.manage')->name('appearance.item_images');
+    Route::put('/appearance/background', [AppearanceController::class, 'updateBackground'])
+        ->middleware('can:settings.manage')->name('appearance.background');
 
     // Cửa hàng: thông tin, tiền tệ & thuế, đánh số chứng từ
     Route::middleware('can:settings.manage')->prefix('store')->name('store.')->group(function () {

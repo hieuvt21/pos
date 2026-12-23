@@ -90,8 +90,8 @@ const updatedAt = computed(() => (props.report?.generated_at ? timeOf(props.repo
 
 /* ---------------- Thẻ số liệu ---------------- */
 const KPI_DEFS = {
-    revenue: { label: 'Doanh thu thuần', icon: 'pi pi-wallet', type: 'money', help: hasPackages ? 'Tiền bán (hóa đơn POS và gói bán ở trang Gói của khách) trừ hàng trả và tiền hoàn khi hủy gói, tính theo ngày phát sinh.' : 'Tiền bán trên hóa đơn trừ hàng trả, tính theo ngày phát sinh.' },
-    orders: { label: 'Số đơn bán', icon: 'pi pi-receipt', type: 'count', help: hasPackages ? 'Số hóa đơn POS cộng số gói bán trực tiếp ở trang Gói của khách.' : 'Số hóa đơn đã lập trong kỳ.' },
+    revenue: { label: 'Doanh thu thuần', icon: 'pi pi-wallet', type: 'money', help: hasPackages ? 'Tiền bán (hóa đơn bán hàng và gói bán ở trang Gói của khách) trừ hàng trả và tiền hoàn khi hủy gói, tính theo ngày phát sinh.' : 'Tiền bán trên hóa đơn trừ hàng trả, tính theo ngày phát sinh.' },
+    orders: { label: 'Số đơn bán', icon: 'pi pi-receipt', type: 'count', help: hasPackages ? 'Số hóa đơn bán hàng cộng số gói bán trực tiếp ở trang Gói của khách.' : 'Số hóa đơn đã lập trong kỳ.' },
     avg: { label: 'Trung bình mỗi đơn', icon: 'pi pi-calculator', type: 'money', help: 'Tiền bán chia cho số đơn (chưa trừ hàng trả).' },
     profit: { label: 'Lãi gộp', icon: 'pi pi-chart-line', type: 'money', help: `Doanh thu thuần trừ thuế và giá vốn hàng bán (giá vốn lúc bán, đã trừ phần hàng trả). Chưa trừ ${hasCommission ? 'hoa hồng nhân viên và các chi phí khác' : 'các chi phí khác'}. ${hasPackages ? 'Dịch vụ và gói' : 'Dịch vụ'} không có giá vốn.` },
     returns: { label: hasPackages ? 'Trả hàng & hoàn tiền' : 'Trả hàng', icon: 'pi pi-replay', type: 'money', inverse: true, help: hasPackages ? 'Tiền hàng khách trả lại và tiền hoàn khi hủy gói trong kỳ (kể cả của hóa đơn kỳ trước).' : 'Tiền hàng khách trả lại trong kỳ (kể cả của hóa đơn kỳ trước).' },
@@ -305,7 +305,7 @@ onBeforeUnmount(() => clearInterval(timer));
                 <section class="app-panel ch-card" aria-labelledby="ch-pay-title">
                     <header class="ch-card-head">
                         <h2 id="ch-pay-title">Thanh toán</h2>
-                        <HelpTip label="Cách tính thanh toán">Tiền đã thu theo phương thức<template v-if="hasPackages"> (hóa đơn POS và gói bán trực tiếp)</template>. "Ghi nợ" là phần khách mua chịu trong kỳ.</HelpTip>
+                        <HelpTip label="Cách tính thanh toán">Tiền đã thu theo phương thức<template v-if="hasPackages"> (hóa đơn bán hàng và gói bán trực tiếp)</template>. "Ghi nợ" là phần khách mua chịu trong kỳ.</HelpTip>
                     </header>
                     <ul v-if="payments.length" class="ch-meters">
                         <li v-for="m in payments" :key="m.key">

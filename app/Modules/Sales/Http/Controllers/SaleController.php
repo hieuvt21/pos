@@ -21,20 +21,30 @@ use App\Modules\Sales\Models\SaleLine;
 use App\Modules\Sales\Services\SaleReturnService;
 use App\Modules\Sales\Services\SaleSearch;
 use App\Modules\Sales\Services\SaleService;
+use App\Modules\Sales\Support\SalesSettings;
 use App\Modules\ServiceCatalog\Services\ServiceCatalogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Màn bán hàng (POS), lịch sử hóa đơn, xem và in hóa đơn. */
+/** Trang Bán hàng, lịch sử hóa đơn, xem và in hóa đơn. */
 class SaleController extends Controller
 {
-    /** Số mặt hàng "vừa bán gần đây" ở tab Tất cả. */
-    private const RECENT_LIMIT = 20;
+    /** Số mặt hàng vừa bán / bán chạy ở tab Tất cả, sau đó bù mặt hàng khác cho đủ một màn hình. */
+    private const RANKED_LIMIT = 20;
+
+    private const ALL_LIMIT = 40;
+
+    /** Số mặt hàng mỗi loại khi mở một danh mục mà chưa gõ tìm kiếm (Pos.vue nhắc gõ tên khi chạm mức này). */
+    private const BROWSE_LIMIT = 60;
+
+    /** "Bán chạy" tính trong bao nhiêu ngày gần đây. */
+    private const BEST_DAYS = 30;
 
     public function __construct(
         private readonly SaleService $sales,
@@ -63,36 +73,50 @@ class SaleController extends Controller
             'defaultImages' => Setting::itemImages(),
             'defaultStaffId' => $user->id,
             'lastSale' => session('last_sale'),
+            'settings' => SalesSettings::get(),
+            'browseLimit' => self::BROWSE_LIMIT,
+            'canSettings' => $user->can('sales.settings'),
         ]);
     }
 
     /**
      * Tìm mặt hàng theo tên, mã, mã vạch. `type` = all | product | service | combo | course (| package = cả combo và liệu trình).
-     * "Tất cả" khi chưa gõ gì: các mặt hàng vừa bán gần đây (bù thêm mặt hàng khác nếu chưa đủ).
+     * "Tất cả" khi chưa gõ gì: theo Cài đặt bán hàng, các mặt hàng vừa bán gần đây hoặc bán chạy (bù thêm mặt hàng khác
+     * nếu chưa đủ), hoặc xếp theo tên. Sản phẩm hết hàng có thể bị ẩn (quét mã `scan` vẫn ra).
      */
     public function lookup(Request $request): JsonResponse
     {
         $term = trim((string) $request->query('q', ''));
         $type = (string) $request->query('type', 'all');
 
-        if ($type === 'all' && $term === '') {
-            $recent = $this->recentItems(self::RECENT_LIMIT);
-            if (count($recent) < self::RECENT_LIMIT) {
-                $taken = array_flip(array_map(fn ($r) => $r['type'].':'.$r['id'], $recent));
-                foreach ($this->searchItems('', 'all') as $row) {
-                    if (count($recent) >= self::RECENT_LIMIT) {
-                        break;
-                    }
-                    if (! isset($taken[$row['type'].':'.$row['id']])) {
-                        $recent[] = $row;
-                    }
-                }
-            }
+        $settings = SalesSettings::get();
+        $inStock = $settings['show_out_of_stock'] ? null : $this->stock->inStockIds();
 
-            return response()->json($recent);
+        if ($type !== 'all' || $term !== '') {
+            return response()->json($this->searchItems($term, $type, $inStock));
         }
 
-        return response()->json($this->searchItems($term, $type));
+        if ($settings['sort'] === 'name') {
+            // Mỗi loại đã lấy đủ BROWSE_LIMIT tên đầu tiên nên trộn rồi cắt vẫn đúng thứ tự A-Z
+            return response()->json(collect($this->searchItems('', 'all', $inStock))
+                ->sortBy(fn (array $r) => Str::lower(Str::ascii($r['name'])))->take(self::BROWSE_LIMIT)->values());
+        }
+
+        $rows = $this->rankedItems($settings['sort'], self::RANKED_LIMIT);
+        if ($inStock !== null) {
+            $rows = array_values(array_filter($rows, fn (array $r) => ! ($r['track_stock'] ?? false) || $r['on_hand'] > 0));
+        }
+        $taken = array_flip(array_map(fn (array $r) => $r['type'].':'.$r['id'], $rows));
+        foreach ($this->searchItems('', 'all', $inStock) as $row) {
+            if (count($rows) >= self::ALL_LIMIT) {
+                break;
+            }
+            if (! isset($taken[$row['type'].':'.$row['id']])) {
+                $rows[] = $row;
+            }
+        }
+
+        return response()->json($rows);
     }
 
     /** Gói khách đang có (còn buổi hoặc đang bảo hành), để nhắc nhân viên khi chọn khách. */
@@ -472,17 +496,21 @@ class SaleController extends Controller
         ];
     }
 
-    /** @return list<array> */
-    private function searchItems(string $term, string $type): array
+    /**
+     * @param  list<int>|null  $inStock  id sản phẩm còn tồn khi đang ẩn sản phẩm hết hàng, null = lấy cả hàng hết
+     * @return list<array>
+     */
+    private function searchItems(string $term, string $type, ?array $inStock = null): array
     {
         $out = [];
+        $limit = $term === '' ? self::BROWSE_LIMIT : 24;
 
         if (in_array($type, ['all', 'product'], true)) {
-            $products = $this->catalog->posSearch($term, $term === '' ? 30 : 24);
+            $products = $this->catalog->posSearch($term, $limit, $inStock);
             $out = array_merge($out, $this->productRows($products));
         }
         if (in_array($type, ['all', 'service'], true)) {
-            foreach ($this->services->search($term, null, true, 20) as $s) {
+            foreach ($this->services->search($term, null, true, $limit) as $s) {
                 $out[] = $this->serviceRow($s);
             }
         }
@@ -492,7 +520,7 @@ class SaleController extends Controller
             default => null,
         };
         if (Features::on('packages') && in_array($type, ['all', 'package', 'combo', 'course'], true)) {
-            foreach ($this->services->searchPackages($term, $packageType, true, 20) as $p) {
+            foreach ($this->services->searchPackages($term, $packageType, true, $limit) as $p) {
                 $out[] = $this->packageRow($p);
             }
         }
@@ -501,17 +529,22 @@ class SaleController extends Controller
     }
 
     /**
-     * Mặt hàng vừa bán gần đây (mới nhất trước), bỏ qua mặt hàng đã ngừng bán hoặc đã xóa.
+     * Mặt hàng đã bán, bỏ qua mặt hàng đã ngừng bán hoặc đã xóa. `$sort` = `recent`: vừa bán gần đây (mới nhất trước);
+     * `best`: bán nhiều nhất trong BEST_DAYS ngày qua (đã trừ hàng trả).
      *
      * @return list<array>
      */
-    private function recentItems(int $limit): array
+    private function rankedItems(string $sort, int $limit): array
     {
         $rows = SaleLine::query()
             ->join('sales', 'sales.id', '=', 'sale_lines.sale_id')
             ->select('sale_lines.type', 'sale_lines.item_id', DB::raw('MAX(sales.sold_at) as last_at'), DB::raw('MAX(sale_lines.id) as last_id'))
             ->when(! Features::on('packages'), fn ($q) => $q->where('sale_lines.type', '!=', SaleLine::PACKAGE))
             ->groupBy('sale_lines.type', 'sale_lines.item_id')
+            ->when($sort === 'best', fn ($q) => $q
+                ->where('sales.sold_at', '>=', now()->subDays(self::BEST_DAYS)->format('Y-m-d H:i:s'))
+                ->havingRaw('SUM(sale_lines.quantity - sale_lines.returned_qty) > 0')
+                ->orderByRaw('SUM(sale_lines.quantity - sale_lines.returned_qty) DESC'))
             ->orderByDesc('last_at')->orderByDesc('last_id')
             ->limit($limit * 2)
             ->get();

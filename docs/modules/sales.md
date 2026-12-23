@@ -6,7 +6,7 @@ Màn bán hàng tại quầy, hóa đơn, in hóa đơn 80mm. Phụ thuộc: Cor
 Bán sản phẩm và dịch vụ lẻ. **Chưa có:** trả hàng (S2), bán gói vào giỏ (S3), ca làm việc (bước 7). Gói vẫn bán ở trang "Gói của khách".
 
 ## Trang
-- `/pos` (`pos.index`), làm lại 11/12/2026:
+- `/pos` (`pos.index`), làm lại 11/12/2026, **sắp xếp lại 23/12/2026** (xem mục Mẫu giao diện và Cài đặt bán hàng; chỗ nào khác với các dòng dưới thì theo mục đó):
   - **Bố cục:** máy tính / tablet ngang 2 cột (chọn hàng 40% | đơn hàng + thanh toán 60%, cột phải đủ rộng thì chia đôi: đơn hàng | thanh toán, dùng container query). Điện thoại / tablet dọc (≤1023px): một cột, 2 tab "Chọn hàng | Đơn hàng", thanh dưới hiện tổng tiền. Không còn hộp thoại Thanh toán.
   - **Chọn hàng:** tab Tất cả | Sản phẩm | Dịch vụ | Combo | Liệu trình (`pos.lookup?type=all|product|service|combo|course`). Tất cả khi chưa gõ = 20 mặt hàng vừa bán gần nhất (bù hàng khác nếu chưa đủ). Thẻ: ảnh, nhãn loại (màu theo loại), tên, giá, nút −/số lượng/+, dấu tích xanh khi đã có trong đơn.
   - **Quét mã vạch toàn trang:** khi con trỏ không nằm trong ô nhập, chuỗi phím gõ nhanh (< 50ms/ký tự, ≥ 3 ký tự) kết thúc bằng Enter được coi là mã vạch (`pos.scan`), có tiếng bíp. Đang gõ trong ô nhập khác thì bỏ qua. Ô tìm kiếm vẫn nhận mã như cũ.
@@ -27,6 +27,25 @@ Bán sản phẩm và dịch vụ lẻ. **Chưa có:** trả hàng (S2), bán g�
   - **Xem nhanh:** ≥768px bấm hóa đơn mở panel bên phải (`sales.preview`) với In / Trả hàng / Mở trang chi tiết; điện thoại mở thẳng trang chi tiết.
   - Liên kết tới đây: trang Cửa hàng (tên nhân viên → tab Mặt hàng của người đó; khách; sản phẩm / dịch vụ bán chạy, giữ kỳ đang xem), chi tiết khách ("Xem các hóa đơn và mặt hàng đã mua", `customer=id&period=all`). Trang danh sách lưu địa chỉ vào `sessionStorage` `pos.sales.list` để nút "Về danh sách" ở trang chi tiết quay đúng chỗ.
 - `/sales/{id}` xem (nội dung dùng chung `Partials/SaleDetail.vue` với panel xem nhanh; tên khách bấm được = các hóa đơn của khách), `/sales/{id}/print` in 80mm (`?auto=1` tự mở hộp thoại in).
+
+## Mẫu giao diện và Cài đặt bán hàng (23/12/2026, quyết định #130)
+**Cài đặt bán hàng** (`/sales-settings`, `sales-settings.edit|update`, quyền `sales.settings`, trang `Sales/Settings.vue`). Lưu ở setting `sales_settings`, đọc / ghi chỉ qua `Support\SalesSettings` (`get()` luôn trả đủ khóa hợp lệ, `put()`, `tabs()` bỏ Combo / Liệu trình khi tính năng tắt):
+
+| Khóa | Giá trị (mặc định đứng đầu) |
+|---|---|
+| `layout` | `cards` Thẻ ảnh, `list` Danh sách gọn, `columns` Ba cột, `scan` Quét mã |
+| `default_tab` | `all`, `product`, `service`, `combo`, `course` |
+| `sort` (mục Tất cả) | `recent` vừa bán, `best` bán chạy 30 ngày (đã trừ hàng trả), `name` tên A-Z |
+| `show_out_of_stock` | bật. Tắt: `pos.lookup` bỏ sản phẩm có quản lý tồn mà tồn ≤ 0; **quét mã `pos.scan` vẫn ra** |
+| `payment_method` | `cash`, `transfer`, `card` |
+| `auto_print` | tắt. Máy đã tự đổi ô In hóa đơn thì theo máy (`pos.sales.autoprint`) |
+| `beep` | bật |
+
+**Mẫu giao diện:** mẫu chung theo cài đặt; máy đã chọn riêng thì theo `localStorage` khóa `pos.sales.layout` (nút lưới cạnh ô tìm; bấm "Dùng theo mẫu chung" là xóa khóa). Danh sách mẫu ở `Pages/Sales/pos.js` (`LAYOUTS`), hình thu nhỏ ở `Partials/LayoutPicker.vue`, danh sách hàng (thẻ / dòng) ở `Partials/PosItems.vue`. CSS theo `.pos[data-layout]` trong `sales.css`.
+- *Quét mã*: từ 1024px không có cột chọn hàng, ô quét nằm trên đơn hàng (gõ tên thì hiện danh sách xổ xuống, tìm mọi loại), nút Chọn hàng mở hộp thoại; điện thoại mở sẵn tab Đơn hàng.
+- **Cột đơn hàng** đổi theo bề rộng của chính nó (container query), không theo màn hình: `poscart` ≥ 44rem chia đôi đơn hàng | tiền; `posorder` ≥ 30rem mỗi mặt hàng một dòng (≥ 40rem thêm ô bảng giá cùng dòng); `posmoney` ≥ 27rem hình thức trả và ô tiền chung một dòng. Màn hình cao ≥ 800px và cột ≥ 27rem: chỉ danh sách mặt hàng cuộn, phần tiền luôn thấy; còn lại cả cột cuộn, nút Thanh toán dính đáy.
+
+Test: `tests/Feature/Sales/SalesSettingsTest.php`.
 
 ## Quy tắc
 - **Giá luôn tính ở server** (`SaleService::quote`, route `pos.quote`); màn hình không tự tính. Bấm Thanh toán gửi kèm `expected_total`, lệch thì không lập hóa đơn.
@@ -53,7 +72,7 @@ Route JSON: `sales.lookup` (`/sales/lookup?kind=customer|item&q=`, gợi ý cho 
 `sales`, `sale_lines`, `sale_payments` (migration `2026_11_27_100001`). Cột `returned_total`, `returned_qty` để sẵn cho trả hàng.
 
 ## Quyền
-`sales.pos|view|discount|debt|return|backdate`. Cashier: pos, view, discount, debt. Manager thêm return, backdate.
+`sales.pos|view|discount|debt|return|backdate|settings`. Cashier: pos, view, discount, debt. Manager thêm return, backdate, settings.
 
 Trang Hóa đơn: ai có `sales.view` cũng xem mọi hóa đơn; lọc theo nhân viên và tab Mặt hàng đã bán cần `reports.view` (không có quyền thì server bỏ qua `seller`, `tab=items`).
 

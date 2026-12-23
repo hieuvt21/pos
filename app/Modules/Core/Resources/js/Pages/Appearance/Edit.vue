@@ -1,12 +1,13 @@
 <script setup>
-import { computed, onBeforeUnmount, ref } from 'vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { Head, router, useForm } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
 import SelectButton from 'primevue/selectbutton';
+import ToggleSwitch from 'primevue/toggleswitch';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import BrandMark from '@/Components/BrandMark.vue';
-import { applyTheme, isTooLight, useBranding } from '@/composables/useBranding';
+import { applyTheme, currentDevice, isTooLight, useBranding } from '@/composables/useBranding';
 import { useFeatures } from '@/composables/useFeatures';
 import { usePermission } from '@/composables/usePermission';
 import { useUiSettings } from '@/composables/useUiSettings';
@@ -130,6 +131,26 @@ function save() {
 }
 
 onBeforeUnmount(revokePreview);
+
+/* ---------- Bật / tắt màu nền theo loại thiết bị (cả cửa hàng, bấm là lưu ngay) ---------- */
+const DEVICES = [
+    { key: 'pc', label: 'PC', icon: 'pi-desktop' },
+    { key: 'tablet', label: 'Máy tính bảng', icon: 'pi-tablet' },
+    { key: 'phone', label: 'Điện thoại', icon: 'pi-mobile' },
+];
+const device = currentDevice();
+const bgOn = ref({ ...branding.value.background_on });
+const bgSaving = ref(false);
+watch(() => branding.value.background_on, (v) => (bgOn.value = { ...v }));
+function setBackgroundOn(key, on) {
+    bgOn.value = { ...bgOn.value, [key]: on };
+    router.put(route('appearance.background'), bgOn.value, {
+        preserveScroll: true,
+        onStart: () => (bgSaving.value = true),
+        onError: () => (bgOn.value = { ...branding.value.background_on }),
+        onFinish: () => (bgSaving.value = false),
+    });
+}
 
 /* ---------- Ảnh mặc định mặt hàng (hiện khi mặt hàng chưa có ảnh riêng) ---------- */
 const { on } = useFeatures();
@@ -336,7 +357,7 @@ function saveImages() {
 
                     <div class="set-block">
                         <h3 class="set-title">Màu nền</h3>
-                        <div class="bg-grid">
+                        <div class="bg-grid" :class="{ 'is-dim': !bgOn[device] }">
                             <button
                                 v-for="b in backgrounds"
                                 :key="b.key"
@@ -351,6 +372,27 @@ function saveImages() {
                             </button>
                         </div>
                     </div>
+
+                    <div class="set-block">
+                        <h3 class="set-title">
+                            Bật / tắt màu nền (áp dụng cho mọi tài khoản)
+                            <HelpTip>Tắt thì nền thành xám nhạt, thanh bên, thanh trên và các khung thành trắng, không còn lớp màu phủ lên giao diện. Màu chủ đề của nút bấm giữ nguyên.</HelpTip>
+                        </h3>
+                        <p v-if="!canEdit" class="ap-note">Chỉ tài khoản có quyền Cài đặt mới thay đổi được phần này.</p>
+                        <div class="ap-devices">
+                            <label v-for="d in DEVICES" :key="d.key" class="ap-device" :for="`bg-${d.key}`">
+                                <i :class="['pi', d.icon]" aria-hidden="true" />
+                                <span>{{ d.label }}<small v-if="d.key === device"> (máy này)</small></span>
+                                <ToggleSwitch
+                                    :inputId="`bg-${d.key}`"
+                                    :modelValue="!!bgOn[d.key]"
+                                    :disabled="!canEdit || bgSaving"
+                                    @update:modelValue="(v) => setBackgroundOn(d.key, v)"
+                                />
+                            </label>
+                        </div>
+                        <p v-if="!bgOn[device]" class="ap-note">Màu nền đang tắt trên loại máy này nên chọn màu ở trên chưa thấy thay đổi.</p>
+                    </div>
                 </div>
             </section>
         </div>
@@ -359,5 +401,11 @@ function saveImages() {
 
 <style scoped>
 .ap-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.bg-grid.is-dim { opacity: 0.55; }
+.ap-devices { display: flex; flex-direction: column; border: 1px solid var(--app-line); border-radius: 0.9rem; overflow: hidden; }
+.ap-device { display: flex; align-items: center; gap: 0.7rem; min-height: 2.9rem; padding: 0.35rem 0.9rem; cursor: pointer; }
+.ap-device + .ap-device { border-top: 1px solid var(--app-line); }
+.ap-device > span { flex: 1; }
+.ap-device small { color: var(--app-muted); }
 .ap-item { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; font-size: 0.88rem; text-align: center; }
 </style>

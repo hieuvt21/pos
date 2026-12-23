@@ -191,14 +191,17 @@ class CatalogService
     /**
      * Tìm sản phẩm theo tên, mã, mã vạch cho màn POS, trả dạng `posProduct`.
      *
+     * @param  list<int>|null  $inStockIds  chỉ lấy sản phẩm còn hàng: id các sản phẩm còn tồn (StockService::inStockIds);
+     *                                      sản phẩm không quản lý tồn luôn được lấy. Null = không lọc.
      * @return list<array>
      */
-    public function posSearch(string $term, int $limit = 20): array
+    public function posSearch(string $term, int $limit = 20, ?array $inStockIds = null): array
     {
         $defaultId = $this->defaultPriceListId();
 
         return $this->posQuery()
             ->search($term)
+            ->when($inStockIds !== null, fn ($q) => $q->where(fn ($w) => $w->where('track_stock', false)->orWhereIntegerInRaw('id', $inStockIds)))
             ->orderBy('name')
             ->limit(max(1, $limit))
             ->get()
