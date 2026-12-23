@@ -13,8 +13,6 @@ use Carbon\CarbonImmutable;
  */
 final class Period
 {
-    public const PRESETS = ['today', 'yesterday', '7d', 'month', 'last_month', 'custom'];
-
     public const MAX_DAYS = 366;
 
     private function __construct(

@@ -332,10 +332,4 @@ final class SaleSearch
     {
         return DB::table('sale_lines')->where('type', $item['type'])->where('item_id', $item['id'])->orderByDesc('id')->value('item_name');
     }
-
-    /** Phương thức thanh toán dùng cho ô lọc. @return list<array{value: string, label: string}> */
-    public static function methodOptions(): array
-    {
-        return PaymentMethods::options();
-    }
 }

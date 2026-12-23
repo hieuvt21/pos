@@ -18,9 +18,4 @@ class ProductPrice extends Model
     {
         return $this->belongsTo(Product::class);
     }
-
-    public function priceList(): BelongsTo
-    {
-        return $this->belongsTo(PriceList::class);
-    }
 }

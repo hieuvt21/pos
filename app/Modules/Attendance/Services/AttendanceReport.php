@@ -43,11 +43,10 @@ class AttendanceReport
         $untracked = StaffSetting::where('tracked', false)->pluck('user_id')->map(fn ($id) => (int) $id)->all();
         $ids = array_diff(StaffDirectory::idsCan('attendance.checkin'), $untracked);
 
-        return array_map(function (array $p) use ($untracked) {
-            $profile = $this->attendance->profile($p['id']);
+        $people = StaffDirectory::profiles([...$ids, ...$withIds]);
+        $own = $this->attendance->profiles(array_column($people, 'id'));
 
-            return $p + ['mode' => $profile['mode'], 'tracked' => ! in_array($p['id'], $untracked, true)];
-        }, StaffDirectory::profiles([...$ids, ...$withIds]));
+        return array_map(fn (array $p) => $p + ['mode' => $own[$p['id']]['mode'], 'tracked' => ! in_array($p['id'], $untracked, true)], $people);
     }
 
     /** Một ngày: từng nhân viên kèm các lượt chấm và tình trạng. */
@@ -155,12 +154,9 @@ class AttendanceReport
             ->when($onlyUserIds !== null, fn ($q) => $q->whereIn('user_id', $onlyUserIds))
             ->orderBy('id')->get()->groupBy('user_id');
 
+        $own = $onlyUserIds !== null ? $this->attendance->profiles($onlyUserIds) : [];
         $staff = $onlyUserIds !== null
-            ? array_map(function ($p) {
-                $profile = $this->attendance->profile($p['id']);
-
-                return $p + ['mode' => $profile['mode'], 'tracked' => $profile['tracked']];
-            }, StaffDirectory::profiles($onlyUserIds))
+            ? array_map(fn (array $p) => $p + ['mode' => $own[$p['id']]['mode'], 'tracked' => $own[$p['id']]['tracked']], StaffDirectory::profiles($onlyUserIds))
             : $this->staff($records->pluck('user_id')->filter()->map(fn ($id) => (int) $id)->all());
         $byUser = $records->groupBy('user_id');
 

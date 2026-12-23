@@ -29,9 +29,14 @@ class ServiceCatalogService
     /** Dịch vụ đang bán và chưa xóa (để Bán hàng chốt dòng hóa đơn). Null nếu đã xóa hoặc ngừng bán. */
     public function findSellable(int $id): ?array
     {
-        $service = Service::with('category:id,name')->find($id);
+        return $this->sellables([$id])[$id] ?? null;
+    }
 
-        return $service && $service->is_active ? $this->toArray($service) : null;
+    /** Nhiều dịch vụ đang bán theo id, lấy một lần (dịch vụ đã xóa hoặc ngừng bán thì không có trong kết quả). @param list<int> $ids @return array<int, array> */
+    public function sellables(array $ids): array
+    {
+        return $ids === [] ? [] : Service::with('category:id,name')->where('is_active', true)->whereIn('id', array_unique($ids))->get()
+            ->mapWithKeys(fn (Service $s) => [$s->id => $this->toArray($s)])->all();
     }
 
     /**
@@ -78,9 +83,14 @@ class ServiceCatalogService
      */
     public function findPackage(int $id): ?array
     {
-        $package = ServicePackage::withTrashed()->with(['category:id,name', 'items.service'])->find($id);
+        return $this->packages([$id])[$id] ?? null;
+    }
 
-        return $package ? $this->packageArray($package) : null;
+    /** Nhiều combo / liệu trình theo id (kể cả đã xóa mềm), lấy một lần. @param list<int> $ids @return array<int, array> */
+    public function packages(array $ids): array
+    {
+        return $ids === [] ? [] : ServicePackage::withTrashed()->with(['category:id,name', 'items.service'])->whereIn('id', array_unique($ids))->get()
+            ->mapWithKeys(fn (ServicePackage $p) => [$p->id => $this->packageArray($p)])->all();
     }
 
     /**

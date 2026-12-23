@@ -71,6 +71,14 @@ class CustomerService
             ]])->all();
     }
 
+    /** Tên khách theo id (khách đã xóa thì không có trong kết quả). @param array<int|null> $ids @return array<int, string> */
+    public function names(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids)));
+
+        return $ids === [] ? [] : Customer::whereIn('id', $ids)->pluck('name', 'id')->all();
+    }
+
     /**
      * Thêm nhanh khách chỉ với họ tên và số điện thoại (ô chọn khách ở Lịch hẹn).
      * SĐT bắt buộc, đúng 10 số và chưa có khách nào dùng. Lỗi trả về theo khóa `name` / `phone`.

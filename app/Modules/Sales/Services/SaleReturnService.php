@@ -156,7 +156,7 @@ class SaleReturnService
             ])->save();
         }
 
-        $fullyReturned = $lines->every(fn (SaleLine $l) => $l->fresh()->returned_qty >= $l->quantity - 0.0005);
+        $fullyReturned = $lines->every(fn (SaleLine $l) => $l->returned_qty >= $l->quantity - 0.0005);
         $sale->forceFill([
             'returned_total' => round($sale->returned_total + $calc['refund_total'], 2),
             'status' => $fullyReturned ? Sale::RETURNED : Sale::PARTIAL_RETURN,

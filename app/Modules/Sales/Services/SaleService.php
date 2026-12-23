@@ -245,7 +245,7 @@ class SaleService
                 'type' => $line['type'],
                 'item_id' => $line['item_id'],
                 'item_code' => $line['code'],
-                'item_name' => $line['name'],
+                'item_name' => mb_substr($line['name'], 0, 150), // cột chứa 150 ký tự, tên sản phẩm có thể dài hơn
                 'options' => $line['options'],
                 'unit_name' => $line['unit'],
                 'quantity' => $line['qty'],
@@ -343,7 +343,7 @@ class SaleService
      */
     private function issuePackage(Sale $sale, SaleLine $saleLine, array $line, array $customer, int $actorId): void
     {
-        $list = (float) $this->services->findPackage($line['item_id'])['price'];
+        $list = $line['list_price'] ?? $line['unit_price']; // giá gốc của gói
         $package = $this->packages->issue([
             'customer_id' => $customer['id'],
             'service_package_id' => $line['item_id'],
@@ -415,8 +415,10 @@ class SaleService
             throw ValidationException::withMessages(['lines' => 'Một hóa đơn tối đa 100 dòng.']);
         }
 
+        $rows = array_map(fn ($r) => is_array($r) ? $r : [], array_values($rows));
         $soldBy = (int) ($data['sold_by'] ?? 0);
-        if (! $soldBy || ! StaffDirectory::exists($soldBy)) {
+        $staff = StaffDirectory::names([$soldBy, ...array_map(fn (array $r) => (int) ($r['staff_id'] ?? 0), $rows)]);
+        if (! isset($staff[$soldBy])) {
             throw ValidationException::withMessages(['sold_by' => 'Vui lòng chọn nhân viên bán.']);
         }
 
@@ -436,10 +438,13 @@ class SaleService
         }
 
         $saleListId = ((int) ($data['price_list_id'] ?? 0)) ?: null;
+        $idsOf = fn (string $type): array => array_map(fn (array $r) => (int) ($r['id'] ?? 0), array_values(array_filter($rows, fn (array $r) => ($r['type'] ?? '') === $type)));
+        $products = $this->catalog->posProducts($idsOf(SaleLine::PRODUCT));
+        $services = $this->services->sellables($idsOf(SaleLine::SERVICE));
+        $packages = $this->services->packages($idsOf(SaleLine::PACKAGE));
         $lines = [];
 
-        foreach (array_values($rows) as $i => $raw) {
-            $raw = is_array($raw) ? $raw : [];
+        foreach ($rows as $i => $raw) {
             $type = $raw['type'] ?? '';
             $id = (int) ($raw['id'] ?? 0);
 
@@ -458,7 +463,7 @@ class SaleService
             $staffId = ((int) ($raw['staff_id'] ?? 0)) ?: null;
 
             if ($type === SaleLine::PRODUCT) {
-                $item = $this->catalog->posProduct($id) ?? $this->fail("lines.$i.id", 'Sản phẩm không còn bán.');
+                $item = $products[$id] ?? $this->fail("lines.$i.id", 'Sản phẩm không còn bán.');
                 if (! $item['allow_decimal'] && floor($qty) != $qty) {
                     $this->fail("lines.$i.qty", '«'.$item['name'].'»: đơn vị tính này không cho phép số lượng lẻ.');
                 }
@@ -484,7 +489,7 @@ class SaleService
                     'track_stock' => $item['track_stock'],
                 ];
             } elseif ($type === SaleLine::SERVICE) {
-                $item = $this->services->findSellable($id) ?? $this->fail("lines.$i.id", 'Dịch vụ không còn bán.');
+                $item = $services[$id] ?? $this->fail("lines.$i.id", 'Dịch vụ không còn bán.');
                 if (floor($qty) != $qty) {
                     $this->fail("lines.$i.qty", 'Số lần của dịch vụ phải là số nguyên.');
                 }
@@ -505,7 +510,7 @@ class SaleService
                 if (! $customer) {
                     $this->fail("lines.$i.id", 'Bán combo / liệu trình cần chọn khách hàng.');
                 }
-                $item = $this->services->findPackage($id);
+                $item = $packages[$id] ?? null;
                 if (! $item || $item['deleted'] || ! $item['is_active']) {
                     $this->fail("lines.$i.id", 'Combo / liệu trình này không còn bán.');
                 }
@@ -525,7 +530,7 @@ class SaleService
                 $this->fail("lines.$i.type", 'Loại dòng không hợp lệ.');
             }
 
-            if ($staffId && ! StaffDirectory::exists($staffId)) {
+            if (! isset($staff[$staffId])) {
                 $this->fail("lines.$i.staff_id", 'Nhân viên không còn tồn tại.');
             }
 

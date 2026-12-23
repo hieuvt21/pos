@@ -576,40 +576,17 @@ class SaleController extends Controller
             ->limit($limit * 2)
             ->get();
 
-        $products = [];
-        $out = [];
-        foreach ($rows as $row) {
-            $id = (int) $row->item_id;
-            if ($row->type === SaleLine::PRODUCT) {
-                if ($p = $this->catalog->posProduct($id)) {
-                    $products[] = $p;
-                    $out[] = ['product', $id];
-                }
-            } elseif ($row->type === SaleLine::SERVICE) {
-                if ($s = $this->services->findSellable($id)) {
-                    $out[] = $this->serviceRow($s);
-                }
-            } elseif ($row->type === SaleLine::PACKAGE) {
-                $p = $this->services->findPackage($id);
-                if ($p && ! $p['deleted'] && $p['is_active']) {
-                    $out[] = $this->packageRow($p);
-                }
-            }
-            if (count($out) >= $limit) {
-                break;
-            }
-        }
+        // Lấy một lần cho từng loại rồi ghép lại đúng thứ tự đã xếp
+        $ids = fn (string $type): array => $rows->where('type', $type)->map(fn ($r) => (int) $r->item_id)->values()->all();
+        $found = [
+            SaleLine::PRODUCT => array_column($this->productRows(array_values($this->catalog->posProducts($ids(SaleLine::PRODUCT)))), null, 'id'),
+            SaleLine::SERVICE => array_map($this->serviceRow(...), $this->services->sellables($ids(SaleLine::SERVICE))),
+            SaleLine::PACKAGE => array_map($this->packageRow(...), array_filter(
+                $this->services->packages($ids(SaleLine::PACKAGE)), fn (array $p) => ! $p['deleted'] && $p['is_active'],
+            )),
+        ];
 
-        // Sản phẩm cần thêm tồn kho, lấy một lần cho cả nhóm rồi đặt lại đúng thứ tự
-        $productRows = [];
-        foreach ($this->productRows($products) as $r) {
-            $productRows[$r['id']] = $r;
-        }
-
-        return array_values(array_filter(array_map(
-            fn ($item) => isset($item[0]) && $item[0] === 'product' ? ($productRows[$item[1]] ?? null) : $item,
-            $out,
-        )));
+        return $rows->map(fn ($r) => $found[$r->type][(int) $r->item_id] ?? null)->filter()->take($limit)->values()->all();
     }
 
     /**

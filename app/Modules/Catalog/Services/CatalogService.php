@@ -174,19 +174,25 @@ class CatalogService
     }
 
     /**
-     * Sản phẩm cho màn bán hàng (POS), dạng mảng thuần. Chỉ sản phẩm đang bán và chưa xóa; null nếu không có.
-     * `assembly`: công thức của sản phẩm ghép (Support\Assembly), null = sản phẩm thường.
+     * Sản phẩm cho màn bán hàng (POS) theo id, dạng mảng thuần. Chỉ sản phẩm đang bán và chưa xóa (id khác thì không có trong
+     * kết quả). Mọi sản phẩm của một đơn lấy trong một lần, đơn dài không thêm truy vấn. `assembly`: công thức của sản phẩm ghép (Support\Assembly), null = sản phẩm thường.
      *
-     * @return array{id: int, code: string, name: string, barcode: ?string, unit: ?string, allow_decimal: bool, track_stock: bool, tax_rate: float, cost_price: float, qty_pricing: bool, commission_type: string, commission_value: float, image_url: ?string, price: ?float, prices: list<array{price_list_id: int, price: float, min_qty: ?float}>, default_price_list_id: int, assembly: ?array}|null
+     * @param  list<int>  $ids
+     * @return array<int, array{id: int, code: string, name: string, barcode: ?string, unit: ?string, allow_decimal: bool, track_stock: bool, tax_rate: float, cost_price: float, qty_pricing: bool, commission_type: string, commission_value: float, image_url: ?string, price: ?float, prices: list<array{price_list_id: int, price: float, min_qty: ?float}>, default_price_list_id: int, assembly: ?array}>
      */
-    public function posProduct(int $id): ?array
+    public function posProducts(array $ids): array
     {
-        $p = $this->posQuery()->find($id);
+        if ($ids === []) {
+            return [];
+        }
+        $rows = $this->posQuery()->whereIn('id', array_unique($ids))->get();
+        Assembly::load($rows);
+        $defaultId = $this->defaultPriceListId();
 
-        return $p ? $this->posArray($p, $this->defaultPriceListId()) : null;
+        return $rows->mapWithKeys(fn (Product $p) => [$p->id => $this->posArray($p, $defaultId)])->all();
     }
 
-    /** Quét mã ở màn POS (mã vạch trước, rồi mã sản phẩm), trả dạng `posProduct`. Null nếu không thấy. */
+    /** Quét mã ở màn POS (mã vạch trước, rồi mã sản phẩm), trả dạng `posProducts`. Null nếu không thấy. */
     public function posByBarcode(string $code): ?array
     {
         $code = trim($code);
@@ -203,7 +209,7 @@ class CatalogService
     }
 
     /**
-     * Tìm sản phẩm theo tên, mã, mã vạch cho màn POS, trả dạng `posProduct`.
+     * Tìm sản phẩm theo tên, mã, mã vạch cho màn POS, trả dạng `posProducts`.
      *
      * @param  list<int>|null  $inStockIds  chỉ lấy sản phẩm còn hàng: id các sản phẩm còn tồn (StockService::inStockIds);
      *                                      sản phẩm không quản lý tồn luôn được lấy. Null = không lọc.
@@ -227,7 +233,7 @@ class CatalogService
     /**
      * Sản phẩm ghép: áp lựa chọn của khách để biết tiền cộng thêm và linh kiện phải trừ kho.
      *
-     * @param  array  $product  một phần tử `posProduct` có `assembly`
+     * @param  array  $product  một phần tử `posProducts` có `assembly`
      * @param  mixed  $optionIds  id các lựa chọn, null = lựa chọn mặc định
      * @return array{price: float, options: list<array{group: string, name: string, price: float}>, components: list<array>}
      *
@@ -241,7 +247,7 @@ class CatalogService
     /**
      * Công thức gọn cho màn POS (không có giá vốn): thêm số tồn từng linh kiện, số bộ còn ghép được, tiền cộng thêm ít nhất.
      *
-     * @param  array  $assembly  khóa `assembly` của `posProduct`
+     * @param  array  $assembly  khóa `assembly` của `posProducts`
      * @param  array<int, float>  $onHand  [product_id => tồn] của mọi linh kiện (assemblyProductIds)
      */
     public function assemblyForSale(array $assembly, array $onHand): array

@@ -55,16 +55,17 @@ final class PackageAlerts
     public static function list(int $limit = 20): array
     {
         $now = now();
-        $customers = app(CustomerService::class);
+        $packages = self::query()->with('items')->orderByRaw('expires_at is null')->orderBy('expires_at')->limit(max(1, $limit))->get();
+        $names = app(CustomerService::class)->names($packages->pluck('customer_id')->all());
 
-        return self::query()->with('items')->orderByRaw('expires_at is null')->orderBy('expires_at')->limit(max(1, $limit))->get()
-            ->map(function (CustomerPackage $p) use ($now, $customers) {
+        return $packages
+            ->map(function (CustomerPackage $p) use ($now, $names) {
                 $expiring = $p->expires_at && $p->expires_at->lte($now->copy()->addDays(self::EXPIRING_DAYS)->endOfDay());
 
                 return [
                     'package_id' => $p->id,
                     'customer_id' => $p->customer_id,
-                    'customer_name' => $customers->find($p->customer_id)?->name,
+                    'customer_name' => $names[$p->customer_id] ?? null,
                     'name' => $p->name,
                     'expires_at' => $expiring ? $p->expires_at->toIso8601String() : null,
                     'days_left' => $expiring ? max(0, (int) $now->copy()->startOfDay()->diffInDays($p->expires_at->copy()->startOfDay(), false)) : null,

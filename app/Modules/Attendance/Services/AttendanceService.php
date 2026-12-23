@@ -43,8 +43,30 @@ class AttendanceService
      */
     public function profile(int $userId): array
     {
+        return $this->profiles([$userId])[$userId];
+    }
+
+    /**
+     * Như `profile()` cho nhiều nhân viên, lấy một lần.
+     *
+     * @param  array<int>  $userIds
+     * @return array<int, array<string, mixed>> [user_id => cài đặt]
+     */
+    public function profiles(array $userIds): array
+    {
         $s = AttendanceSettings::get();
-        $own = StaffSetting::find($userId);
+        $own = StaffSetting::whereIn('user_id', $userIds)->get()->keyBy('user_id');
+        $out = [];
+        foreach ($userIds as $id) {
+            $out[$id] = $this->profileOf($s, $own->get($id));
+        }
+
+        return $out;
+    }
+
+    /** @param array<string, mixed> $s cài đặt chung */
+    private function profileOf(array $s, ?StaffSetting $own): array
+    {
         $ownMode = $own && in_array($own->mode, AttendanceRecord::MODES, true) ? $own->mode : null;
         $ownStart = $own?->start_time ? substr((string) $own->start_time, 0, 5) : null;
         $ownHalf = $own?->half_after ? substr((string) $own->half_after, 0, 5) : null;

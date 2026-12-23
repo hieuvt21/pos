@@ -80,11 +80,4 @@ final class AttendanceSettings
     {
         return trim(($from !== null ? 'từ '.$from : '').($to !== null ? ' đến '.$to : ''));
     }
-
-    public static function hasLocation(): bool
-    {
-        $s = self::get();
-
-        return $s['lat'] !== null && $s['lng'] !== null;
-    }
 }

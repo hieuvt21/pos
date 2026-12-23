@@ -15,7 +15,6 @@ use Symfony\Component\HttpFoundation\Response;
 // Route của từng module nằm trong app/Modules/<Ten>/routes.php, do CoreServiceProvider nạp.
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
-        commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {

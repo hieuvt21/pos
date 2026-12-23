@@ -21,6 +21,7 @@ use App\Modules\ServiceCatalog\Models\Service;
 use App\Modules\ServiceCatalog\Models\ServiceCategory;
 use App\Modules\ServiceCatalog\Models\ServicePackage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 uses(RefreshDatabase::class);
@@ -699,3 +700,25 @@ it('sửa giá: không nhận giá âm hoặc chữ', function (mixed $price) {
         'sold_by' => $this->cashier->id, 'lines' => [['type' => 'service', 'id' => $this->svc->id, 'qty' => 1, 'price' => $price]],
     ])->assertStatus(422)->assertJsonValidationErrors('lines.0.price');
 })->with([-1, 'abc']);
+
+it('tính tiền: đơn nhiều dòng không thêm truy vấn', function () {
+    $line = fn (string $type, int $id) => ['type' => $type, 'id' => $id, 'qty' => 1, 'staff_id' => $this->staff->id];
+    $count = function (array $lines): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        app(SaleService::class)->quote(bhCart($lines, ['customer_id' => $this->customer->id]));
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $one = [$line('product', bhProduct(1000)->id), $line('service', $this->svc->id), $line('package', bhPackage(600000)->id)];
+    $many = [...$one, ...array_map(fn () => $line('product', bhProduct(1000)->id), range(1, 10)), $line('service', $this->svc->id), $line('package', bhPackage(500000)->id)];
+
+    $count($one); // lần đầu nạp cài đặt vào bộ nhớ đệm
+    expect($count($many))->toBe($count($one));
+});
+
+it('tên sản phẩm dài hơn cột trên hóa đơn vẫn bán được', function () {
+    $sale = bhSell(bhCart([['type' => 'product', 'id' => bhProduct(1000, null, ['name' => str_repeat('Á', 200)])->id, 'qty' => 1]]));
+    expect(mb_strlen($sale->lines->first()->item_name))->toBe(150);
+});
