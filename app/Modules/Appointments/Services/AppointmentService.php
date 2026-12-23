@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * API công khai của module Lịch hẹn (Portal sau này gọi lại lớp này để khách tự đặt lịch).
+ * API công khai của module Lịch hẹn (module Portal gọi lại lớp này khi khách yêu cầu đặt lịch và khi duyệt yêu cầu).
  *
  * Lịch hẹn = khách + ngày (bắt buộc) + giờ (tùy chọn) + một hoặc nhiều dịch vụ. Không có nhân viên, không có thời lượng.
  * Dịch vụ có thể là dịch vụ lẻ hoặc dịch vụ còn buổi trong combo / liệu trình khách đang có (gắn `customer_package_id`).
@@ -95,6 +95,63 @@ class AppointmentService
                 'time' => $a->timeLabel(),
                 'services' => $a->items->pluck('service_name')->implode(', '),
             ])->all();
+    }
+
+    /**
+     * Lịch hẹn của một khách cho chính khách xem (module Portal), mới nhất trước. Không trả ghi chú, lý do hủy, nhân viên.
+     *
+     * @return list<array{id: int, code: string, date: string, time: ?string, status: string, status_label: string, services: string}>
+     */
+    public function forCustomer(int $customerId, int $limit = 30): array
+    {
+        return Appointment::query()
+            ->where('customer_id', $customerId)
+            ->with('items')
+            ->orderByDesc('date')->orderByDesc('time')->orderByDesc('id')
+            ->limit(max(1, $limit))
+            ->get()
+            ->map(fn (Appointment $a) => [
+                'id' => $a->id,
+                'code' => $a->code,
+                'date' => $a->date->toDateString(),
+                'time' => $a->timeLabel(),
+                'status' => $a->status(),
+                'status_label' => Appointment::STATUS_LABELS[$a->status()],
+                'services' => $a->items->pluck('service_name')->implode(', '),
+            ])->all();
+    }
+
+    /**
+     * Ngày giờ của các lịch theo id.
+     *
+     * @param  array<int, int>  $ids
+     * @return array<int, array{date: string, time: ?string}>
+     */
+    public function times(array $ids): array
+    {
+        return $ids === [] ? [] : Appointment::whereIn('id', $ids)->get(['id', 'date', 'time'])
+            ->mapWithKeys(fn (Appointment $a) => [$a->id => ['date' => $a->date->toDateString(), 'time' => $a->timeLabel()]])->all();
+    }
+
+    /**
+     * Kiểm tra yêu cầu đặt lịch của khách (chưa tạo lịch): ngày giờ chưa qua, dịch vụ lấy từ gói còn dùng được của đúng khách.
+     * Trả các dịch vụ kèm tên đã chụp; `$items` trống thì trả rỗng (khách chỉ viết ghi chú).
+     *
+     * @return list<array{service_id: int, service_name: string, customer_package_id: ?int, package_name: ?string, position: int}>
+     *
+     * @throws ValidationException
+     */
+    public function checkRequest(int $customerId, string $date, ?string $time, array $items, int $maxDaysAhead): array
+    {
+        $date = $this->checkDate($date);
+        if ($date > CarbonImmutable::today()->addDays($maxDaysAhead)->toDateString()) {
+            throw ValidationException::withMessages(['date' => "Chỉ đặt trước tối đa {$maxDaysAhead} ngày."]);
+        }
+        if ($time && $date === now()->toDateString() && $time <= now()->format('H:i')) {
+            throw ValidationException::withMessages(['time' => 'Giờ này đã qua. Hãy chọn giờ khác hoặc ngày khác.']);
+        }
+
+        return $items === [] ? [] : $this->resolveItems($customerId, $items, [], $date);
     }
 
     /**

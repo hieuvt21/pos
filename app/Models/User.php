@@ -17,7 +17,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property ?array<string, array<string, bool>> $notify_prefs kênh riêng theo loại thông báo
  */
 #[Fillable(['name', 'username', 'email', 'phone', 'password'])]
-#[Hidden(['password', 'remember_token', 'telegram_chat_id', 'notify_prefs'])]
+#[Hidden(['password', 'remember_token', 'login_stamp', 'telegram_chat_id', 'notify_prefs'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -37,6 +37,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'must_change_password' => 'boolean',
+            'temp_password_expires_at' => 'datetime',
             'notify_prefs' => 'array',
         ];
     }

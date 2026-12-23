@@ -6,8 +6,11 @@ use App\Modules\Core\Console\NotifyCommand;
 use App\Modules\Core\Console\SyncCommand;
 use App\Modules\Core\Support\Features;
 use App\Modules\Core\Support\InstallableApps;
+use App\Modules\Core\Support\LoginStamp;
 use App\Modules\Core\Support\ModuleRegistry;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Contracts\Auth\Access\Gate as GateContract;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -50,6 +53,9 @@ class CoreServiceProvider extends ServiceProvider
         Gate::define('data.manage', fn ($user) => $user->hasRole('admin'));
         // Đổi loại cửa hàng, bật / tắt tính năng: cũng chỉ quản trị viên
         Gate::define('features.manage', fn ($user) => $user->hasRole('admin'));
+
+        // Đặt lại mật khẩu thì thoát mọi máy: ghi dấu đăng nhập vào phiên mỗi lần đăng nhập (xem LoginStamp)
+        Event::listen(Login::class, fn (Login $e) => LoginStamp::remember($e->guard, $e->user));
 
         foreach ($this->app->make(ModuleRegistry::class)->modules() as $module) {
             $migrations = $module['path'].'/Database/migrations';

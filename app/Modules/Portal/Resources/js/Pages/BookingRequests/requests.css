@@ -1,0 +1,19 @@
+/* Trang Yêu cầu đặt lịch (nhân viên duyệt). Tiền tố br- */
+.br-wrap { display: grid; gap: var(--app-gap-card); width: 100%; max-width: 76rem; margin: 0 auto; }
+.br-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: var(--app-gap-card); align-items: stretch; }
+.br-item { display: flex; flex-direction: column; gap: var(--app-gap-sm); padding: 1rem 1.1rem; }
+.br-when { margin: 0; font-size: 1.05rem; font-weight: 700; }
+.br-sub { margin: 0; color: var(--app-muted); font-size: 0.88rem; overflow-wrap: anywhere; }
+.br-late { color: #b45309; }
+.br-svcs { display: flex; flex-wrap: wrap; gap: var(--app-gap-xs); margin: 0; padding: 0; list-style: none; }
+.br-svcs li { padding: 0.2rem 0.7rem; border-radius: 999px; background: var(--app-primary-soft); font-size: 0.9rem; }
+.br-svcs small { color: var(--app-muted); }
+.br-note { margin: 0; padding: 0.6rem 0.8rem; border-radius: 0.7rem; background: var(--app-fill, rgba(255, 255, 255, 0.6)); overflow-wrap: anywhere; white-space: pre-line; }
+.br-foot { display: flex; flex-wrap: wrap; gap: var(--app-gap-btn); margin-top: auto; }
+.br-foot .p-button { flex: 1 1 auto; }
+.br-empty { padding: 2rem 1rem; color: var(--app-muted); text-align: center; }
+.br-empty .pi { display: block; margin-bottom: 0.6rem; color: var(--app-primary); font-size: 2rem; opacity: 0.7; }
+.br-ask { margin: 0 0 var(--app-gap-md); padding: 0.7rem 0.85rem; border-radius: 0.8rem; background: var(--app-primary-soft); }
+.br-ask p { margin: 0; overflow-wrap: anywhere; }
+.br-warn { margin: 0 0 var(--app-gap-md); padding: 0.6rem 0.85rem; border: 1px solid #f59e0b; border-radius: 0.8rem; background: #fef6e7; color: #92400e; font-size: 0.9rem; }
+.br-loose { margin-top: var(--app-gap-xs); }

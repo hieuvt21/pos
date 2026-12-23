@@ -15,6 +15,7 @@ import AppPaginator from '@/Components/AppPaginator.vue';
 import AvatarPicker from '@/Components/AvatarPicker.vue';
 import FieldStatus from '@/Components/FieldStatus.vue';
 import PhoneInput from '@/Components/PhoneInput.vue';
+import TempPasswordDialog from '@/Components/TempPasswordDialog.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import ViewSwitch from '@/Components/ViewSwitch.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -30,6 +31,7 @@ const props = defineProps({
     users: { type: Array, default: () => [] },
     roles: { type: Array, default: () => [] },
     avatarPresets: { type: Array, default: () => [] },
+    tempPassword: { type: Object, default: () => ({ value: '', hours: 24 }) },
 });
 
 const { can, isAdmin, user: me } = usePermission();
@@ -161,6 +163,32 @@ function submit() {
     });
 }
 
+/* ---------- Đặt lại mật khẩu về 123456 (quyết định #131) ---------- */
+const canReset = (u) => can('users.update') && !isSelf(u);
+const resetId = ref(null);
+const resetOpen = ref(false);
+const resetUser = computed(() => props.users.find((u) => u.id === resetId.value) ?? null);
+const loginUrl = route('login');
+
+function resetPassword(u) {
+    const { value, hours } = props.tempPassword;
+    confirmImportant({
+        header: 'Đặt lại mật khẩu',
+        message: `Mật khẩu của "${u.name}" sẽ là ${value}, dùng được ${hours} giờ. Người này bị thoát ở mọi máy và phải đặt mật khẩu mới khi đăng nhập lại.`,
+        acceptLabel: 'Đặt lại',
+        accept: () =>
+            router.post(route('users.reset_password', u.id), {}, {
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    if (page.props.flash?.error) return;
+                    resetId.value = u.id;
+                    resetOpen.value = true;
+                },
+            }),
+    });
+}
+const tempText = (t) => (t.expired ? 'Mật khẩu tạm đã hết hạn' : `Mật khẩu tạm đến ${t.until}`);
+
 function remove(u) {
     confirmImportant({
         header: 'Xóa người dùng',
@@ -204,7 +232,12 @@ function remove(u) {
                         </div>
                     </template>
                 </Column>
-                <Column field="username" header="Tên đăng nhập" />
+                <Column field="username" header="Tên đăng nhập">
+                    <template #body="{ data }">
+                        {{ data.username }}
+                        <small v-if="data.temp" class="u-temp" :class="{ 'is-late': data.temp.expired }">{{ tempText(data.temp) }}</small>
+                    </template>
+                </Column>
                 <Column field="phone" header="Số điện thoại">
                     <template #body="{ data }">{{ data.phone ? formatPhone(data.phone) : '—' }}</template>
                 </Column>
@@ -222,7 +255,7 @@ function remove(u) {
                     </template>
                 </Column>
                 <Column field="created_at" header="Ngày tạo" />
-                <Column header="" style="width: 7rem">
+                <Column header="" style="width: 10rem">
                     <template #body="{ data }">
                         <div v-if="canTouch(data)" style="display: flex; gap: 0.25rem; justify-content: flex-end">
                             <Button
@@ -233,6 +266,16 @@ function remove(u) {
                                 severity="secondary"
                                 aria-label="Sửa"
                                 @click="openEdit(data)"
+                            />
+                            <Button
+                                v-if="canReset(data)"
+                                icon="pi pi-key"
+                                text
+                                rounded
+                                severity="secondary"
+                                aria-label="Đặt lại mật khẩu"
+                                title="Đặt lại mật khẩu"
+                                @click="resetPassword(data)"
                             />
                             <Button
                                 v-if="can('users.delete') && !isSelf(data)"
@@ -270,8 +313,10 @@ function remove(u) {
                         </div>
                         <div class="app-lcard-row"><span>Email</span><strong>{{ u.email || '—' }}</strong></div>
                         <div class="app-lcard-row"><span>Ngày tạo</span><strong>{{ u.created_at }}</strong></div>
+                        <small v-if="u.temp" class="u-temp" :class="{ 'is-late': u.temp.expired }">{{ tempText(u.temp) }}</small>
                         <div v-if="canTouch(u) && (can('users.update') || (can('users.delete') && !isSelf(u)))" class="app-lcard-actions">
                             <Button v-if="can('users.update')" label="Sửa" icon="pi pi-pencil" severity="secondary" outlined size="small" @click="openEdit(u)" />
+                            <Button v-if="canReset(u)" label="Mật khẩu" icon="pi pi-key" severity="secondary" outlined size="small" :aria-label="`Đặt lại mật khẩu của ${u.name}`" @click="resetPassword(u)" />
                             <Button v-if="can('users.delete') && !isSelf(u)" label="Xóa" icon="pi pi-trash" severity="danger" text size="small" @click="remove(u)" />
                         </div>
                     </article>
@@ -281,6 +326,15 @@ function remove(u) {
 
             <AppPaginator :first="start" :rows="rows" :total="found.length" @page="onPage" />
         </div>
+
+        <TempPasswordDialog
+            v-model:visible="resetOpen"
+            :name="resetUser?.name"
+            :login="resetUser?.username"
+            :url="loginUrl"
+            :password="tempPassword.value"
+            :until="resetUser?.temp?.until"
+        />
 
         <AppDialog
             v-model:visible="dialog"

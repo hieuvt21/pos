@@ -1,9 +1,9 @@
 # Module Customers (Khách hàng)
 
-Phụ thuộc: Core. Port từ Almira, thêm xóa mềm, giới tính và cột đăng nhập cho cổng khách (Portal, làm sau).
+Phụ thuộc: Core. Port từ Almira, thêm xóa mềm, giới tính và đăng nhập cho khách (trang của khách ở module Portal, xem `portal.md`).
 
 ## Bảng
-`customers`: code (KH-00001), name, sort_name, gender (male|female), avatar, phone (duy nhất, 10 số, có thể trống), address, occupation, note, birth_date / birth_year, total_spent, password, can_login, must_change_password, last_login_at, soft delete.
+`customers`: code (KH-00001), name, sort_name, gender (male|female), avatar, phone (duy nhất, 10 số, có thể trống), address, occupation, note, birth_date / birth_year, total_spent, password, can_login, must_change_password, temp_password_expires_at, login_stamp, remember_token, last_login_at, soft delete. Model là tài khoản đăng nhập của guard `customer`.
 Xóa khách (chỉ khi chưa có chi tiêu) sẽ đặt `phone = null` rồi xóa mềm để giải phóng số.
 
 ## API công khai (module khác chỉ gọi qua đây)
@@ -23,8 +23,13 @@ Xóa khách (chỉ khi chưa có chi tiêu) sẽ đặt `phone = null` rồi xó
 - Nhập/xuất Excel (.xlsx, .csv) cần quyền `customers.import`.
 - Khung chi tiết khách (`Partials/CustomerDetail.vue`) có liên kết "Xem các hóa đơn và mặt hàng đã mua" mở trang Hóa đơn lọc theo khách, mọi ngày (khi có `sales.view`; thêm 12/12/2026).
 
-## Việc để sau
-Ô "cho phép đăng nhập" + mật khẩu mặc định và cổng `/portal/login` (module Portal). Cột dữ liệu đã có sẵn.
+## Cho phép đăng nhập (23/12/2026, quyết định #131, #132)
+- Công tắc **Cho phép đăng nhập** ở khung chi tiết khách, cần quyền `customers.login` (không vai trò nào có sẵn, chỉ quản trị viên; giao thêm ở Vai trò & quyền) và khách phải có số điện thoại. Bật hoặc đặt lại mật khẩu thì hỏi mật khẩu người bấm (#124), tắt thì không.
+- Bật lần đầu: cấp mật khẩu `123456` dùng 24 giờ, hiện hộp **Thông tin đăng nhập** (trang đăng nhập, số điện thoại, mật khẩu, hạn dùng, nút Chép nội dung) để gửi khách. Tắt rồi bật lại mà khách đã tự đặt mật khẩu thì giữ mật khẩu đó.
+- Tắt, đặt lại mật khẩu, bỏ số điện thoại hoặc xóa khách: mọi máy của khách bị thoát.
+- `Services\CustomerLogin`: `enable`, `disable`, `reset`, `allowed`, `touch`, `state` (→ `{enabled, last_login, temp}`). Route `customers.login.update` (PUT `/customers/{id}/login`), `customers.login.reset` (POST `/customers/{id}/login/reset`). Prop `login` của từng khách là null khi người xem không có quyền.
+- `CustomerService::lock($id)`: khóa dòng khách trong transaction (đếm yêu cầu đặt lịch).
+- Test `tests/Feature/Customers/CustomerLoginTest.php`.
 
 ## Xóa dữ liệu (18/12/2026, đợt 16)
 `Customers\Support\CustomerWipe`: mục **Khách hàng** (xóa khách + công nợ, kéo theo lịch hẹn và gói) và mục ẩn `customer_debts` (chạy kèm khi xóa Bán hàng: xóa sổ nợ, chi tiêu và số nợ về 0). Khai ở khóa `wipe` trong `module.php`, xem `docs/modules/core.md`.

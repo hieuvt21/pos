@@ -45,6 +45,8 @@ function dwSeed(): void
     DB::table('attendance_locks')->insert(['user_id' => $uid, 'month' => '2026-11', 'created_at' => $now, 'updated_at' => $now]);
     DB::table('app_notifications')->insert(['user_id' => $uid, 'type' => 'sale.created', 'title' => 'Đơn mới', 'created_at' => $now]);
     DB::table('sale_lines')->limit(1)->update(['customer_package_id' => DB::table('customer_packages')->value('id')]);
+    $request = DB::table('booking_requests')->insertGetId(['customer_id' => DB::table('customers')->value('id'), 'date' => $now->toDateString(), 'status' => 'pending', 'created_at' => $now, 'updated_at' => $now]);
+    DB::table('booking_request_items')->insert(['booking_request_id' => $request, 'service_id' => DB::table('services')->value('id'), 'service_name' => 'Gội đầu', 'customer_package_id' => DB::table('customer_packages')->value('id')]);
 }
 
 /** @return array<string, int> */
@@ -108,12 +110,12 @@ it('xóa từng mục: đúng các bảng bị dọn, mọi bảng khác giữ n
     $packages = ['customer_packages', 'customer_package_items', 'customer_package_uses', 'customer_package_adjustments'];
     $stock = ['stock_movements', 'stock_document_lines', 'stock_documents', 'stock_levels'];
     $expected = [
-        'customers' => ['customers', 'customer_debt_entries', 'appointments', 'appointment_items', ...$packages],
+        'customers' => ['customers', 'customer_debt_entries', 'appointments', 'appointment_items', 'booking_requests', 'booking_request_items', ...$packages],
         'products' => ['products', 'product_prices', 'categories', ...$stock],
         'services' => ['services', 'service_packages', 'service_package_items', 'service_categories', ...$packages],
         'sales' => ['sales', 'sale_lines', 'sale_payments', 'sale_returns', 'sale_return_lines', 'customer_debt_entries', ...$packages],
         'stock' => ['suppliers', ...$stock],
-        'appointments' => ['appointments', 'appointment_items'],
+        'appointments' => ['appointments', 'appointment_items', 'booking_requests', 'booking_request_items'],
         'attendance' => ['attendance_records', 'attendance_requests', 'attendance_locks', 'attendance_pet_marks', 'attendance_pet_picks', 'attendance_pet_trees', 'attendance_pet_months'],
         'notifications' => ['app_notifications', 'notification_deliveries'],
     ];

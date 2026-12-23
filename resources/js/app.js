@@ -7,6 +7,7 @@ import { applyPwa, rememberApp, startInstallApp } from './composables/useInstall
 import { installAutoCapitalize } from './utils/autoCapitalize';
 import { viLocale } from './utils/primevueLocale';
 import AppShell from './Layouts/AppShell.vue';
+import PortalShell from './Layouts/PortalShell.vue';
 
 installAutoCapitalize(); // quy tắc chung: tự viết hoa chữ cái đầu ở mọi ô nhập chữ
 startInstallApp(); // bắt lời mời cài app của trình duyệt càng sớm càng tốt
@@ -72,7 +73,8 @@ const pageMap = Object.fromEntries(
 );
 
 // Trang không dùng khung app: đăng nhập, đổi mật khẩu lần đầu, bản in
-const NO_SHELL = /^(Auth\/|Sales\/Print$)/;
+const NO_SHELL = /^(Auth\/|Sales\/Print$|Portal\/(Login|Password)$)/;
+const layoutOf = (name) => (NO_SHELL.test(name) ? null : name.startsWith('Portal/') ? PortalShell : AppShell); // Portal/* = trang của khách
 
 createInertiaApp({
     // Tiêu đề tab: "Trang - Tên cửa hàng" (tên lấy từ cài đặt Giao diện)
@@ -83,7 +85,7 @@ createInertiaApp({
         return loader();
     },
     // Khung app (menu, thanh trên) giữ nguyên khi đổi trang
-    layout: (name) => (NO_SHELL.test(name) ? null : AppShell),
+    layout: layoutOf,
     setup({ el, App, props, plugin }) {
         setBrandName(props.initialPage?.props?.branding?.name);
         // Đổi trang thì đổi manifest + biểu tượng app theo (vd. trang Chấm công gợi ý cài app Chấm công)

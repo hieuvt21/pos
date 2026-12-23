@@ -34,6 +34,11 @@ class AuthenticatedSessionController extends Controller
         // Đăng nhập trong app riêng (vd. sau khi đăng xuất) thì về trang của app đó thay cho trang chủ
         $home = $this->apps->startRoute($request->string('app')->toString() ?: null, $request->user()) ?? $request->user()->homeRoute();
 
+        // Máy vừa mở trang của khách (/portal) khi chưa đăng nhập: nhân viên đăng nhập thì không bị đưa sang đó
+        if (str_starts_with((string) parse_url((string) $request->session()->get('url.intended'), PHP_URL_PATH), '/portal')) {
+            $request->session()->forget('url.intended');
+        }
+
         return redirect()->intended(route($home, absolute: false));
     }
 

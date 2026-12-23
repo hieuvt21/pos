@@ -21,11 +21,14 @@ class EnsureFeatureIsOn
             return $next($request);
         }
 
-        $message = 'Tính năng "'.$feature['label'].'" đang tắt. Bật lại ở Hệ thống → Thiết lập cửa hàng → Loại cửa hàng.';
+        $portal = $request->routeIs('portal.*'); // khách: không nhắc chỗ cài đặt của cửa hàng
+        $message = $portal
+            ? 'Cửa hàng hiện không dùng tính năng này.'
+            : 'Tính năng "'.$feature['label'].'" đang tắt. Bật lại ở Hệ thống → Thiết lập cửa hàng → Loại cửa hàng.';
         if ($request->expectsJson()) {
             return response()->json(['message' => $message], 404);
         }
 
-        return redirect()->route('dashboard')->with('error', $message);
+        return redirect()->route($portal ? 'portal.home' : 'dashboard')->with('error', $message);
     }
 }

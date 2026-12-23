@@ -131,6 +131,16 @@ Người bấm nhập **mật khẩu của chính mình**; đúng thì **10 phú
 - `pos:sync` chỉ tạo tài khoản `admin` khi **chưa có ai giữ vai trò quản trị viên** (xét theo vai trò, không theo tên đăng nhập), nên đổi tên đăng nhập của quản trị viên thì deploy không tạo thêm tài khoản. Test: `SyncAndSupportTest`.
 - Không có đăng ký công khai, không có quên mật khẩu tự phục vụ (admin đặt lại ở trang Người dùng).
 
+## Mật khẩu tạm 123456, dấu đăng nhập, chống dò mật khẩu (23/12/2026, quyết định #131)
+Dùng chung cho nhân viên (`users`) và khách (`customers`):
+- `Support\TempPassword`: `issue($account)` đặt mật khẩu `123456`, bắt đổi, hạn 24 giờ (`temp_password_expires_at`), thoát mọi máy; `expired`, `clear`, `state` (→ `{until, expired}` cho giao diện), `props` (`{value, hours}`), `expiredMessage`. Quá hạn thì không đăng nhập được, người đang ở màn đổi mật khẩu cũng bị thoát; đặt lại lần nữa là dùng được. Mật khẩu mới không được là `123456`.
+- **Nút Đặt lại mật khẩu** ở trang Người dùng (icon chìa khóa): route `users.reset_password`, quyền `users.update`, hỏi mật khẩu người bấm (#124), không đặt lại của chính mình, chỉ quản trị viên đặt lại được cho quản trị viên. Xong hiện hộp `Components/TempPasswordDialog.vue` có nút Chép nội dung. Mật khẩu riêng gõ ở form Sửa thì không có hạn 24 giờ nhưng cũng thoát mọi máy.
+- `Support\LoginStamp` + cột `login_stamp`: đăng nhập thì ghi dấu vào phiên, `rotate($account)` đổi dấu và `remember_token` nên mọi máy cũ bị thoát ở lần mở trang kế tiếp (middleware `CheckLoginStamp`, đứng trước `KeepLoginAlive`). Tài khoản chưa có dấu (đăng nhập từ trước) vẫn dùng tiếp.
+- `Support\LoginThrottle::for($request, 'staff'|'customer', $login)`: sai 5 lần / phút cho một tài khoản, 30 lần / 10 phút cho một địa chỉ mạng (vì mật khẩu tạm ai cũng biết).
+- Guard `customer` (`config/auth.php`); `/portal/*` chưa đăng nhập thì về `portal.login`. `KeepLoginAlive`, `EnsureFeatureIsOn`, `HandleInertiaRequests` biết phân biệt trang khách.
+- App khai `like_main` ở khóa `apps` (trang khách): tên, logo theo app chính, có `id` và trang mở đầu riêng, không hiện trong Cài đặt app của nhân viên (`InstallableApps::forStaff()`).
+- Test `tests/Feature/Core/ResetPasswordTest.php`.
+
 ## Lịch sử
 - Chuyển từ Almira (bản phẳng): bỏ Breeze/Sanctum/đăng ký/xác minh email; menu và quyền chuyển sang khai báo theo module.
 - 2026-12-11: bỏ trang "Bảng điều khiển" (`DashboardController`, `Dashboard.vue`, CSS `.dash-*`); route `dashboard` chuyển sang module Reports (trang Cửa hàng), tên route giữ nguyên nên chuyển hướng sau đăng nhập không đổi. Menu Hệ thống "Cửa hàng" (thông tin in hóa đơn, tiền tệ & thuế, đánh số) đổi tên thành **"Thiết lập cửa hàng"**. Thêm `SqlDate`.

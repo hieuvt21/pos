@@ -480,9 +480,10 @@ async function saveNewCustomer() {
                             <p v-if="a.note" class="lh-note"><i class="pi pi-comment" aria-hidden="true" /> {{ a.note }}</p>
                             <p class="lh-meta">
                                 <span v-if="a.source === 'package_use'"><i class="pi pi-bell" aria-hidden="true" /> Nhắc sau khi dùng gói</span>
+                                <span v-if="a.source === 'portal'"><i class="pi pi-user" aria-hidden="true" /> Khách yêu cầu</span>
                                 <span v-if="a.status === 'arrived'">Đã đến lúc {{ timeOf(a.arrived_at) }}<template v-if="a.arrived_by_name"> · {{ a.arrived_by_name }} ghi nhận</template></span>
                                 <span v-if="a.status === 'cancelled'">Lý do hủy: {{ a.cancel_reason }}</span>
-                                <span v-if="a.created_by_name">Đặt bởi {{ a.created_by_name }}</span>
+                                <span v-if="a.created_by_name">{{ a.source === 'portal' ? 'Duyệt bởi' : 'Đặt bởi' }} {{ a.created_by_name }}</span>
                             </p>
                         </div>
 

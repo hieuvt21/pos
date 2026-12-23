@@ -39,6 +39,7 @@ const props = defineProps({
     customers: { type: Object, required: true },
     filters: { type: Object, default: () => ({ search: '', scope: 'basic', sort: 'newest', tier: null }) },
     tiersEnabled: { type: Boolean, default: false },
+    tempPassword: { type: Object, default: undefined },
     tiers: { type: Array, default: () => [] },
     avatarPresets: { type: Array, default: () => [] },
     occupations: { type: Array, default: () => [] },
@@ -607,6 +608,7 @@ function openDetail(c) {
             :customer="detailCustomer"
             :canEdit="can('customers.update')"
             :canDelete="can('customers.delete')"
+            :tempPassword="tempPassword"
             @edit="openEdit"
             @remove="remove"
         />

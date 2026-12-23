@@ -140,6 +140,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/users', [UserController::class, 'index'])->middleware('can:users.view')->name('users.index');
     Route::post('/users', [UserController::class, 'store'])->middleware('can:users.create')->name('users.store');
     Route::put('/users/{user}', [UserController::class, 'update'])->middleware('can:users.update')->name('users.update');
+    Route::post('/users/{user}/reset-password', [UserController::class, 'resetPassword'])
+        ->whereNumber('user')->middleware(['can:users.update', 'throttle:30,1,reset-password', RequireRecentPassword::class])->name('users.reset_password');
     Route::delete('/users/{user}', [UserController::class, 'destroy'])->middleware(['can:users.delete', RequireRecentPassword::class])->name('users.destroy');
 
     // Vai trò & quyền

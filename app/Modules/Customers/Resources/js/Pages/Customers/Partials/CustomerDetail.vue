@@ -1,12 +1,16 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import Drawer from 'primevue/drawer';
 import ProgressBar from 'primevue/progressbar';
+import ToggleSwitch from 'primevue/toggleswitch';
+import HelpTip from '@/Components/HelpTip.vue';
+import TempPasswordDialog from '@/Components/TempPasswordDialog.vue';
 import TierBadge from '@/Components/TierBadge.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import { useMoney } from '@/composables/useMoney';
+import { usePasswordGate } from '@/composables/usePasswordGate';
 import { usePermission } from '@/composables/usePermission';
 import { formatPhone } from '@/utils/phone';
 
@@ -14,6 +18,7 @@ const props = defineProps({
     customer: { type: Object, default: null },
     canEdit: { type: Boolean, default: false },
     canDelete: { type: Boolean, default: false },
+    tempPassword: { type: Object, default: () => ({ value: '', hours: 24 }) },
 });
 const emit = defineEmits(['edit', 'remove']);
 const visible = defineModel('visible', { type: Boolean, default: false });
@@ -67,6 +72,62 @@ watch(
     },
     { immediate: true },
 );
+
+/* ---------- Khách đăng nhập (quyền customers.login): bật / tắt, đặt lại mật khẩu 123456 ---------- */
+const { askPassword, confirmImportant, isFresh } = usePasswordGate();
+const login = computed(() => props.customer?.login ?? null);
+const portalUrl = route().has('portal.login') ? route('portal.login') : '';
+const loginOn = ref(false);
+const loginBusy = ref(false);
+const infoOpen = ref(false);
+watch(login, (l) => (loginOn.value = !!l?.enabled), { immediate: true });
+watch(visible, (open) => !open && (infoOpen.value = false));
+
+const loginText = computed(() => {
+    const l = login.value;
+    if (!l?.enabled) return '';
+    if (l.temp) return l.temp.expired ? 'Mật khẩu tạm đã hết hạn. Hãy đặt lại mật khẩu.' : `Đang dùng mật khẩu tạm ${props.tempPassword.value}, đến ${l.temp.until}.`;
+    return l.last_login ? `Đăng nhập lần cuối ${l.last_login}.` : 'Khách chưa đăng nhập lần nào.';
+});
+
+const loginOptions = {
+    preserveScroll: true,
+    preserveState: true,
+    onStart: () => (loginBusy.value = true),
+    onFinish: () => {
+        loginBusy.value = false;
+        loginOn.value = !!login.value?.enabled; // lỗi thì trả công tắc về như cũ
+    },
+    // Vừa cấp mật khẩu tạm: hiện thông tin để gửi cho khách
+    onSuccess: () => (infoOpen.value = !!login.value?.enabled && !!login.value?.temp && !login.value.temp.expired),
+};
+
+async function toggleLogin(on) {
+    const c = props.customer;
+    if (on && !isFresh()) {
+        const ok = await askPassword({
+            header: 'Cho phép khách đăng nhập',
+            message: `"${c.name}" sẽ đăng nhập được bằng số ${formatPhone(c.phone)} để xem hóa đơn, gói, công nợ của mình và yêu cầu đặt lịch.`,
+            acceptLabel: 'Cho phép',
+        });
+        if (!ok) {
+            loginOn.value = false;
+            return;
+        }
+    }
+    router.put(route('customers.login.update', c.id), { enabled: on }, loginOptions);
+}
+
+function resetLogin() {
+    const c = props.customer;
+    const { value, hours } = props.tempPassword;
+    confirmImportant({
+        header: 'Đặt lại mật khẩu',
+        message: `Mật khẩu của "${c.name}" sẽ là ${value}, dùng được ${hours} giờ. Khách bị thoát ở mọi máy và phải đặt mật khẩu mới khi đăng nhập lại.`,
+        acceptLabel: 'Đặt lại',
+        accept: () => router.post(route('customers.login.reset', c.id), {}, loginOptions),
+    });
+}
 
 /* ---------- Hiển thị ---------- */
 const birthText = computed(() => {
@@ -176,6 +237,34 @@ const progress = computed(() => {
                 </div>
             </dl>
 
+            <section v-if="login" class="cd-login" aria-label="Khách đăng nhập">
+                <div class="cd-login-row">
+                    <label for="cd-login">Cho phép đăng nhập</label>
+                    <HelpTip label="Khách đăng nhập làm được gì">
+                        Khách đăng nhập bằng số điện thoại ở trang riêng, chỉ xem được hóa đơn, gói, công nợ, lịch hẹn của mình và gửi yêu cầu đặt lịch.
+                        Khách không thấy ghi chú, hoa hồng và phần của nhân viên.
+                    </HelpTip>
+                    <ToggleSwitch v-model="loginOn" inputId="cd-login" :disabled="loginBusy || (!customer.phone && !loginOn)" @update:modelValue="toggleLogin" />
+                </div>
+                <p v-if="!customer.phone">Khách chưa có số điện thoại. Bấm Sửa để thêm trước.</p>
+                <template v-else-if="login.enabled">
+                    <p :class="{ 'is-late': login.temp?.expired }">{{ loginText }}</p>
+                    <div class="cd-login-btns">
+                        <Button label="Đặt lại mật khẩu" icon="pi pi-key" severity="secondary" outlined size="small" :disabled="loginBusy" @click="resetLogin" />
+                        <Button v-if="login.temp && !login.temp.expired" label="Thông tin đăng nhập" icon="pi pi-send" severity="secondary" text size="small" @click="infoOpen = true" />
+                    </div>
+                </template>
+                <TempPasswordDialog
+                    v-model:visible="infoOpen"
+                    :name="customer.name"
+                    loginLabel="Số điện thoại"
+                    :login="formatPhone(customer.phone)"
+                    :url="portalUrl"
+                    :password="tempPassword.value"
+                    :until="login.temp?.until"
+                />
+            </section>
+
             <template v-if="can('customer_packages.view')">
                 <h4 class="cd-title">Gói đang có</h4>
                 <ul v-if="packages.length" class="cd-orders">
@@ -246,6 +335,13 @@ const progress = computed(() => {
 .cd-info dt i { margin-top: 0.15rem; width: 1rem; color: var(--p-primary-600); font-size: 0.85rem; text-align: center; }
 .cd-info dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .cd-info a { color: var(--app-primary); font-weight: 500; text-decoration: none; }
+.cd-login { display: grid; gap: var(--app-gap-xs); padding: 0.7rem 0.8rem; border: 1px solid var(--app-line); border-radius: 0.8rem; background: var(--app-fill, rgba(255, 255, 255, 0.6)); }
+.cd-login-row { display: flex; align-items: center; gap: 0.15rem; min-height: 2.25rem; }
+.cd-login-row label { font-weight: 600; font-size: 0.95rem; }
+.cd-login-row .p-toggleswitch { flex: none; margin-left: auto; }
+.cd-login p { margin: 0; color: var(--app-muted); font-size: 0.88rem; }
+.cd-login p.is-late { color: #b45309; }
+.cd-login-btns { display: flex; flex-wrap: wrap; gap: var(--app-gap-btn); }
 .cd-title { margin: 0.4rem 0 0; font-size: 0.95rem; font-weight: 600; }
 .cd-none { margin: 0; padding: 1rem; border: 2px dashed var(--app-line); border-radius: 0.8rem; text-align: center; color: var(--app-muted); font-size: 0.88rem; }
 .cd-orders { list-style: none; margin: 0; padding: 0; }

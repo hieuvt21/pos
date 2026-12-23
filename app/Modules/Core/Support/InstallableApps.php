@@ -32,7 +32,7 @@ final class InstallableApps
 
     public function __construct(private readonly ModuleRegistry $modules) {}
 
-    /** @return array<string, array{name: string, description?: string, icon?: string, route: string, match?: string, can?: string, manage?: string, notify?: list<string>}> */
+    /** @return array<string, array{name: string, description?: string, icon?: string, route: string, match?: string, can?: string, manage?: string, notify?: list<string>, like_main?: bool}> `like_main` = app của khách hàng: tên, logo theo app chính, không hiện cho nhân viên */
     public function definitions(): array
     {
         if ($this->definitions !== null) {
@@ -49,6 +49,12 @@ final class InstallableApps
         }
 
         return $this->definitions = $apps;
+    }
+
+    /** App riêng dành cho nhân viên (bỏ app của khách hàng). @return array<string, array<string, mixed>> */
+    public function forStaff(): array
+    {
+        return array_filter($this->definitions(), fn (array $def) => empty($def['like_main']));
     }
 
     public function exists(string $key): bool
@@ -68,6 +74,15 @@ final class InstallableApps
         $def = $key === 'main' ? null : ($this->definitions()[$key] ?? null);
         if ($key !== 'main' && ! $def) {
             return null;
+        }
+        if ($def['like_main'] ?? false) {
+            return [
+                'key' => $key,
+                'id' => '/app/'.$key,
+                'start_url' => route($def['route'], ['pwa' => $key], false),
+                'route' => $def['route'],
+                'manage' => null,
+            ] + $this->get('main');
         }
 
         $color = Setting::themeColor();
@@ -136,8 +151,7 @@ final class InstallableApps
 
         if ($route) {
             foreach ($this->definitions() as $k => $def) {
-                $allowed = empty($def['can']) || ($user && $user->can($def['can']));
-                if ($allowed && Str::is($def['match'] ?? $def['route'], $route)) {
+                if (Str::is($def['match'] ?? $def['route'], $route) && (empty($def['can']) || ($user && $user->can($def['can'])))) {
                     $key = $k;
                     break;
                 }
@@ -163,7 +177,7 @@ final class InstallableApps
     public function scopes(?Authenticatable $user, ?string $userAgent = null): array
     {
         $list = [];
-        foreach ($this->definitions() as $key => $def) {
+        foreach ($this->forStaff() as $key => $def) {
             if (! empty($def['can']) && ! ($user && $user->can($def['can']))) {
                 continue;
             }
@@ -396,7 +410,7 @@ final class InstallableApps
     /** Route mở đầu của app (khi đăng nhập trong app riêng mà không có trang định vào). */
     public function startRoute(?string $key, ?Authenticatable $user): ?string
     {
-        $def = $key ? ($this->definitions()[$key] ?? null) : null;
+        $def = $key ? ($this->forStaff()[$key] ?? null) : null;
 
         return $def && $user && (empty($def['can']) || $user->can($def['can'])) ? $def['route'] : null;
     }

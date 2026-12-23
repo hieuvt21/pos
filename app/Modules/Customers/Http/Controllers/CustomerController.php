@@ -5,8 +5,10 @@ namespace App\Modules\Customers\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Core\Support\CustomerTiers;
 use App\Modules\Core\Support\DocumentNumber;
+use App\Modules\Core\Support\TempPassword;
 use App\Modules\Core\Support\UniqueName;
 use App\Modules\Customers\Models\Customer;
+use App\Modules\Customers\Services\CustomerLogin;
 use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -21,8 +23,9 @@ class CustomerController extends Controller
 {
     public const SORTS = ['newest', 'oldest', 'name', 'name_desc', 'age_asc', 'age_desc', 'birthday', 'spent', 'spent_asc'];
 
-    public function index(Request $request): Response
+    public function index(Request $request, CustomerLogin $login): Response
     {
+        $canLogin = $request->user()->can('customers.login');
         $search = trim((string) $request->query('search', ''));
         $sort = in_array($request->query('sort'), self::SORTS, true) ? $request->query('sort') : 'newest';
         $scope = in_array($request->query('scope'), ['extra', 'year'], true) ? $request->query('scope') : 'basic';
@@ -50,6 +53,7 @@ class CustomerController extends Controller
                 'birthday_in' => $this->birthdayIn($c->birth_date),
                 'total_spent' => (float) $c->total_spent,
                 'tier' => CustomerTiers::for($c->total_spent),
+                'login' => $canLogin ? $login->state($c) : null, // chỉ người được cấp đăng nhập cho khách mới thấy
             ]);
 
         $tiers = CustomerTiers::config();
@@ -69,6 +73,7 @@ class CustomerController extends Controller
                 ->limit(30)
                 ->pluck('occupation'),
             'importResult' => session('import_result'),
+            'tempPassword' => TempPassword::props(),
         ]);
     }
 

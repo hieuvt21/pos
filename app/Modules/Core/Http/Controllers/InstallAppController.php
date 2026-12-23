@@ -52,7 +52,7 @@ class InstallAppController extends Controller
             'settings' => $this->settingsFor($user, 'main'),
         ]];
 
-        foreach ($this->apps->definitions() as $key => $def) {
+        foreach ($this->apps->forStaff() as $key => $def) {
             if (! empty($def['can']) && ! $user->can($def['can'])) {
                 continue;
             }

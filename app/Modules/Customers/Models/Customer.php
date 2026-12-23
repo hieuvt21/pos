@@ -4,14 +4,18 @@ namespace App\Modules\Customers\Models;
 
 use App\Models\User;
 use App\Modules\Core\Support\CustomerTiers;
+use App\Modules\Core\Support\LoginStamp;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 
+/** Khách hàng. Được cấp đăng nhập thì vào trang khách hàng (/portal, guard `customer`), không vào được phần của nhân viên. */
 #[Fillable(['code', 'name', 'gender', 'avatar', 'phone', 'address', 'occupation', 'note', 'birth_date', 'birth_year', 'total_spent'])]
-class Customer extends Model
+#[Hidden(['password', 'remember_token', 'login_stamp'])]
+class Customer extends Authenticatable
 {
     use SoftDeletes;
 
@@ -41,6 +45,11 @@ class Customer extends Model
             if ($customer->isDirty('name') || $customer->sort_name === null) {
                 $customer->sort_name = self::makeSortName($customer->name);
             }
+            // Khách đăng nhập bằng SĐT: bỏ SĐT (hoặc xóa khách) thì tắt đăng nhập, thoát mọi máy
+            if ($customer->phone === null && $customer->can_login) {
+                $customer->can_login = false;
+                LoginStamp::rotate($customer);
+            }
         });
     }
 
@@ -51,6 +60,11 @@ class Customer extends Model
             'birth_year' => 'integer',
             'total_spent' => 'decimal:2',
             'debt_balance' => 'decimal:2',
+            'password' => 'hashed',
+            'can_login' => 'boolean',
+            'must_change_password' => 'boolean',
+            'temp_password_expires_at' => 'datetime',
+            'last_login_at' => 'datetime',
         ];
     }
 

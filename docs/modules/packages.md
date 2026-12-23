@@ -33,7 +33,7 @@ Tìm khách (tên, SĐT, mã) → thấy mọi gói: Đang dùng / Đã kết th
 ## Bước B3
 - **Huy hiệu menu** (`Support/PackageAlerts`): số gói còn dùng được mà hết hạn trong 7 ngày hoặc có dịch vụ còn 1 đến 2 buổi. Cache 5 phút, tự xóa khi gói thay đổi. Khi chưa chọn khách, trang hiện danh sách "Cần chú ý" (bấm Mở để vào khách).
 - **Tab Gói trong chi tiết khách**: khung xem nhanh khách (module Khách hàng) hiện "Gói đang có" khi người xem có quyền `customer_packages.view`, lấy qua JSON `customer_packages.for_customer` (Khách hàng không phụ thuộc Packages, chỉ gọi URL ở giao diện).
-- **Portal**: là module riêng (mục 8 của lộ trình). Dùng `PackageService::forCustomer($customerId)` để khách xem gói của chính mình; ngưỡng cần chú ý dùng chung `PackageAlerts`.
+- **Portal** (đã làm 23/12/2026, xem `portal.md`): dùng `PackageService::forCustomer($customerId)` để khách xem gói của chính mình; ngưỡng cần chú ý dùng chung `PackageAlerts`.
 
 ## Để sau
 Xử lý công nợ khi hủy gói nếu cần; báo cáo hoa hồng bán và dùng gói (module Báo cáo); màn Bán hàng (POS) gọi `PackageService::issue`.

@@ -135,6 +135,12 @@ class CustomerService
         ];
     }
 
+    /** Khóa dòng khách để các thao tác cùng khách chạy lần lượt. Gọi trong transaction. */
+    public function lock(int $id): void
+    {
+        Customer::whereKey($id)->lockForUpdate()->firstOrFail(['id']);
+    }
+
     /** Công nợ hiện tại của khách (số tiền khách còn nợ cửa hàng). */
     public function debtBalance(int $id): float
     {

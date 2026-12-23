@@ -55,13 +55,14 @@ Giao diện: tiêu đề ngày là "Hôm nay / Ngày mai / Hôm qua" (dòng dư�
 Khóa `shortcuts` trong `module.php` của module bất kỳ: `['label', 'icon', 'route', 'match', 'can', 'order', 'dark' => bool, 'badge' => [Class::class, 'method'], 'badge_label']`. `ModuleRegistry::shortcuts($user)` lọc theo quyền, chia sẻ qua prop `shortcuts`, `AppShell` vẽ. Hiện có: POS (Sales, order 10, nền màu chủ đề), Gói của khách (Packages, 20), Lịch hẹn (Appointments, 30, có số). Điện thoại chỉ hiện biểu tượng + số.
 
 ## API công khai (module khác được gọi)
-- `AppointmentService::create(array $data, ?int $actorId)`: đặt lịch (Portal sau này dùng `source = portal`).
+- `AppointmentService::create(array $data, ?int $actorId)`: đặt lịch (Portal dùng `source = portal` khi duyệt yêu cầu của khách).
 - `update`, `arrive`, `cancel`, `reopen`, `forDate`, `monthCounts`, `upcomingForCustomer`, `packageOptions($customerId)` (mỗi gói có `expires_on` 'Y-m-d', null = không hạn), `toArray`.
+- Cho Portal: `forCustomer($customerId, $limit)` (lịch của khách, dòng gọn không có ghi chú), `times($ids)` (`[id => {date, time}]`), `checkRequest($customerId, $date, $time, $items, $maxDaysAhead)` (kiểm tra ngày giờ, dịch vụ trong gói của yêu cầu khách gửi, trả các dòng đã chụp tên).
 - `Support\AppointmentCounter::today()` / `forget()`.
 
 ## Phụ thuộc
 - Dùng: Core (`DocumentNumber` loại `appointment`, `StaffDirectory`), Customers (`CustomerService::find|search|briefs|quickCreate`), ServiceCatalog (`ServiceCatalogService::find|findSellable|search`), Packages (`PackageService::forCustomer`, có thêm `remind` = `{qty, unit}`).
-- Được dùng bởi: trang Gói của khách (chỉ gọi route `appointments.store` từ giao diện); Portal (sau này).
+- Được dùng bởi: trang Gói của khách (chỉ gọi route `appointments.store` từ giao diện); Portal (duyệt yêu cầu của khách, xem `portal.md`).
 
 ## Lịch sử
 - 2026-12-11: tạo module (đặt / sửa / hủy / đã đến / mở lại, chọn nhanh từ gói, khách mới, lịch tháng có chấm), popup đặt lịch nhắc sau khi dùng gói, ô "Nhắc lại sau (ngày)" ở mẫu Combo / Liệu trình, nút tắt trên thanh trên có số lịch hôm nay, lịch PrimeVue tiếng Việt.
@@ -70,6 +71,7 @@ Khóa `shortcuts` trong `module.php` của module bất kỳ: `['label', 'icon',
 - 2026-12-16 (chạy thử trên trình duyệt): chọn ngày sau hạn gói thì form báo ngay, bấm Đặt lịch thì server chặn (không tạo lịch). Sửa: lỗi ngày của server còn treo dù đã chọn ngày hợp lệ → `form.clearErrors('date')` khi đổi ngày (watch `form.date`) và khi chọn / bỏ dịch vụ từ gói.
 - 2026-12-16 (đợt 2): "Nhắc lại sau" của mẫu gói có thể theo tháng. `packageOptions` trả `remind` = `{qty, unit}` hoặc null (thay `remind_after_days`); gợi ý ngày trong form hiện "1 tháng (theo gói)" rồi 7 / 14 / 30 ngày (bỏ trùng), đổi ra ngày bằng `daysAfter` (cộng tháng không tràn). Chạy thử: khách có gói nhắc 1 tháng, hôm nay 16/12/2026 → gợi ý ra 16/01/2027 (sau 31 ngày). Test trong `AppointmentTest`.
 - 16/12/2026 (đợt 5): **thông báo.** `Appointments\Support\AppointmentNotices`: lịch hẹn mới / đổi / hủy (`appointment`, quyền `appointments.view` + người tạo lịch, trừ người thao tác; `AppointmentService::update` nhận thêm `$actorId`). **Nhắc lịch hẹn** (`appointment.reminder`, theo giờ): danh sách lịch hôm nay lúc 07:00 (lịch còn lại trong ngày) + nhắc trước giờ hẹn 60 phút (lịch có giờ), chỉ gửi nhân viên, không gửi khách (#41).
+- 23/12/2026: lịch từ yêu cầu của khách (`source = portal`) ghi "Khách yêu cầu" và "Duyệt bởi ..." thay cho "Đặt bởi ...".
 
 ## Xóa dữ liệu (18/12/2026, đợt 16)
 `Appointments\Support\AppointmentWipe`: mục **Lịch hẹn**, cũng bị xóa kèm khi xóa Khách hàng. Khai ở khóa `wipe` trong `module.php`, xem `docs/modules/core.md`.

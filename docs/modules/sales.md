@@ -66,6 +66,8 @@ Test: `tests/Feature/Sales/SalesSettingsTest.php`.
 
 Route JSON: `sales.lookup` (`/sales/lookup?kind=customer|item&q=`, gợi ý cho ô lọc), `sales.preview` (`/sales/{id}/preview`: {sale, returns, can_return}). Cả hai cần `sales.view`, giới hạn 120 lần/phút.
 
+`Services\CustomerPurchases` (chỉ đọc, cho trang của khách ở module Portal): `forCustomer($customerId, $perPage)` (phân trang, dòng gọn), `detail($customerId, $saleId)` (null nếu không phải hóa đơn của khách đó). Chỉ trả khóa khách được xem: không ghi chú, hoa hồng, nhân viên, giá vốn.
+
 `Services\SalesReport` (chỉ đọc, cho trang Cửa hàng của module Reports; ngày giờ so sánh bằng chuỗi): `totals`, `returnTotals` (trả hàng theo `returned_at`, kể cả hóa đơn kỳ trước; thuế và giá vốn trả tính theo tỷ lệ số lượng), `series($from,$to,$bucket)`, `byType` (doanh thu theo loại dòng, trừ phần trả), `payments` (theo phương thức + công nợ + tiền hoàn theo `refund_method`), `items` (mặt hàng, đã trừ phần trả), `staff` (theo `staff_id`, thiếu thì người bán; hoa hồng trừ theo tỷ lệ trả), `buyerIds`, `customersBoughtBefore`, `walkinOrders`, `customerSpending`, `sellerTotals($userId,...)`, `recent($limit, ?$sellerId)`. Doanh thu dòng = `line_total` (+ `tax_amount` nếu giá chưa gồm thuế).
 
 ## Bảng

@@ -4,6 +4,7 @@ namespace App\Modules\Core\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Core\Support\PasswordGate;
+use App\Modules\Core\Support\TempPassword;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -55,7 +56,11 @@ class PasswordController extends Controller
             throw ValidationException::withMessages(['password' => 'Mật khẩu mới phải khác mật khẩu hiện tại.']);
         }
 
-        $user->forceFill(['password' => $data['password'], 'must_change_password' => false])->save();
+        if ($data['password'] === TempPassword::VALUE) {
+            throw ValidationException::withMessages(['password' => 'Mật khẩu '.TempPassword::VALUE.' ai cũng đoán được. Hãy chọn mật khẩu khác.']);
+        }
+
+        $user->forceFill(['password' => $data['password'], 'must_change_password' => false, 'temp_password_expires_at' => null])->save();
 
         if ($forced) {
             return redirect()->route('dashboard')->with('success', 'Đã đổi mật khẩu.');

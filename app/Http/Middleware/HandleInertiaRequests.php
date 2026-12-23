@@ -29,7 +29,9 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
-        $user = $request->user();
+        // Trang của khách (portal.*) không nhận gì của nhân viên, kể cả khi máy đó cũng đang đăng nhập tài khoản nhân viên;
+        // thông tin khách do Portal\Http\Middleware\PortalAccess chia sẻ (`portal`)
+        $user = $request->routeIs('portal.*') ? null : $request->user('web');
 
         return [
             ...parent::share($request),

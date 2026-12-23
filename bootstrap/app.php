@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Modules\Core\Http\Middleware\CheckLoginStamp;
 use App\Modules\Core\Http\Middleware\EnsureFeatureIsOn;
 use App\Modules\Core\Http\Middleware\EnsurePasswordIsChanged;
 use App\Modules\Core\Http\Middleware\KeepLoginAlive;
@@ -20,12 +21,18 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Thiếu HandleInertiaRequests thì mất toàn bộ dữ liệu dùng chung (auth, menu, flash...)
         $middleware->web(append: [
-            KeepLoginAlive::class, // đặt đầu: gia hạn cookie ghi nhớ đăng nhập mỗi ngày (giữ đăng nhập tới khi bấm Đăng xuất)
+            CheckLoginStamp::class, // mật khẩu vừa được đặt lại thì thoát phiên cũ
+            KeepLoginAlive::class, // gia hạn cookie ghi nhớ đăng nhập mỗi ngày (giữ đăng nhập tới khi bấm Đăng xuất)
             HandleInertiaRequests::class,
             EnsurePasswordIsChanged::class,
             EnsureFeatureIsOn::class, // chặn đường dẫn của tính năng đang tắt (Loại cửa hàng)
             RunNotifySchedule::class, // "cron giả": tin theo giờ (nhắc lịch hẹn, tổng kết ngày...)
         ]);
+
+        // Khách hàng có trang đăng nhập riêng (module Portal)
+        $portal = fn (Request $request) => $request->is('portal', 'portal/*');
+        $middleware->redirectGuestsTo(fn (Request $request) => route($portal($request) ? 'portal.login' : 'login'));
+        $middleware->redirectUsersTo(fn (Request $request) => route($portal($request) ? 'portal.home' : 'dashboard'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

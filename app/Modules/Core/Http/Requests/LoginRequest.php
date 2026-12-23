@@ -2,12 +2,12 @@
 
 namespace App\Modules\Core\Http\Requests;
 
-use Illuminate\Auth\Events\Lockout;
+use App\Models\User;
+use App\Modules\Core\Support\LoginThrottle;
+use App\Modules\Core\Support\TempPassword;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class LoginRequest extends FormRequest
@@ -43,10 +43,11 @@ class LoginRequest extends FormRequest
      */
     public function authenticate(): void
     {
-        $this->ensureIsNotRateLimited();
-
         $login = trim($this->string('login')->toString());
         $password = $this->string('password')->toString();
+
+        $throttle = LoginThrottle::for($this, 'staff', $login);
+        $throttle->ensureAllowed('login');
 
         // Thử lần lượt: email -> tên đăng nhập -> số điện thoại (10 số, có thể có dấu chấm/cách)
         $attempts = [];
@@ -61,44 +62,29 @@ class LoginRequest extends FormRequest
             }
         }
 
+        $expired = false; // đúng mật khẩu tạm nhưng đã quá 24 giờ
+        $allowed = function (User $user) use (&$expired): bool {
+            $expired = TempPassword::expired($user);
+
+            return ! $expired;
+        };
+
         foreach ($attempts as $credentials) {
             // Luôn ghi nhớ đăng nhập: chỉ thoát khi bấm Đăng xuất (KeepLoginAlive gia hạn cookie mỗi ngày)
-            if (Auth::attempt($credentials + ['password' => $password], true)) {
-                RateLimiter::clear($this->throttleKey());
+            if (Auth::attemptWhen($credentials + ['password' => $password], $allowed, true)) {
+                $throttle->passed();
 
                 return;
             }
+            if ($expired) {
+                throw ValidationException::withMessages(['login' => TempPassword::expiredMessage()]);
+            }
         }
 
-        RateLimiter::hit($this->throttleKey());
+        $throttle->failed();
 
         throw ValidationException::withMessages([
             'login' => 'Tên đăng nhập, số điện thoại, email hoặc mật khẩu không đúng.',
         ]);
-    }
-
-    /**
-     * Chặn dò mật khẩu: tối đa 5 lần sai liên tiếp.
-     *
-     * @throws ValidationException
-     */
-    public function ensureIsNotRateLimited(): void
-    {
-        if (! RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
-            return;
-        }
-
-        event(new Lockout($this));
-
-        $seconds = RateLimiter::availableIn($this->throttleKey());
-
-        throw ValidationException::withMessages([
-            'login' => "Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau {$seconds} giây.",
-        ]);
-    }
-
-    public function throttleKey(): string
-    {
-        return Str::transliterate(Str::lower($this->string('login')->toString()).'|'.$this->ip());
     }
 }

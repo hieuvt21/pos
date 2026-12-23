@@ -4,17 +4,20 @@ namespace App\Modules\Core\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
 
 class HomeController extends Controller
 {
-    /** Vào app: chưa đăng nhập -> trang đăng nhập, đã đăng nhập -> trang chủ của tài khoản. */
-    public function __invoke(Request $request): RedirectResponse
+    /** Vào app: chưa đăng nhập -> trang đăng nhập, đã đăng nhập -> trang chủ của tài khoản (khách -> trang khách hàng). */
+    public function __invoke(): RedirectResponse
     {
-        $user = $request->user();
+        $user = Auth::guard('web')->user();
 
-        return $user
-            ? redirect()->route($user->homeRoute())
-            : redirect()->route('login');
+        if ($user) {
+            return redirect()->route($user->homeRoute());
+        }
+
+        return redirect()->route(Route::has('portal.home') && Auth::guard('customer')->check() ? 'portal.home' : 'login');
     }
 }

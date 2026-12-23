@@ -9,10 +9,11 @@ return [
     'permissions' => [
         'customers' => [
             'label' => 'Khách hàng',
-            'actions' => ['view' => 'Xem', 'create' => 'Thêm', 'update' => 'Sửa', 'delete' => 'Xóa', 'import' => 'Nhập/xuất Excel', 'debt' => 'Thu công nợ'],
+            'actions' => ['view' => 'Xem', 'create' => 'Thêm', 'update' => 'Sửa', 'delete' => 'Xóa', 'import' => 'Nhập/xuất Excel', 'debt' => 'Thu công nợ', 'login' => 'Cấp đăng nhập, đặt lại mật khẩu cho khách'],
         ],
     ],
 
+    // `customers.login` không cho vai trò nào mặc định: chỉ quản trị viên, muốn giao thêm thì tick ở Vai trò & quyền
     'default_roles' => [
         'manager' => ['customers.view', 'customers.create', 'customers.update', 'customers.delete', 'customers.import', 'customers.debt'],
         'cashier' => ['customers.view', 'customers.create', 'customers.update', 'customers.debt'],

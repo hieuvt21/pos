@@ -284,6 +284,7 @@ body { background: transparent; color: var(--app-text); }
 .app-btnrow { display: flex; flex-wrap: wrap; gap: var(--app-gap-btn); }
 /* Tiêu đề hộp thoại dài (điện thoại) không chạm nút đóng */
 .p-dialog-header { gap: var(--app-gap-sm); }
+.p-confirmdialog { max-width: 32rem; } /* câu hỏi dài thì xuống dòng, không kéo hộp ra hết màn hình */
 /* Hộp thoại xác nhận: đoạn chữ không dính vào đoạn sau hoặc hàng nút (độ ưu tiên 0, lớp riêng của module vẫn thắng) */
 :where(.p-dialog-content > p:not(:last-child)) { margin-bottom: var(--app-gap-sm); }
 
@@ -320,6 +321,8 @@ body { background: transparent; color: var(--app-text); }
 
 /* ---- Người dùng: avatar ---- */
 .user-cell { display: flex; align-items: center; gap: 0.65rem; }
+.u-temp { display: block; color: var(--app-muted); font-size: 0.8rem; }
+.u-temp.is-late { color: #b45309; }
 .avatar-picker { margin-bottom: 1rem; }
 .avatar-current { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.75rem; }
 .avatar-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }

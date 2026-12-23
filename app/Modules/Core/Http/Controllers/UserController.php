@@ -5,7 +5,9 @@ namespace App\Modules\Core\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Core\Http\Controllers\Concerns\ManagesIdentity;
+use App\Modules\Core\Support\LoginStamp;
 use App\Modules\Core\Support\PasswordGate;
+use App\Modules\Core\Support\TempPassword;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,12 +40,14 @@ class UserController extends Controller
                 'avatar_url' => $u->avatar_url,
                 'role' => $u->roles->first()?->name,
                 'created_at' => $u->created_at?->format('d/m/Y'),
+                'temp' => TempPassword::state($u), // đang dùng mật khẩu tạm, hết hạn lúc nào
             ]);
 
         return Inertia::render('Users/Index', [
             'users' => $users,
             'roles' => Role::orderBy('id')->pluck('name'),
             'avatarPresets' => User::avatarPresets(),
+            'tempPassword' => TempPassword::props(),
         ]);
     }
 
@@ -114,9 +118,11 @@ class UserController extends Controller
         ]);
         if (! empty($data['password'])) {
             $user->password = $data['password'];
-            // Quản trị viên đặt lại mật khẩu cho người khác -> bắt đổi lại ở lần đăng nhập sau
+            TempPassword::clear($user);
+            // Quản trị viên đặt lại mật khẩu cho người khác -> thoát mọi máy, bắt đổi lại ở lần đăng nhập sau
             if (! $user->is($request->user())) {
                 $user->must_change_password = true;
+                LoginStamp::rotate($user);
             }
         }
         $user->save();
@@ -124,6 +130,19 @@ class UserController extends Controller
         $user->syncRoles([$data['role']]);
 
         return redirect()->route('users.index')->with('success', 'Đã cập nhật người dùng.');
+    }
+
+    /** Đặt lại mật khẩu về 123456 (dùng được 24 giờ, đăng nhập xong phải đổi), mọi máy của người này bị thoát. Route hỏi mật khẩu trước. */
+    public function resetPassword(Request $request, User $user): RedirectResponse
+    {
+        if ($user->is($request->user())) {
+            return back()->with('error', 'Mật khẩu của bạn thì đổi ở trang Hồ sơ cá nhân.');
+        }
+        $this->guardAdmin($request, '', $user);
+
+        TempPassword::issue($user);
+
+        return back()->with('success', 'Đã đặt lại mật khẩu của '.$user->name.'.');
     }
 
     public function destroy(Request $request, User $user): RedirectResponse
