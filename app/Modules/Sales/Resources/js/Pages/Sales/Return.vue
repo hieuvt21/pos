@@ -7,7 +7,7 @@ import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useMoney } from '@/composables/useMoney';
-import { xsrfFetch } from '@/utils/xsrfFetch';
+import { postJson } from './pos';
 import './sales.css';
 
 const props = defineProps({
@@ -32,21 +32,6 @@ const busy = ref(false);
 const picked = computed(() => props.items.filter((i) => (qty[i.id] || 0) > 0).map((i) => ({ line_id: i.id, quantity: qty[i.id] })));
 const methodOptions = computed(() => props.paymentMethods.map((m) => ({ value: m.value, label: m.label })));
 
-async function postJson(url, body) {
-    const res = await xsrfFetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-        credentials: 'same-origin',
-        body: JSON.stringify(body),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-        const first = data.errors ? Object.values(data.errors)[0] : null;
-        throw new Error((Array.isArray(first) ? first[0] : first) || data.message || 'Không tính được tiền hoàn.');
-    }
-    return data;
-}
-
 let timer = null;
 let seq = 0;
 watch(
@@ -66,7 +51,7 @@ watch(
             } catch (e) {
                 if (mine === seq) {
                     preview.value = null;
-                    error.value = e.message;
+                    error.value = Object.values(e.errors ?? {})[0] || 'Không tính được tiền hoàn.';
                 }
             }
         }, 250);
@@ -75,7 +60,7 @@ watch(
 );
 onBeforeUnmount(() => clearTimeout(timer));
 
-const returnAll = () => props.items.forEach((i) => (qty[i.id] = i.remaining));
+const returnAll = () => props.items.filter((i) => i.returnable).forEach((i) => (qty[i.id] = i.remaining)); // combo, liệu trình không trả ở đây
 
 const submit = () => {
     if (busy.value || !picked.value.length) return;

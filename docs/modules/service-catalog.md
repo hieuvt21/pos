@@ -108,7 +108,7 @@ Chọn hoa hồng theo giá lẻ của dịch vụ (quyết định #22) để d
 - `categoriesOf($ids)`: `[service_id => {id, name}]` danh mục của dịch vụ, cho báo cáo danh mục bán chạy.
 
 Gói (cho Bước B và Bán hàng):
-- `findPackage($id)`: một combo / liệu trình, kể cả đã xóa mềm. Null nếu không có.
+- `findPackage($id)`: một combo / liệu trình, kể cả đã xóa mềm. Null nếu không có. Nhiều cái một lần: `packages($ids)`; dịch vụ đang bán: `sellables($ids)` (đều theo id, thiếu thì không có trong kết quả).
 - `packageTypes($ids)`: id mẫu → `combo` | `course`; `packageIds($type)`: mọi mẫu của một loại (cả hai kể cả đã xóa mềm).
 - `searchPackages($query = '', $type = null, $onlyActive = true, $limit = 30)`: tìm theo tên/mã; `$type` = `combo` | `course` | null (cả hai).
 - `packageArray(ServicePackage $p)`: mảng thuần `id, code, type, name, category_id, category, price, validity_days, validity_months, validity_label` ("1 tháng" / "30 ngày" / null), `warranty_days, warranty_months, warranty_label, remind_after_days, remind_after_months, remind_label, sale_commission_type, sale_commission_value, sale_commission, usage_commission_mode, usage_commission_type, usage_commission_value, note, is_active, retail_total, items[]`. Mỗi dòng `items[]`: `service_id, service_code, service_name, service_price, service_active, quantity, commission_type, commission_value, commission` (hoa hồng người thực hiện cho **một lần** dùng, đã áp dụng định mức chung nếu có). `retail_total` là null khi có dòng không giới hạn số lần.

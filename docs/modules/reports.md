@@ -51,7 +51,7 @@ Khóa `reports.store.{from}.{to}.{kỳ}.{có giá vốn}`; 2 phút nếu kỳ c�
 Tên route giữ `dashboard` vì Core chuyển hướng về đây sau đăng nhập / đổi mật khẩu (`User::homeRoute`, `PasswordController`).
 
 ## Giao diện
-- Biểu đồ: `primevue/chart` (tự tải `chart.js/auto` thành file riêng, chỉ tải ở trang này). Cột = doanh thu thuần, đường = lãi gộp; chú thích viết bằng HTML ở đầu thẻ; nhiều mốc thì biểu đồ rộng hơn màn hình, cuộn ngang và cuộn sẵn về mốc gần nhất.
+- Biểu đồ: `primevue/chart` (tự tải chart.js thành file riêng, chỉ tải ở trang này; `vite.config.js` trỏ `chart.js/auto` về `resources/js/utils/chart.js` để chỉ gói phần đang dùng). Cột = doanh thu thuần, đường = lãi gộp; chú thích viết bằng HTML ở đầu thẻ; nhiều mốc thì biểu đồ rộng hơn màn hình, cuộn ngang và cuộn sẵn về mốc gần nhất.
 - Lưới 3 cột (biểu đồ chiếm 2 cột × 2 hàng), 2 cột ở ≤ 1023px, 1 cột ở ≤ 767px; thẻ số liệu 2 cột trên điện thoại (thẻ lẻ cuối chiếm cả hàng); nút chọn kỳ cuộn ngang và tự đưa nút đang chọn vào tầm nhìn; bảng nhân viên cuộn ngang.
 - Mọi cách tính giải thích bằng `HelpTip`.
 

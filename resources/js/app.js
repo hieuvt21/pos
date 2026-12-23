@@ -59,10 +59,12 @@ const Pos = definePreset(Aura, {
  * Tên trang = phần sau "Pages/", ví dụ Inertia::render('Users/Index')
  * -> app/Modules/Core/Resources/js/Pages/Users/Index.vue
  * Tên trang phải duy nhất giữa các module.
+ * Partials, pet là mảnh của trang, không phải trang: loại ra để không bị tách thành nhiều file nhỏ (mỗi trang tải ít file hơn).
  */
 const pages = import.meta.glob([
     './Pages/**/*.vue',
     '../../app/Modules/*/Resources/js/Pages/**/*.vue',
+    '!../../app/Modules/*/Resources/js/Pages/**/{Partials,pet}/**',
 ]);
 
 const pageMap = Object.fromEntries(

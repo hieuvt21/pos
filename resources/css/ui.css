@@ -316,7 +316,7 @@ body { background: transparent; color: var(--app-text); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .app-rail, .app-aside, .app-label, .app-link, .app-link i, .dash-tile { transition: none !important; }
+    .app-rail, .app-aside, .app-label, .app-link, .app-link i { transition: none !important; }
 }
 
 /* ---- Người dùng: avatar ---- */

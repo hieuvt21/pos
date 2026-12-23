@@ -15,7 +15,8 @@ const props = defineProps({
 const { money } = useMoney();
 
 const onPage = (e) => router.get(route('portal.purchases'), { page: e.page + 1 }, { preserveState: true });
-const qty = (n) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 }).format(n);
+const qtyFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
+const qty = (n) => qtyFormat.format(n);
 
 /* ---------- Chi tiết hóa đơn (tải khi bấm) ---------- */
 const open = ref(false);

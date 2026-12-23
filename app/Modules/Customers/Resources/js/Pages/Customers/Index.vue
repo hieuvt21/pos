@@ -461,7 +461,6 @@ function openDetail(c) {
 @media (max-width: 1023px) {
     .cu-hide-md { display: none !important; }
 }
-.req { margin-left: 0.15rem; color: #dc2626; font-weight: 700; }
 .cu-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: inherit; text-align: left; cursor: pointer; }
 .cu-link:hover { color: var(--app-primary); text-decoration: underline; }
 .cu-link:focus-visible { outline: 2px solid var(--app-primary); outline-offset: 2px; border-radius: 0.3rem; }
@@ -507,8 +506,6 @@ function openDetail(c) {
 .cu-scope:hover { background: color-mix(in srgb, var(--app-primary) 22%, transparent); }
 .cu-scope:focus-visible { outline: 2px solid var(--app-primary); outline-offset: 2px; }
 /* Cột số tiền: tiêu đề và nội dung cùng căn phải */
-.cu-col-right { text-align: right !important; }
-.cu-col-right .p-datatable-column-header-content { justify-content: flex-end; }
 .cu-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--app-gap-xs); }
 .cu-name { margin: 0 0 0.1rem; font-size: 1.05rem; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .cu-line { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0; font-size: 0.88rem; line-height: 1.35; overflow-wrap: anywhere; }

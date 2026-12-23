@@ -94,7 +94,7 @@ Sản phẩm dựng từ linh kiện, khai báo ở trang Sản phẩm (xem `doc
 ## API công khai
 `SaleService::quote(array, options)`, `checkout(array, actorId, options)`, `detail(Sale)`. S2 thêm `refund`, `forCustomer`.
 
-`Services\SaleSearch` (trang Hóa đơn, chỉ đọc): `static normalize(array $input, ?CarbonImmutable $now)` (tham số địa chỉ trang → bộ lọc; `period` null = mọi ngày), `query($f)` (Builder hóa đơn, chưa sắp xếp), `summary($f)` {count, total, paid, debt, returned}, `list($f, $perPage)` (phân trang, dòng gọn cho danh sách), `items($f, $withProfit)` (mặt hàng đã bán: qty, invoices, revenue, profit; đã trừ hàng trả), `itemOptions($term)` (mặt hàng đã từng bán, lấy từ `sale_lines`), `itemName($item)`, `static methodOptions()`.
+`Services\SaleSearch` (trang Hóa đơn, chỉ đọc): `static normalize(array $input, ?CarbonImmutable $now)` (tham số địa chỉ trang → bộ lọc; `period` null = mọi ngày), `query($f)` (Builder hóa đơn, chưa sắp xếp), `summary($f)` {count, total, paid, debt, returned}, `list($f, $perPage)` (phân trang, dòng gọn cho danh sách), `items($f, $withProfit)` (mặt hàng đã bán: qty, invoices, revenue, profit; đã trừ hàng trả), `itemOptions($term)` (mặt hàng đã từng bán, lấy từ `sale_lines`), `itemName($item)`.
 
 Route JSON: `sales.lookup` (`/sales/lookup?kind=customer|item&q=`, gợi ý cho ô lọc), `sales.preview` (`/sales/{id}/preview`: {sale, returns, can_return}). Cả hai cần `sales.view`, giới hạn 120 lần/phút.
 

@@ -24,6 +24,8 @@ export default defineConfig({
         alias: {
             '@': fileURLToPath(new URL('./resources/js', import.meta.url)),
             '@modules': fileURLToPath(new URL('./app/Modules', import.meta.url)),
+            // primevue/chart nạp cả bộ chart.js; chỉ lấy phần đang dùng
+            'chart.js/auto': fileURLToPath(new URL('./resources/js/utils/chart.js', import.meta.url)),
         },
     },
     server: {

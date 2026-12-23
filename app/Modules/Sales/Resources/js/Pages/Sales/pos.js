@@ -47,7 +47,8 @@ export const writeStore = (key, value) => {
     }
 };
 
-export const fmtQty = (n) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 }).format(n);
+const qtyFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
+export const fmtQty = (n) => qtyFormat.format(n);
 
 /* ---------- Gọi server ---------- */
 export async function getJson(url) {
