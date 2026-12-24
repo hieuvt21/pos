@@ -450,5 +450,6 @@ Attendance (Chấm công) -> chỉ Core (Setting, StaffDirectory, Notifier, Xlsx
 - Hàm helper khai thẳng trong file test Pest là hàm toàn cục: trùng tên với file khác (ví dụ `pgUser`) thì cả bộ test chết ngay khi nạp. Đặt tiền tố riêng theo file.
 - `Schema::getTables()` không truyền tên database sẽ liệt kê bảng của **mọi** database trên máy chủ MySQL: không dùng để chọn bảng cần xóa (xem `AppTables`).
 - Lỗi validate của server (`form.errors.x`) không tự mất khi người dùng sửa ô: ô nào có thể bị server báo lỗi thì `clearErrors` khi giá trị đổi, kẻo lỗi cũ còn treo dù đã nhập đúng.
+- 24/12/2026: lịch sử `main` đã viết lại; **không merge / push từ mã commit trước `f01a05f`**.
 
 - **Sales S2+S3 (2026-11-28):** trả hàng (`sales.return`, hoàn kho, trừ nợ, giảm chi tiêu) và bán gói trong giỏ POS (`sale_lines.customer_package_id`, `customer_packages.sale_id`). Chi tiết: `docs/modules/sales.md`. Chưa chạy migrate/test trong môi trường này.
