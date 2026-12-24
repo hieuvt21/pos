@@ -169,6 +169,7 @@ Dùng chung cho nhân viên (`users`) và khách (`customers`):
 - 22/12/2026 (theo chị Ngọc): Sao lưu, Dữ liệu mẫu, Xóa dữ liệu chuyển sang trang riêng **Hệ thống → Dữ liệu** (quyết định #126); Cài đặt app còn cài app + bộ nhớ đệm, vẫn mở cho mọi người.
 - 22/12/2026 (theo chị Ngọc): **Dữ liệu mẫu** (tạo khi web trống, xóa bằng một nút) và **hỏi mật khẩu trước thao tác quan trọng** (xem 2 mục riêng ở trên). Phần tạo dữ liệu của `pos:demo` chuyển sang `App\Support\DemoData` + `DemoAttendance` (thêm chấm công mẫu). Test mới `DemoDataTest.php` (7 ca), `PasswordGateTest.php` (6 ca); helper `passwordConfirmed()` trong `tests/Pest.php` cho test gọi route cần mật khẩu.
 - 24/12/2026 (theo Ngọc, quyết định #143): **thanh bên tự ẩn**: `composables/useAutoHideAside.js` quyết định lúc mở / thu (lớp `is-open` trong `AppShell.vue`), thay `:hover` / `:focus-within`; số thông báo lúc thu gọn là huy hiệu ở góc biểu tượng. Máy tính bảng ngang: chạm logo để mở thanh.
+- 24/12/2026 (theo Ngọc, quyết định #143): thanh bên mở / thu thì các mục **giữ nguyên vị trí dọc**: `.app-group-label` lúc gọn vẫn giữ chiều cao (chữ trong suốt, vẽ vạch kẻ ở giữa), trước đây co còn 1px làm mục cuối lệch tới 73px.
 
 ## Loại cửa hàng và công tắc tính năng (18/12/2026, đợt 18)
 Tab **Loại cửa hàng** trong Thiết lập cửa hàng, chỉ vai trò `admin` (Gate `features.manage`, route `PUT /store/features` = `store.features`).
