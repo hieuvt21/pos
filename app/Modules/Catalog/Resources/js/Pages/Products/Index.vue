@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
@@ -11,14 +11,12 @@ import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Popover from 'primevue/popover';
 import Select from 'primevue/select';
-import SelectButton from 'primevue/selectbutton';
 import Tag from 'primevue/tag';
 import Textarea from 'primevue/textarea';
 import { useConfirm } from 'primevue/useconfirm';
 import AppDialog from '@/Components/AppDialog.vue';
 import CommissionField from '@/Components/CommissionField.vue';
 import FieldStatus from '@/Components/FieldStatus.vue';
-import AssemblyEditor from './Partials/AssemblyEditor.vue';
 import ProductDetail from './Partials/ProductDetail.vue';
 import ImageInput from '@/Components/ImageInput.vue';
 import AppPaginator from '@/Components/AppPaginator.vue';
@@ -31,9 +29,12 @@ import { useMoney } from '@/composables/useMoney';
 import { useUniqueCheck } from '@/composables/useUniqueCheck';
 import FieldLabel from '@/Components/FieldLabel.vue';
 import HelpTip from '@/Components/HelpTip.vue';
-import { hasPriceRange } from '@/utils/assembly';
+import { hasPriceRange, recipeText } from '@/utils/assembly';
 
+/** Dùng cho hai trang: Sản phẩm và Sản phẩm ghép (`assembled`), khác nhau ở cột danh sách, phần Cấu tạo trong form, route và quyền. */
 const props = defineProps({
+    assembled: { type: Boolean, default: false },
+    source: { type: Object, default: null }, // sản phẩm thường đang được chuyển thành sản phẩm ghép
     products: { type: Object, required: true },
     filters: { type: Object, default: () => ({ search: '', category: null, status: null }) },
     categories: { type: Array, default: () => [] },
@@ -42,6 +43,14 @@ const props = defineProps({
     canCost: { type: Boolean, default: false },
 });
 
+// Chỉ trang Sản phẩm ghép mới tải phần khai cấu tạo; tải sẵn để mở form là có ngay
+const loadEditor = () => import('./Partials/AssemblyEditor.vue');
+const AssemblyEditor = defineAsyncComponent(loadEditor);
+if (props.assembled) loadEditor();
+
+const group = props.assembled ? 'assembled_products' : 'products'; // tiền tố route, cũng là nhóm quyền
+const noun = props.assembled ? 'sản phẩm ghép' : 'sản phẩm';
+const title = props.assembled ? 'Sản phẩm ghép' : 'Sản phẩm';
 const { can } = usePermission();
 const { on } = useFeatures();
 const { money, config } = useMoney();
@@ -68,7 +77,7 @@ const statusOptions = [
 
 const visit = (extra = {}) =>
     router.get(
-        route('products.index'),
+        route(`${group}.index`),
         {
             search: search.value || undefined,
             category: categoryFilter.value !== ALL ? categoryFilter.value : undefined,
@@ -114,7 +123,7 @@ onMounted(() => {
 const first = computed(() => (props.products.current_page - 1) * props.products.per_page);
 
 /* ---------- Danh sách / thẻ (nhớ lựa chọn từng trang; điện thoại luôn là thẻ) ---------- */
-const { view, canSwitch, showTable } = useListView('products');
+const { view, canSwitch, showTable } = useListView(group);
 
 /* ---------- Form thêm / sửa ---------- */
 const dialog = ref(false);
@@ -135,8 +144,7 @@ const form = useForm({
     retail_price: null, // giá bán lẻ (bảng giá mặc định)
     qty_pricing: false, // bật "Giá theo số lượng"
     tiers: {}, // { [price_list_id]: { min_qty, price } } cho các bảng giá khác
-    is_assembled: false, // sản phẩm ghép: trừ kho theo linh kiện khai trong `assembly`
-    assembly: null,
+    assembly: null, // cấu tạo của sản phẩm ghép
     track_stock: false,
     min_stock: null,
     cost_price: null,
@@ -175,7 +183,11 @@ function onCommissionType(type) {
 const tierLists = computed(() => props.priceLists.filter((l) => l.is_active && !l.is_default));
 const categoryOptions = computed(() => props.categories.filter((c) => c.is_active || c.id === form.category_id));
 const unitOptions = computed(() => props.units.filter((u) => u.is_active || u.id === form.unit_id));
-const defaultUnitId = computed(() => props.units.find((u) => u.is_default && u.is_active)?.id ?? null);
+// Đơn vị chọn sẵn khi thêm: đơn vị mặc định; sản phẩm ghép thì ưu tiên "Bộ" nếu cửa hàng có
+const defaultUnitId = computed(() => {
+    const units = props.units.filter((u) => u.is_active);
+    return ((props.assembled && units.find((u) => u.name.toLowerCase() === 'bộ')) || units.find((u) => u.is_default))?.id ?? null;
+});
 const unitAllowsDecimal = computed(() => !!props.units.find((u) => u.id === form.unit_id)?.allow_decimal);
 const unitName = computed(() => props.units.find((u) => u.id === form.unit_id)?.name ?? 'đơn vị tính');
 const fractionDigits = computed(() => Number(config.value.decimals) || 0);
@@ -185,7 +197,7 @@ const err = (key) => form.errors[key];
 const checkOptions = (key) => ({
     ignoreId: () => editing.value?.id ?? null,
     original: () => editing.value?.[key] ?? null,
-    url: () => route('products.check'),
+    url: () => route(`${group}.check`),
 });
 const codeCheck = useUniqueCheck('code', () => form.code, checkOptions('code'));
 const barcodeCheck = useUniqueCheck('barcode', () => form.barcode, checkOptions('barcode'));
@@ -195,15 +207,10 @@ const hasConflict = computed(() => [nameCheck, codeCheck, barcodeCheck].some((c)
 // Xóa lỗi cũ của ô vừa sửa
 ['code', 'name', 'barcode', 'tax_rate', 'category_id', 'unit_id'].forEach((f) => watch(() => form[f], () => form.clearErrors(f)));
 
-// Loại sản phẩm: chuyển qua lại không mất phần đã khai, bấm Lưu mới ghi
-const KINDS = [
-    { value: false, label: 'Sản phẩm thường', icon: 'pi pi-box' },
-    { value: true, label: 'Sản phẩm ghép', icon: 'pi pi-objects-column' },
-];
 const copy = (value) => JSON.parse(JSON.stringify(value));
 const emptyAssembly = () => ({ components: [], groups: [] });
 watch(
-    () => [form.is_assembled, form.assembly],
+    () => form.assembly,
     () => {
         const old = Object.keys(form.errors).filter((k) => k === 'is_assembled' || k.startsWith('assembly'));
         if (old.length) form.clearErrors(...old);
@@ -253,7 +260,6 @@ function fillCommon(p) {
     form.description = p.description ?? '';
     form.is_active = p.is_active;
     form.qty_pricing = p.qty_pricing;
-    form.is_assembled = p.is_assembled;
     form.assembly = p.assembly ? copy({ components: p.assembly.components, groups: p.assembly.groups }) : emptyAssembly();
     form.track_stock = p.track_stock;
     form.min_stock = p.min_stock ? Number(p.min_stock) : null;
@@ -305,8 +311,7 @@ function submit() {
             description: data.description,
             is_active: data.is_active,
             qty_pricing: data.qty_pricing,
-            is_assembled: data.is_assembled,
-            ...(data.is_assembled ? { assembly: JSON.stringify(slimAssembly(data.assembly)) } : {}), // chuỗi JSON: form nhiều dòng không vượt giới hạn số ô của PHP
+            ...(props.assembled ? { assembly: JSON.stringify(slimAssembly(data.assembly)) } : {}), // chuỗi JSON: form nhiều dòng không vượt giới hạn số ô của PHP
             track_stock: data.track_stock,
             min_stock: data.track_stock ? (data.min_stock ?? 0) : 0,
             cost_price: data.cost_price ?? 0,
@@ -338,16 +343,16 @@ function submit() {
     };
 
     if (editing.value) {
-        form.post(route('products.update', editing.value.id), options);
+        form.post(route(`${group}.update`, editing.value.id), options);
     } else {
-        form.post(route('products.store'), options);
+        form.post(route(`${group}.store`), options);
     }
 }
 
 function remove(p) {
     confirm.require({
-        header: 'Xóa sản phẩm',
-        message: `Xóa sản phẩm "${p.name}"? Thao tác này không thể hoàn tác.`,
+        header: `Xóa ${noun}`,
+        message: `Xóa ${noun} "${p.name}"? Thao tác này không thể hoàn tác.`,
         icon: 'pi pi-exclamation-triangle',
         rejectLabel: 'Hủy',
         acceptLabel: 'Xóa',
@@ -355,7 +360,7 @@ function remove(p) {
         acceptProps: { severity: 'danger' },
         accept: () => {
             detailOpen.value = false;
-            router.delete(route('products.destroy', p.id), { preserveScroll: true });
+            router.delete(route(`${group}.destroy`, p.id), { preserveScroll: true });
         },
     });
 }
@@ -368,7 +373,17 @@ function openDetail(p) {
     detailId.value = p.id;
     detailOpen.value = true;
 }
-const toggleActive = (p) => router.patch(route('products.toggle', p.id), {}, { preserveScroll: true });
+const toggleActive = (p) => router.patch(route(`${group}.toggle`, p.id), {}, { preserveScroll: true });
+
+// Chuyển sản phẩm thường thành sản phẩm ghép: mở form ở trang Sản phẩm ghép với dữ liệu sẵn có
+const canConvert = computed(() => !props.assembled && on('assembled') && can('products.update') && can('assembled_products.update'));
+const convert = (p) => router.get(route('assembled_products.index'), { from: p.id });
+const converting = computed(() => props.assembled && !!editing.value && !editing.value.is_assembled);
+onMounted(() => {
+    if (!props.source) return;
+    openEdit(props.source);
+    router.replace({ url: route('assembled_products.index'), preserveState: true, preserveScroll: true }); // tải lại trang không mở form lần nữa
+});
 
 // Sao chép: mở form thêm mới với dữ liệu của sản phẩm này; mã, mã vạch, ảnh để trống
 function duplicate(p) {
@@ -404,10 +419,18 @@ function showPrices(event, p) {
 const retailPrice = (p) => (defaultList.value ? p.prices.find((x) => x.price_list_id === defaultList.value.id)?.price ?? null : null);
 const hasOtherPrices = (p) => p.prices.some((x) => x.price_list_id !== defaultList.value?.id && Number(x.price) > 0);
 const qtyText = (n) => Number(n ?? 0).toLocaleString('vi-VN');
-const stockText = (p) => {
-    if (p.is_assembled) return p.assembly?.buildable === null ? 'Ghép từ linh kiện' : `Ghép được ${qtyText(p.assembly?.buildable)} ${p.unit || 'bộ'}`;
-    return p.track_stock ? qtyText(p.stock) : '-';
+const stockText = (p) => (p.track_stock ? qtyText(p.stock) : '-');
+// Số bộ còn ghép được theo tồn linh kiện; null = linh kiện không quản lý tồn
+const setsText = (p) => {
+    const n = p.assembly.buildable;
+    if (n === null) return 'Không giới hạn';
+    return n > 0 ? `${qtyText(n)} ${p.unit || 'bộ'}` : 'Thiếu linh kiện';
 };
+const emptyText = computed(() =>
+    props.assembled && !props.filters.search && !props.filters.category && !props.filters.status
+        ? 'Chưa có sản phẩm ghép nào. Thêm sản phẩm đầu tiên để khai linh kiện và các lựa chọn.'
+        : `Chưa có ${noun} nào khớp với tìm kiếm.`,
+);
 // Giá sản phẩm ghép thay đổi theo lựa chọn: hiện giá thấp nhất
 const priceText = (p) => {
     const price = retailPrice(p);
@@ -415,18 +438,18 @@ const priceText = (p) => {
     if (!p.assembly) return money(price);
     return `${hasPriceRange(p.assembly) ? 'Từ ' : ''}${money(Number(price) + p.assembly.min_extra)}`;
 };
-const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ');
+const subline = (p) => [p.code, p.category, props.assembled ? null : p.unit].filter(Boolean).join(' · ');
 </script>
 
 <template>
-    <Head title="Sản phẩm" />
+    <Head :title="title" />
 
-    <AppLayout title="Sản phẩm">
+    <AppLayout :title="title">
         <div class="app-panel app-fill">
-            <div class="app-toolbar">
+            <div class="app-toolbar pr-toolbar">
                 <IconField class="app-search">
                     <InputIcon class="pi pi-search" />
-                    <InputText v-model="search" placeholder="Tìm theo tên, mã hoặc mã vạch" aria-label="Tìm sản phẩm" fluid />
+                    <InputText v-model="search" placeholder="Tìm theo tên, mã hoặc mã vạch" :aria-label="`Tìm ${noun}`" fluid />
                 </IconField>
                 <Select
                     v-model="categoryFilter"
@@ -445,7 +468,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                     class="pr-filter"
                 />
                 <ViewSwitch v-if="canSwitch" v-model="view" />
-                <Button v-if="can('products.create')" label="Thêm sản phẩm" icon="pi pi-plus" @click="openCreate" />
+                <Button v-if="can(`${group}.create`)" :label="`Thêm ${noun}`" icon="pi pi-plus" @click="openCreate" />
             </div>
 
             <DataTable
@@ -454,7 +477,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                 dataKey="id"
                 lazy
             >
-                <template #empty>Chưa có sản phẩm nào khớp với tìm kiếm.</template>
+                <template #empty>{{ emptyText }}</template>
 
                 <Column field="name" header="Sản phẩm" style="min-width: 15rem">
                     <template #body="{ data }">
@@ -463,20 +486,26 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                             <span v-else class="pr-thumb pr-thumb--empty pi pi-image" aria-hidden="true" />
                             <div class="pr-name-text">
                                 <button type="button" class="pr-link" @click="openDetail(data)">{{ data.name }}</button>
-                                <small v-if="data.is_assembled" class="pr-kit"><i class="pi pi-objects-column" aria-hidden="true" />Sản phẩm ghép</small>
-                                <small class="pr-sub">{{ subline(data) }}</small>
+                                <small class="pr-sub" :class="{ 'is-shown': assembled }">{{ subline(data) }}</small>
+                                <small v-if="assembled" class="pr-recipe-sub">{{ recipeText(data.assembly) }}</small>
                             </div>
                         </div>
                     </template>
                 </Column>
-                <Column field="code" header="Mã" headerClass="pr-hide-md" bodyClass="pr-hide-md pr-nowrap" />
-                <Column field="barcode" header="Mã vạch" headerClass="pr-hide-md" bodyClass="pr-hide-md">
+                <Column v-if="!assembled" field="code" header="Mã" headerClass="pr-hide-md" bodyClass="pr-hide-md pr-nowrap" />
+                <Column v-if="!assembled" field="barcode" header="Mã vạch" headerClass="pr-hide-md" bodyClass="pr-hide-md">
                     <template #body="{ data }">{{ data.barcode || '—' }}</template>
                 </Column>
-                <Column field="category" header="Danh mục" headerClass="pr-hide-md" bodyClass="pr-hide-md">
+                <Column v-if="!assembled" field="category" header="Danh mục" headerClass="pr-hide-md" bodyClass="pr-hide-md">
                     <template #body="{ data }">{{ data.category || '—' }}</template>
                 </Column>
-                <Column field="unit" header="Đơn vị" headerClass="pr-hide-md" bodyClass="pr-hide-md">
+                <Column v-if="assembled" header="Cấu tạo" headerClass="pr-recipe-col" bodyClass="pr-recipe-col" style="min-width: 15rem">
+                    <template #body="{ data }"><span class="pr-recipe">{{ recipeText(data.assembly) }}</span></template>
+                </Column>
+                <Column v-if="assembled" header="Ghép được" bodyClass="pr-nowrap" style="width: 9rem">
+                    <template #body="{ data }"><span :class="{ 'pr-short': data.assembly.buildable === 0 }">{{ setsText(data) }}</span></template>
+                </Column>
+                <Column v-if="!assembled" field="unit" header="Đơn vị" headerClass="pr-hide-md" bodyClass="pr-hide-md">
                     <template #body="{ data }">{{ data.unit || '—' }}</template>
                 </Column>
                 <Column header="Giá bán" headerClass="pr-col-right pr-price-head" bodyClass="pr-col-right">
@@ -496,7 +525,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                         </div>
                     </template>
                 </Column>
-                <Column field="description" header="Ghi chú" headerClass="pr-hide-lg" bodyClass="pr-hide-lg" style="max-width: 14rem">
+                <Column v-if="!assembled" field="description" header="Ghi chú" headerClass="pr-hide-lg" bodyClass="pr-hide-lg" style="max-width: 14rem">
                     <template #body="{ data }">
                         <span v-if="data.description" class="pr-note-cell" :title="data.description">{{ data.description }}</span>
                         <span v-else>—</span>
@@ -510,8 +539,8 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                 <Column header="" style="width: 7rem">
                     <template #body="{ data }">
                         <div class="pr-actions">
-                            <Button v-if="can('products.update')" icon="pi pi-pencil" text rounded severity="secondary" aria-label="Sửa" @click="openEdit(data)" />
-                            <Button v-if="can('products.delete')" icon="pi pi-trash" text rounded severity="danger" aria-label="Xóa" @click="remove(data)" />
+                            <Button v-if="can(`${group}.update`)" icon="pi pi-pencil" text rounded severity="secondary" aria-label="Sửa" @click="openEdit(data)" />
+                            <Button v-if="can(`${group}.delete`)" icon="pi pi-trash" text rounded severity="danger" aria-label="Xóa" @click="remove(data)" />
                         </div>
                     </template>
                 </Column>
@@ -523,9 +552,9 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                     <article v-for="p in products.data" :key="p.id" class="pr-card" @click="openDetail(p)">
                         <header class="pr-top">
                             <span class="pr-code">{{ p.code }}</span>
-                            <div v-if="can('products.update') || can('products.delete')" class="pr-actions">
-                                <Button v-if="can('products.update')" icon="pi pi-pencil" text rounded size="small" severity="secondary" :aria-label="`Sửa ${p.name}`" @click.stop="openEdit(p)" />
-                                <Button v-if="can('products.delete')" icon="pi pi-trash" text rounded size="small" severity="danger" :aria-label="`Xóa ${p.name}`" @click.stop="remove(p)" />
+                            <div v-if="can(`${group}.update`) || can(`${group}.delete`)" class="pr-actions">
+                                <Button v-if="can(`${group}.update`)" icon="pi pi-pencil" text rounded size="small" severity="secondary" :aria-label="`Sửa ${p.name}`" @click.stop="openEdit(p)" />
+                                <Button v-if="can(`${group}.delete`)" icon="pi pi-trash" text rounded size="small" severity="danger" :aria-label="`Xóa ${p.name}`" @click.stop="remove(p)" />
                             </div>
                         </header>
 
@@ -543,10 +572,15 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                             </div>
                             <div class="pr-lines">
                                 <h3 class="pr-card-name"><button type="button" class="pr-link" @click.stop="openDetail(p)">{{ p.name }}</button></h3>
-                                <p v-if="p.is_assembled" class="pr-line pr-kit"><i class="pi pi-objects-column" aria-hidden="true" /><span>Sản phẩm ghép</span></p>
                                 <p class="pr-line"><i class="pi pi-tag" aria-hidden="true" /><span class="sr-only">Danh mục:</span><span>{{ p.category || '-' }}</span></p>
-                                <p class="pr-line"><i class="pi pi-box" aria-hidden="true" /><span class="sr-only">Đơn vị:</span><span>{{ p.unit || '-' }}</span></p>
-                                <p class="pr-line"><i class="pi pi-warehouse" aria-hidden="true" /><span class="sr-only">Tồn kho:</span><span>{{ stockText(p) }}</span></p>
+                                <template v-if="assembled">
+                                    <p class="pr-line"><i class="pi pi-objects-column" aria-hidden="true" /><span class="sr-only">Cấu tạo:</span><span>{{ recipeText(p.assembly) }}</span></p>
+                                    <p class="pr-line"><i class="pi pi-warehouse" aria-hidden="true" /><span>Ghép được: <b :class="{ 'pr-short': p.assembly.buildable === 0 }">{{ setsText(p) }}</b></span></p>
+                                </template>
+                                <template v-else>
+                                    <p class="pr-line"><i class="pi pi-box" aria-hidden="true" /><span class="sr-only">Đơn vị:</span><span>{{ p.unit || '-' }}</span></p>
+                                    <p class="pr-line"><i class="pi pi-warehouse" aria-hidden="true" /><span class="sr-only">Tồn kho:</span><span>{{ stockText(p) }}</span></p>
+                                </template>
                             </div>
                         </div>
 
@@ -574,7 +608,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                         </footer>
                     </article>
                 </div>
-                <p v-else class="dash-empty">Chưa có sản phẩm nào khớp với tìm kiếm.</p>
+                <p v-else class="dash-empty">{{ emptyText }}</p>
             </template>
 
             <AppPaginator :first="first" :rows="products.per_page" :total="products.total" @page="onPage" />
@@ -584,9 +618,11 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
             v-model:visible="detailOpen"
             :product="detailProduct"
             :priceLists="priceLists"
-            :canEdit="can('products.update')"
-            :canDelete="can('products.delete')"
-            :canCreate="can('products.create')"
+            :canEdit="can(`${group}.update`)"
+            :canDelete="can(`${group}.delete`)"
+            :canCreate="can(`${group}.create`)"
+            :canConvert="canConvert"
+            @convert="convert"
             @edit="openEdit"
             @remove="remove"
             @duplicate="duplicate"
@@ -605,20 +641,16 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
 
         <AppDialog
             v-model:visible="dialog"
-            :header="editing ? 'Sửa sản phẩm' : 'Thêm sản phẩm'"
-            :style="{ width: form.is_assembled ? '50rem' : '42rem' }"
+            :header="converting ? 'Chuyển thành sản phẩm ghép' : `${editing ? 'Sửa' : 'Thêm'} ${noun}`"
+            :style="{ width: assembled ? '50rem' : '42rem' }"
             :breakpoints="{ '900px': '96vw' }"
         >
             <form class="pr-form" @submit.prevent="submit" novalidate>
-                <div class="field">
-                    <FieldLabel>Loại sản phẩm
-                        <template #help>Sản phẩm ghép được dựng từ nhiều linh kiện, ví dụ hệ thống lọc tổng gồm cột, van và vật liệu lọc. Bán theo giá riêng, khách chọn cấu hình, kho trừ theo từng linh kiện.</template>
-                    </FieldLabel>
-                    <SelectButton v-model="form.is_assembled" :options="KINDS" optionLabel="label" optionValue="value" :allowEmpty="false" aria-label="Loại sản phẩm" class="pr-kind">
-                        <template #option="{ option }"><i :class="option.icon" aria-hidden="true" />{{ option.label }}</template>
-                    </SelectButton>
-                    <small v-if="err('is_assembled')" class="field-error">{{ err('is_assembled') }}</small>
-                </div>
+                <p v-if="converting" class="pr-convert">
+                    <i class="pi pi-info-circle" aria-hidden="true" />
+                    <span>Khai linh kiện ở phần Cấu tạo rồi bấm Lưu. Mã, giá bán và hóa đơn cũ giữ nguyên; từ đó bán sẽ trừ kho theo linh kiện. Không chuyển ngược lại được.</span>
+                </p>
+                <small v-if="err('is_assembled')" class="field-error">{{ err('is_assembled') }}</small>
 
                 <!-- Thông tin chung -->
                 <div class="pr-head">
@@ -725,7 +757,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                     <div class="pr-prices">
                     <div class="field">
                         <FieldLabel for="p-retail">{{ defaultList?.name ?? 'Giá bán lẻ' }}<span class="app-req" aria-hidden="true">*</span>
-                            <template v-if="form.is_assembled" #help>Giá của bộ khi chưa cộng tiền các lựa chọn. Mỗi lựa chọn khai giá cộng thêm ở phần Cấu tạo sản phẩm.</template>
+                            <template v-if="assembled" #help>Giá của bộ khi chưa cộng tiền các lựa chọn. Mỗi lựa chọn khai giá cộng thêm ở phần Cấu tạo sản phẩm.</template>
                         </FieldLabel>
                         <InputNumber
                             v-model="form.retail_price"
@@ -742,7 +774,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                         />
                         <small v-if="err('prices.0.price')" class="field-error">{{ err('prices.0.price') }}</small>
                     </div>
-                    <div v-if="canCost && !form.is_assembled" class="field">
+                    <div v-if="canCost && !assembled" class="field">
                         <label for="p-cost">Giá vốn</label>
                         <InputNumber v-model="form.cost_price" inputId="p-cost" :min="0" :maxFractionDigits="0" locale="vi-VN" placeholder="0" fluid :invalid="!!err('cost_price')" />
                         <small v-if="err('cost_price')" class="field-error">{{ err('cost_price') }}</small>
@@ -815,6 +847,17 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                     </div>
                 </section>
 
+                <!-- Sản phẩm ghép: cấu tạo thay cho tồn kho -->
+                <AssemblyEditor
+                    v-if="assembled"
+                    v-model="form.assembly"
+                    :productId="editing?.id ?? null"
+                    :basePrice="Number(liveRetail) || 0"
+                    :canCost="canCost"
+                    :unit="unitOptions.find((u) => u.id === form.unit_id)?.name ?? 'bộ'"
+                    :errors="form.errors"
+                />
+
                 <!-- Hoa hồng nhân viên -->
                 <section v-if="on('commission')" class="pr-section" aria-labelledby="p-commission-title">
                     <h3 id="p-commission-title" class="pr-section-title">
@@ -834,19 +877,8 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
                     />
                 </section>
 
-                <!-- Sản phẩm ghép: cấu tạo thay cho tồn kho -->
-                <AssemblyEditor
-                    v-if="form.is_assembled"
-                    v-model="form.assembly"
-                    :productId="editing?.id ?? null"
-                    :basePrice="Number(liveRetail) || 0"
-                    :canCost="canCost"
-                    :unit="unitOptions.find((u) => u.id === form.unit_id)?.name ?? 'bộ'"
-                    :errors="form.errors"
-                />
-
                 <!-- Tồn kho -->
-                <section v-else class="pr-section" aria-labelledby="p-stock-title">
+                <section v-if="!assembled" class="pr-section" aria-labelledby="p-stock-title">
                     <h3 id="p-stock-title" class="pr-section-title">
                         Tồn kho
                         <HelpTip>Bật thì khi bán sẽ trừ kho; mặc định không cho bán quá số lượng tồn (cửa hàng có thể cho phép tồn âm ở trang Tồn kho, mục Cài đặt). Tồn đầu kỳ nhập bằng phiếu nhập kho. Tắt thì không theo dõi số lượng.</HelpTip>
@@ -885,7 +917,7 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
 
                 <div class="dialog-actions">
                     <Button type="button" label="Hủy" severity="secondary" outlined @click="dialog = false" />
-                    <Button type="submit" :label="editing ? 'Lưu thay đổi' : 'Thêm sản phẩm'" :loading="form.processing" :disabled="hasConflict || qtyConflict || !!commissionProblem" />
+                    <Button type="submit" :label="editing ? 'Lưu thay đổi' : `Thêm ${noun}`" :loading="form.processing" :disabled="hasConflict || qtyConflict || !!commissionProblem" />
                 </div>
             </form>
         </AppDialog>
@@ -908,9 +940,19 @@ const subline = (p) => [p.code, p.category, p.unit].filter(Boolean).join(' · ')
 .pr-thumb--empty { display: grid; place-items: center; background: var(--app-line); color: var(--app-muted); }
 .pr-name-text { display: flex; flex-direction: column; min-width: 0; }
 .pr-sub { display: none; color: var(--app-muted); }
-.pr-kit { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--app-primary); font-weight: 600; }
-.pr-kind .p-togglebutton-content { gap: 0.5rem; }
+.pr-sub.is-shown { display: block; }
+.pr-recipe { font-size: 0.88rem; line-height: 1.45; }
+.pr-short { color: #dc2626; font-weight: 600; }
+.pr-convert { display: flex; gap: 0.6rem; margin: 0 0 1rem; padding: 0.75rem 0.9rem; border-radius: 0.8rem; background: var(--app-primary-soft); font-size: 0.88rem; line-height: 1.45; }
+.pr-convert i { margin-top: 0.15rem; color: var(--app-primary); }
 
+.pr-recipe-sub { display: none; color: var(--app-muted); }
+/* Máy tính bảng: ô tìm một hàng, bộ lọc và nút thêm một hàng; cấu tạo nằm dưới tên */
+@media (min-width: 768px) and (max-width: 1279px) {
+    .pr-toolbar .app-search { flex-basis: 100%; }
+    .pr-recipe-col { display: none !important; }
+    .pr-recipe-sub { display: block; }
+}
 @media (max-width: 1439px) { .pr-hide-lg { display: none !important; } }
 /* Máy tính bảng: bớt cột, đưa thông tin xuống dòng phụ dưới tên */
 @media (max-width: 900px) {

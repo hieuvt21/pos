@@ -8,6 +8,7 @@ use App\Modules\Catalog\Models\PriceList;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductComponent;
 use App\Modules\Catalog\Support\Assembly;
+use App\Modules\Core\Support\Features;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -141,9 +142,9 @@ class CatalogService
     /** Sản phẩm cần theo dõi hết hàng: đang bán, hoặc (dù ngừng bán lẻ) là linh kiện của một sản phẩm ghép đang bán. @return Collection<int, array> */
     public function watchedProducts(): Collection
     {
-        $parts = ProductComponent::query()
+        $parts = Features::on(Features::ASSEMBLED) ? ProductComponent::query()
             ->whereIn('product_id', Product::query()->where('is_assembled', true)->where('is_active', true)->select('id'))
-            ->distinct()->pluck('component_id')->flip();
+            ->distinct()->pluck('component_id')->flip() : collect();
 
         return $this->trackedProducts()->filter(fn (array $p) => $p['is_active'] || $parts->has($p['id']));
     }
@@ -176,6 +177,7 @@ class CatalogService
     /**
      * Sản phẩm cho màn bán hàng (POS) theo id, dạng mảng thuần. Chỉ sản phẩm đang bán và chưa xóa (id khác thì không có trong
      * kết quả). Mọi sản phẩm của một đơn lấy trong một lần, đơn dài không thêm truy vấn. `assembly`: công thức của sản phẩm ghép (Support\Assembly), null = sản phẩm thường.
+     * Gồm cả sản phẩm ghép khi cửa hàng tắt tính năng này: nơi gọi tự bỏ hoặc báo lỗi cho rõ (posSearch, posByBarcode thì đã bỏ).
      *
      * @param  list<int>  $ids
      * @return array<int, array{id: int, code: string, name: string, barcode: ?string, unit: ?string, allow_decimal: bool, track_stock: bool, tax_rate: float, cost_price: float, qty_pricing: bool, commission_type: string, commission_value: float, image_url: ?string, price: ?float, prices: list<array{price_list_id: int, price: float, min_qty: ?float}>, default_price_list_id: int, assembly: ?array}>
@@ -201,6 +203,7 @@ class CatalogService
         }
 
         $p = $this->posQuery()
+            ->when(! Features::on(Features::ASSEMBLED), fn ($q) => $q->where('is_assembled', false))
             ->where(fn ($q) => $q->where('barcode', $code)->orWhere('code', $code))
             ->orderByRaw('barcode = ? desc', [$code])
             ->first();
@@ -220,6 +223,7 @@ class CatalogService
         $defaultId = $this->defaultPriceListId();
 
         $rows = $this->posQuery()
+            ->when(! Features::on(Features::ASSEMBLED), fn ($q) => $q->where('is_assembled', false))
             ->search($term)
             ->when($inStockIds !== null, fn ($q) => $q->where(fn ($w) => $w->where('track_stock', false)->orWhereIntegerInRaw('id', $inStockIds)))
             ->orderBy('name')

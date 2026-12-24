@@ -579,7 +579,9 @@ class SaleController extends Controller
         // Lấy một lần cho từng loại rồi ghép lại đúng thứ tự đã xếp
         $ids = fn (string $type): array => $rows->where('type', $type)->map(fn ($r) => (int) $r->item_id)->values()->all();
         $found = [
-            SaleLine::PRODUCT => array_column($this->productRows(array_values($this->catalog->posProducts($ids(SaleLine::PRODUCT)))), null, 'id'),
+            SaleLine::PRODUCT => array_column($this->productRows(array_values(array_filter(
+                $this->catalog->posProducts($ids(SaleLine::PRODUCT)), fn (array $p) => ! $p['assembly'] || Features::on('assembled'),
+            ))), null, 'id'),
             SaleLine::SERVICE => array_map($this->serviceRow(...), $this->services->sellables($ids(SaleLine::SERVICE))),
             SaleLine::PACKAGE => array_map($this->packageRow(...), array_filter(
                 $this->services->packages($ids(SaleLine::PACKAGE)), fn (array $p) => ! $p['deleted'] && $p['is_active'],

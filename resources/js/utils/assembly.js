@@ -1,6 +1,6 @@
 /**
  * Sản phẩm ghép ở phía trình duyệt: tính nhanh giá, linh kiện và số bộ ghép được theo lựa chọn đang chọn.
- * Dùng ở form Sản phẩm và màn Bán hàng; khi chốt, server tính lại theo cùng quy tắc (Catalog\Support\Assembly).
+ * Dùng ở trang Sản phẩm ghép và màn Bán hàng; khi chốt, server tính lại theo cùng quy tắc (Catalog\Support\Assembly).
  * Công thức: { components: [linh kiện], groups: [{ id, name, multiple, required, options: [{ id, name, price, is_default, components }] }] }
  * Linh kiện: { product_id, name, unit, qty, on_hand (null = không quản lý tồn), cost_price? }. `picks` = danh sách id lựa chọn.
  */
@@ -54,6 +54,10 @@ export const picksText = (assembly, picks) =>
         .filter(({ options }) => options.length)
         .map(({ group, options }) => `${group.name}: ${options.map((o) => o.name).join(', ')}`)
         .join(' · ');
+
+/** Cấu tạo gọn cho danh sách: "3 linh kiện · Loại cột (2) · Phụ kiện (3)", số trong ngoặc là số lựa chọn. */
+export const recipeText = (assembly) =>
+    [assembly.components.length ? `${assembly.components.length} linh kiện` : '', ...assembly.groups.map((g) => `${g.name} (${g.options.length})`)].filter(Boolean).join(' · ');
 
 /** Giá có thay đổi theo lựa chọn không (hiện "Từ ..."). */
 export const hasPriceRange = (assembly) => assembly.groups.some((g) => new Set([...(g.required ? [] : [0]), ...g.options.map((o) => Number(o.price) || 0)]).size > 1);

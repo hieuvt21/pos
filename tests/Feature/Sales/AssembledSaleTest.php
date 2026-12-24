@@ -7,6 +7,7 @@ use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductPrice;
 use App\Modules\Catalog\Models\Unit;
 use App\Modules\Catalog\Services\AssemblyForm;
+use App\Modules\Core\Support\Features;
 use App\Modules\Customers\Models\Customer;
 use App\Modules\Inventory\Models\StockMovement;
 use App\Modules\Inventory\Services\StockService;
@@ -19,11 +20,13 @@ use App\Modules\Sales\Services\SalesReport;
 use App\Modules\Sales\Support\SalesSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->artisan('pos:sync');
+    Features::save('custom', ['assembled' => true]);
     $this->cashier = User::factory()->create();
     $this->cashier->assignRole('cashier');
     $this->manager = User::factory()->create();
@@ -211,4 +214,38 @@ it('hóa đơn, trang trả hàng và trang của khách ghi rõ lựa chọn', 
 it('sản phẩm thường không có lựa chọn, linh kiện', function () {
     $line = gbSell([['type' => 'product', 'id' => $this->valve->id, 'qty' => 1, 'options' => [$this->optInox]]])->lines->sole();
     expect($line->options)->toBeNull()->and($line->isAssembled())->toBeFalse()->and(SaleLineComponent::count())->toBe(0);
+});
+
+it('tắt tính năng: không tìm, quét, bán mới được sản phẩm ghép; linh kiện vẫn bán lẻ như thường', function () {
+    gbSell([gbLine([$this->optComposite])]); // để có mặt ở "vừa bán gần đây"
+    $names = fn (array $q = []) => collect($this->actingAs($this->cashier)->getJson(route('pos.lookup', $q))->assertOk()->json())->pluck('name');
+    expect($names())->toContain('Hệ thống lọc DN01');
+
+    Features::save('custom', ['assembled' => false]);
+    expect($names())->not->toContain('Hệ thống lọc DN01')->toContain('Van cơ')
+        ->and($names(['q' => 'DN01', 'type' => 'product']))->toHaveCount(0)
+        ->and($this->getJson(route('pos.scan', ['code' => 'DN01']))->json('found'))->toBeFalse();
+
+    $cart = ['sold_by' => $this->cashier->id, 'lines' => [gbLine([$this->optComposite])]];
+    $message = 'Cửa hàng đang tắt Sản phẩm ghép. Hãy bỏ dòng này khỏi đơn.';
+    $this->postJson(route('pos.quote'), $cart)->assertJsonValidationErrors(['lines.0.id' => $message]);
+    $this->post(route('pos.store'), $cart + ['payments' => [['method' => 'cash', 'amount' => 9000000]]])->assertSessionHasErrors(['lines.0.id' => $message]);
+    expect(Sale::count())->toBe(1);
+    gbSell([['type' => 'product', 'id' => $this->valve->id, 'qty' => 1]]);
+    expect(Sale::count())->toBe(2);
+});
+
+it('tắt tính năng: hóa đơn cũ vẫn xem, in, trả hàng được và báo cáo kỳ cũ đủ số', function () {
+    $sale = gbSell([gbLine([$this->optInox, $this->optFrame])]);
+    $totals = fn () => app(SalesReport::class)->totals(now()->startOfDay(), now()->endOfDay());
+    $before = $totals();
+    Features::save('custom', ['assembled' => false]);
+
+    expect($totals())->toEqual($before);
+    foreach (['sales.show', 'sales.print', 'sales.return'] as $name) {
+        $this->actingAs($this->manager)->get(route($name, $sale))->assertOk()->assertInertia(fn (AssertableInertia $p) => $p
+            ->where('sale.lines.0.options', 'Loại cột: Inox · Phụ kiện: Khung đỡ')->has('sale.lines.0.components', 4));
+    }
+    $this->post(route('sales.return.store', $sale), ['items' => [['line_id' => $sale->lines[0]->id, 'quantity' => 1]], 'method' => 'cash'])->assertSessionHasNoErrors();
+    expect(gbStock())->toEqual([5.0, 1.0, 10.0, 20.0, 3.0]);
 });

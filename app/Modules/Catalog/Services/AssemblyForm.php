@@ -6,10 +6,11 @@ use App\Modules\Catalog\Contracts\StockReader;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductComponent;
 use App\Modules\Catalog\Models\ProductOption;
+use App\Modules\Core\Support\Features;
 use Illuminate\Support\Collection;
 
 /**
- * Kiểm tra và lưu công thức của sản phẩm ghép (form Sản phẩm). Trường `assembly` gửi lên dạng chuỗi JSON (form có ảnh nên
+ * Kiểm tra và lưu công thức của sản phẩm ghép (form Sản phẩm ghép). Trường `assembly` gửi lên dạng chuỗi JSON (form có ảnh nên
  * gửi multipart, nhiều linh kiện sẽ vượt giới hạn số trường của PHP) hoặc mảng, cấu trúc như Support\Assembly:
  *   {components: [{product_id, qty}], groups: [{id?, name, multiple, required, options: [{id?, name, price, is_default, components}]}]}
  */
@@ -95,7 +96,18 @@ class AssemblyForm
     {
         $used = $this->usedIn($product->id);
 
-        return $used ? 'Không thể xóa: sản phẩm này đang là linh kiện của '.$this->quoted($used).'.' : null;
+        if (! $used) {
+            return null;
+        }
+
+        return 'Không thể xóa: sản phẩm này đang là linh kiện của '.$this->quoted($used).'.'
+            .(Features::on(Features::ASSEMBLED) ? '' : ' Tính năng Sản phẩm ghép đang tắt, bật lại để sửa.');
+    }
+
+    /** Hỏi lại trước khi tắt tính năng (khóa `in_use` ở module.php). @return array<string, int> */
+    public static function inUse(): array
+    {
+        return ['sản phẩm ghép' => Product::where('is_assembled', true)->where('is_active', true)->count()];
     }
 
     /**
@@ -146,13 +158,6 @@ class AssemblyForm
             $group->options()->whereNotIn('id', $keepOptions)->delete();
         }
         $product->optionGroups()->whereNotIn('id', $keep)->delete();
-    }
-
-    /** Sản phẩm trở về loại thường: bỏ công thức. */
-    public function clear(Product $product): void
-    {
-        $product->components()->delete();
-        $product->optionGroups()->delete();
     }
 
     /* ------------------------------------------------------------------ */

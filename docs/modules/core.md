@@ -43,7 +43,7 @@ resources/css/{app.css,ui.css}
 - `SqlDate::bucket($column, SqlDate::HOUR|DAY|MONTH)`: biểu thức SQL nhóm thời gian theo giờ / ngày / tháng, chạy được cả MySQL (`DATE_FORMAT`) và sqlite (`strftime`, dùng trong test). Dùng cho báo cáo.
 - `Period::make($key, $from, $to, $now)`: kỳ báo cáo / kỳ lọc (`today`, `yesterday`, `7d`, `month`, `last_month`, `custom`; sai thì về `today`), kèm kỳ trước để so sánh, `bucket` (giờ / ngày / tháng), `toArray()`, `compareLabel()`. Dùng ở trang Cửa hàng (Reports) và trang Hóa đơn (Sales).
 - `CustomerTiers::for($spent)` (hạng + hạng kế tiếp), `discountFor($spent)`, `config()`, `enabled()`; setting `customer_tiers`.
-- `Features::on('packages'|'appointments'|'commission')`: tính năng có đang bật không (xem mục Loại cửa hàng). Frontend: `useFeatures()`.
+- `Features::on('packages'|'appointments'|'commission'|'assembled')`: tính năng có đang bật không (xem mục Loại cửa hàng). Frontend: `useFeatures()`.
 - `ModuleRegistry` (đọc module.php): `permissionNames()`, `permissionGroups()`, `defaultRoles()`, `navigation($user)`.
 - `Notifier::send($userIds, $type, $title, $body, $url, $data)`: ghi thông báo trong app cho từng người rồi gửi thông báo đẩy sau khi trả trang (`defer`). Lỗi gửi đẩy chỉ `report()`, không làm hỏng thao tác chính; máy trả 404/410 thì xóa đăng ký. Đồng thời (kể cả khi `$userIds` rỗng) gửi **một** tin Telegram / email cho cửa hàng nếu loại `$type` được chọn kênh đó ở Cài đặt > Thông báo; bỏ chọn App thì không ghi chuông. Loại thông báo khai ở module.php: `'notifications' => ['loai' => 'Nhãn']` (`ModuleRegistry::notificationTypes()`); loại chưa chỉnh mặc định chỉ App.
 - `Notifier::event($type, $title, $body, $url, $data, $extra, $except)`: người nhận = người có quyền `can` khai ở loại thông báo (gồm admin) + `$extra` − `$except` (người vừa thao tác); bọc try/report nên lỗi không làm hỏng nghiệp vụ. `Notifier::$muted` tắt toàn bộ (dùng trong `pos:demo`); ai tắt thì phải trả lại như cũ khi xong, kể cả khi lỗi (`try/finally`).
@@ -111,7 +111,7 @@ Thẻ **Dữ liệu mẫu** ở trang Hệ thống → Dữ liệu (giữa Sao l
 - **Chỉ tạo khi web trống**: prop `data.demo.blockers` liệt kê dữ liệu đang có (mọi mục xóa trừ thông báo, dạng "27 khách hàng"); còn dòng nào là nút khóa. Đã có tài khoản `demo.*` cũng không tạo lại.
 - Tạo: `POST app-data/demo` (`app-data.demo.store`, throttle 6/phút): `days` ∈ `DemoData::DAYS` (7, 30, 60; mặc định 30), `demo_password` (≥ 6, mật khẩu chung của 5 tài khoản mẫu), `password` (mật khẩu người bấm), `attendance` (mặc định có). Chạy trong `Cache::lock('app-data')`, cả việc trong một transaction, `Notifier::$muted`, `set_time_limit(300)`. Lỗi thì hoàn tác, web vẫn trống. Ghi lịch sử "Tạo dữ liệu mẫu (N ngày, X hóa đơn)". Máy dev đo được 30 ngày ~8 giây, 60 ngày ~11 giây.
 - Xóa: `DELETE app-data/demo` (`app-data.demo.destroy`): gõ XOA + mật khẩu; tự sao lưu "trước khi xóa", rồi `DataWiper::clearDemo($usernames, $user, $backup)` = xóa mọi mục dữ liệu (cả phần người dùng nhập thêm khi thử) + tài khoản mẫu (trừ người đang đăng nhập) + bộ đếm số chứng từ (`document_sequences`), giữ cài đặt, vai trò, tài khoản khác.
-- `App\Support\DemoData` (ngoài module vì đi qua service của nhiều module): `ACCOUNTS` (demo.quanly Quản lý, demo.thungan1/2 Thu ngân, demo.kho Kho, demo.ktv Kỹ thuật viên), `accounts()`, `exists()`, `create($password, $days, $attendance)` → `{sales, skipped, attendance}`. Theo **Loại cửa hàng**: tắt combo / liệu trình thì không có gói; tắt hoa hồng thì định mức 0, không chọn nhân viên làm dịch vụ; tắt lịch hẹn thì không có lịch. SĐT mẫu trùng người thật thì để trống; tài khoản mẫu tạo lùi trước ngày đầu dữ liệu.
+- `App\Support\DemoData` (ngoài module vì đi qua service của nhiều module): `ACCOUNTS` (demo.quanly Quản lý, demo.thungan1/2 Thu ngân, demo.kho Kho, demo.ktv Kỹ thuật viên), `accounts()`, `exists()`, `create($password, $days, $attendance)` → `{sales, skipped, attendance}`. Theo **Loại cửa hàng**: tắt combo / liệu trình thì không có gói; tắt hoa hồng thì định mức 0, không chọn nhân viên làm dịch vụ; tắt lịch hẹn thì không có lịch; tắt sản phẩm ghép thì không có hệ thống lọc mẫu. SĐT mẫu trùng người thật thì để trống; tài khoản mẫu tạo lùi trước ngày đầu dữ liệu.
 - `App\Support\DemoAttendance`: chấm công mỗi ngày làm việc (trừ ngày nghỉ của tiệm), 4% vắng, 12% muộn, công tác cho quản lý và kho (bật "Được đi công tác"), Ngày bắt đầu làm = ngày đầu dữ liệu; thêm 1 lần cần xem, 1 lần bị từ chối, 3 yêu cầu sửa giờ (chờ duyệt / đã duyệt / từ chối); chốt công tháng trước cho 3 người nếu dữ liệu phủ tháng đó.
 - Lệnh `php artisan pos:demo {--days=60} {--password=} {--no-attendance}` dùng chung `DemoData`, vẫn chỉ cho máy dev (production báo dùng Hệ thống → Dữ liệu).
 
@@ -172,15 +172,15 @@ Dùng chung cho nhân viên (`users`) và khách (`customers`):
 ## Loại cửa hàng và công tắc tính năng (18/12/2026, đợt 18)
 Tab **Loại cửa hàng** trong Thiết lập cửa hàng, chỉ vai trò `admin` (Gate `features.manage`, route `PUT /store/features` = `store.features`).
 
-| Mẫu | Combo & liệu trình (`packages`) | Lịch hẹn (`appointments`) | Hoa hồng (`commission`) |
-|---|---|---|---|
-| Spa (mặc định) | bật | bật | bật |
-| Bán lẻ | tắt | bật | tắt |
-| Tùy chỉnh | tự chọn | tự chọn | tự chọn |
+| Mẫu | Combo & liệu trình (`packages`) | Lịch hẹn (`appointments`) | Hoa hồng (`commission`) | Sản phẩm ghép (`assembled`, 24/12/2026) |
+|---|---|---|---|---|
+| Spa (mặc định) | bật | bật | bật | tắt |
+| Bán lẻ | tắt | bật | tắt | bật |
+| Tùy chỉnh | tự chọn | tự chọn | tự chọn | tự chọn |
 
-- Lưu ở setting `features` (json `{store_type, packages, appointments, commission}`). Chưa có = Spa, bật hết. Dịch vụ luôn bật, không có công tắc.
+- Lưu ở setting `features` (json `{store_type, packages, appointments, commission, assembled}`). Chưa có = mẫu Spa. Thiếu khóa nào (cài đặt lưu trước khi có tính năng đó) thì khóa ấy theo mẫu của loại cửa hàng đã lưu, Tùy chỉnh thì bật. Dịch vụ luôn bật, không có công tắc.
 - `Support/Features.php`: `on($key)` (khóa lạ = bật), `all()`, `storeType()`, `save($type, $flags)` (mẫu có sẵn thì bỏ qua `$flags`), `preset($type)`, `blocks($quyền|$nhóm)`, `blockedGroups()`, `blockedRoute($tên)`, `inUse($key)`.
 - Khi tắt, Core tự lo: **quyền** trả về không cho cả admin (kiểm tra đăng ký trong `register()` để chạy trước Spatie), vai trò vẫn giữ quyền đó; **menu, nút tắt, trang Vai trò** ẩn nhóm đó; **đường dẫn** qua middleware `EnsureFeatureIsOn` về trang Cửa hàng kèm lời nhắn (gọi JSON thì 404); **thông báo** không gửi, ẩn ở Cài đặt > Thông báo nhưng giữ cài đặt cũ; **việc theo giờ** không chạy.
 - Module khai phần của mình ở khóa `features` trong `module.php` (mẫu ở `_template.md`). `commission` chỉ là giao diện, không có quyền hay đường dẫn.
-- Trước khi tắt thứ đang dùng: hộp hỏi lại ghi số gói còn hiệu lực / bảo hành và số lịch hẹn sắp tới. Không xóa dữ liệu nào.
+- Trước khi tắt thứ đang dùng: hộp hỏi lại ghi số gói còn hiệu lực / bảo hành, số lịch hẹn sắp tới, số sản phẩm ghép đang bán. Không xóa dữ liệu nào.
 - Test: `tests/Feature/Core/FeaturesTest.php`.

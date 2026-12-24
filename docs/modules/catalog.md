@@ -24,15 +24,18 @@ Migration tạo sẵn đơn vị "Cái" và bảng giá "Bán lẻ". Xóa sản 
 - `CatalogService::stockProfile($id)`: mảng `id, track_stock, allow_decimal, cost_price, min_stock` cho Inventory (gồm cả sản phẩm xóa mềm); null nếu không có.
 - `units.allow_decimal` (mặc định tắt): đơn vị cho phép số lượng lẻ (kg, lít). `products.min_stock` (mặc định 0): ngưỡng cảnh báo sắp hết, nhập ở form sản phẩm khi bật quản lý tồn. Migration `..._300001`.
 
-## Sản phẩm ghép (24/12/2026, quyết định #138, #139)
-Sản phẩm dựng từ linh kiện (vd. hệ thống lọc tổng: cột + van + vật liệu lọc). Bán theo giá riêng, kho trừ theo linh kiện. Form Sản phẩm có ô **Loại sản phẩm**: Sản phẩm thường | Sản phẩm ghép.
+## Sản phẩm ghép (24/12/2026, quyết định #138, #139, #142)
+Sản phẩm dựng từ linh kiện (vd. hệ thống lọc tổng: cột + van + vật liệu lọc). Bán theo giá riêng, kho trừ theo linh kiện.
+- **Menu riêng Sản phẩm ghép** (`/assembled-products`, route `assembled_products.*`, quyền `assembled_products.view|create|update|delete`). Trang Sản phẩm không hiện và không tạo loại này; thao tác lên sản phẩm ghép qua route `products.*` cũ thì chuyển sang trang mới, không đổi gì.
+- `AssembledProductController` kế thừa `ProductController` (hằng `ASSEMBLED`, `PREFIX`, `NOUN`), cùng dùng `Products/Index.vue` với prop `assembled`: cột Cấu tạo, Ghép được thay cho mã vạch, đơn vị, ghi chú; form có phần Cấu tạo thay cho giá vốn, tồn kho. Máy tính bảng ngang: cấu tạo nằm dưới tên. Chọn sẵn đơn vị "Bộ" nếu có.
+- **Chuyển sản phẩm thường thành sản phẩm ghép**: nút ở khung chi tiết (cần `products.update` và `assembled_products.update`), mở form ở trang mới qua `?from=<id>`; giữ mã, giá, hóa đơn cũ. Đang là linh kiện hoặc còn tồn thì không chuyển được. Không có chiều ngược lại.
 - **Khai báo** (`Partials/AssemblyEditor.vue`, `PartList.vue`): *Linh kiện cố định* (bộ nào cũng có, kèm số lượng) và *nhóm lựa chọn* giống khai báo biến thể: tên nhóm, Chọn một / Chọn nhiều, Bắt buộc chọn; mỗi lựa chọn có tên, **giá cộng thêm** (≥ 0), chọn sẵn, linh kiện trừ kho (có thể để trống, vd. công lắp đặt). Cuối form có bảng *Giá từng cấu hình*: giá, số bộ ghép được, vốn và lãi (quyền `inventory.cost`).
 - **Giá một bộ** = giá của sản phẩm theo bảng giá + tiền cộng thêm của các lựa chọn. Danh sách ghi "Từ …" (nhóm bắt buộc lấy lựa chọn rẻ nhất).
 - **Không có tồn, giá vốn riêng**: luôn `track_stock = false`, `cost_price = 0`; "Ghép được N bộ" tính từ tồn linh kiện, giá vốn tính từ giá vốn linh kiện lúc bán.
 - **Linh kiện** là sản phẩm thường (không lồng sản phẩm ghép). Loại không bán lẻ thì để "Ngừng bán": không hiện ở trang Bán hàng, vẫn ghép được và vẫn có cảnh báo sắp hết. Sản phẩm đang là linh kiện thì không xóa được, không chuyển thành sản phẩm ghép được; còn tồn cũng không chuyển được. Khung chi tiết ghi "Linh kiện của …".
 - Giới hạn: 10 nhóm, 20 lựa chọn mỗi nhóm, 30 linh kiện mỗi chỗ. Form gửi công thức dạng chuỗi JSON (khóa `assembly`) để không vượt `max_input_vars` của PHP.
 - Bảng (migration `2026_12_24_200001`): cột `products.is_assembled`; `product_option_groups`, `product_options`, `product_components` (`option_id` trống = linh kiện cố định). Sửa sản phẩm giữ nguyên id nhóm và lựa chọn cũ, vì đơn chờ ở máy bán hàng nhớ theo id.
-- Mã: `Support\Assembly` (chỉ tính toán: `toArray`, `pick`, `minExtra`, `buildable`), `Services\AssemblyForm` (kiểm tra, ghi, chặn), `Exceptions\AssemblyException`. Trình duyệt dùng `resources/js/utils/assembly.js` để hiện nhanh, server luôn tính lại. Route `products.components` (tìm linh kiện).
+- Mã: `Support\Assembly` (chỉ tính toán: `toArray`, `pick`, `minExtra`, `buildable`), `Services\AssemblyForm` (kiểm tra, ghi, chặn), `Exceptions\AssemblyException`. Trình duyệt dùng `resources/js/utils/assembly.js` để hiện nhanh, server luôn tính lại. Route `assembled_products.components` (tìm linh kiện).
 - API cho Sales: `posProducts($ids)` (nhiều sản phẩm một lần, theo id), `posSearch`, `posByBarcode` trả thêm `assembly`; `CatalogService::pickOptions($item, $optionIds)` (tiền cộng thêm, tên lựa chọn, linh kiện của một bộ), `assemblyForSale`, `assemblyProductIds`. Cho Inventory: `watchedProducts()` (hàng đang bán và linh kiện của sản phẩm ghép đang bán) dùng cho cảnh báo sắp hết.
 
 ## Chặn trùng và phân trang
@@ -49,6 +52,7 @@ Sản phẩm dựng từ linh kiện (vd. hệ thống lọc tổng: cột + van
 
 ## Quyền
 `products.view|create|update|delete`, `catalog.manage` (danh mục, đơn vị, bảng giá). Mặc định: manager đủ, warehouse xem/thêm/sửa, cashier xem.
+`assembled_products.view|create|update|delete`: riêng cho Sản phẩm ghép, mặc định như trên. Migration `2026_12_24_400001` chép quyền từ `products.*` tương ứng (vai trò và quyền gán thẳng cho người dùng).
 
 ## Việc để sau
 Nhập/xuất Excel sản phẩm, in tem mã vạch, tự sinh mã vạch nội bộ.
@@ -61,4 +65,5 @@ Nhập/xuất Excel sản phẩm, in tem mã vạch, tự sinh mã vạch nội 
 `Catalog\Support\CatalogWipe`: mục **Sản phẩm** (sản phẩm, giá, danh mục, ảnh; kéo theo phiếu kho và tồn; giữ đơn vị tính, bảng giá). `defaults()` tạo lại đơn vị "Cái", bảng giá "Bán lẻ" sau khi xóa tất cả. Khai ở khóa `wipe` trong `module.php`, xem `docs/modules/core.md`.
 
 ## Loại cửa hàng (18/12/2026, đợt 18)
-Tắt **Hoa hồng**: ẩn mục Hoa hồng nhân viên ở form, chi tiết và danh sách sản phẩm. Định mức đã lưu giữ nguyên và không chặn khi hạ giá.
+- Tắt **Hoa hồng**: ẩn mục Hoa hồng nhân viên ở form, chi tiết và danh sách sản phẩm. Định mức đã lưu giữ nguyên và không chặn khi hạ giá.
+- Tắt **Sản phẩm ghép** (`assembled`, 24/12/2026, #142): ẩn menu, chặn trang và quyền `assembled_products.*`; `posSearch`, `posByBarcode` bỏ sản phẩm ghép (`posProducts` vẫn trả, nơi gọi tự chặn); linh kiện ngừng bán lẻ thôi cảnh báo sắp hết; ẩn "Linh kiện của". Công thức giữ nguyên, linh kiện vẫn không xóa được. Migration `2026_12_24_400001`: cửa hàng Spa (hoặc chưa chọn loại) đã có sản phẩm ghép thì chuyển sang Tùy chỉnh và bật sẵn.

@@ -49,6 +49,7 @@ it('web trống: tạo dữ liệu mẫu đủ các phần, kèm chấm công, g
         ->where('data.demo.blockers', [])
         ->where('data.demo.days', DemoData::DAYS));
 
+    Features::save('custom', ['assembled' => true]);
     dmCreate()->assertSessionHasNoErrors()->assertSessionHas('success');
 
     expect(User::where('username', 'like', 'demo.%')->count())->toBe(5)

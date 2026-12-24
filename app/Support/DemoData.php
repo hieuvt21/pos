@@ -101,11 +101,13 @@ final class DemoData
 
         $this->makeStaff($password, $start);
         $products = $this->makeProducts($start);
-        $systems = $this->makeAssembled($start);
+        $systems = Features::on(Features::ASSEMBLED) ? $this->makeAssembled($start) : [];
         [$services, $packages] = $this->makeServices();
         $customers = $this->makeCustomers();
         $sales = $this->makeSales($start, $days, $products, $services, $packages, $customers);
-        $this->sellAssembled($systems, $start, $customers);
+        if ($systems) {
+            $this->sellAssembled($systems, $start, $customers);
+        }
         $this->makeReturns($sales);
         $this->collectDebts($customers);
         if ($packages) {

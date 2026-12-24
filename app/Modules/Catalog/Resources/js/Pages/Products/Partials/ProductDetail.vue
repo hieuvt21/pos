@@ -12,8 +12,9 @@ const props = defineProps({
     canEdit: { type: Boolean, default: false },
     canDelete: { type: Boolean, default: false },
     canCreate: { type: Boolean, default: false },
+    canConvert: { type: Boolean, default: false }, // sản phẩm thường chuyển thành sản phẩm ghép được
 });
-const emit = defineEmits(['edit', 'remove', 'duplicate', 'toggle']);
+const emit = defineEmits(['edit', 'remove', 'duplicate', 'toggle', 'convert']);
 const visible = defineModel('visible', { type: Boolean, default: false });
 
 const { money } = useMoney();
@@ -30,6 +31,8 @@ const retailText = computed(() => {
     return kit.value ? `${hasPriceRange(kit.value) ? 'Từ ' : ''}${money(retail.value + kit.value.min_extra)}` : money(retail.value);
 });
 const partText = (c) => `${c.name} × ${c.qty.toLocaleString('vi-VN')}${c.unit ? ` ${c.unit}` : ''}`;
+const isShort = (c) => c.on_hand !== null && c.on_hand < c.qty; // không đủ cho một bộ
+const leftText = (c) => (c.on_hand === null ? '' : ` · còn ${Math.max(0, c.on_hand).toLocaleString('vi-VN')}`);
 
 // Mọi loại giá có giá trị, bảng giá mặc định đứng đầu
 const priceRows = computed(() =>
@@ -76,7 +79,7 @@ function copyBarcode() {
 </script>
 
 <template>
-    <Drawer v-model:visible="visible" position="right" header="Thông tin sản phẩm" :style="{ width: 'min(27rem, 100vw)' }">
+    <Drawer v-model:visible="visible" position="right" :header="kit ? 'Thông tin sản phẩm ghép' : 'Thông tin sản phẩm'" :style="{ width: 'min(27rem, 100vw)' }">
         <div v-if="product" class="pd">
             <div class="pd-head">
                 <img v-if="product.image_url" :src="product.image_url" alt="" class="pd-img" />
@@ -108,13 +111,13 @@ function copyBarcode() {
             <template v-if="kit">
                 <h4 class="pd-title">Cấu tạo</h4>
                 <ul class="pd-kit">
-                    <li v-for="c in kit.components" :key="c.product_id">{{ partText(c) }}</li>
+                    <li v-for="c in kit.components" :key="c.product_id">{{ partText(c) }}<small :class="{ 'is-short': isShort(c) }">{{ leftText(c) }}</small></li>
                 </ul>
                 <div v-for="g in kit.groups" :key="g.id" class="pd-group">
                     <span class="pd-group-name">{{ g.name }} <small>{{ g.multiple ? 'chọn nhiều' : 'chọn một' }}{{ g.required ? ', bắt buộc' : '' }}</small></span>
                     <ul class="pd-prices">
                         <li v-for="o in g.options" :key="o.id">
-                            <span>{{ o.name }}<small v-for="c in o.components" :key="c.product_id" class="pd-part">{{ partText(c) }}</small></span>
+                            <span>{{ o.name }}<small v-for="c in o.components" :key="c.product_id" class="pd-part">{{ partText(c) }}<span :class="{ 'is-short': isShort(c) }">{{ leftText(c) }}</span></small></span>
                             <strong>+{{ money(o.price) }}</strong>
                         </li>
                     </ul>
@@ -178,6 +181,7 @@ function copyBarcode() {
 
             <div v-if="canEdit || canCreate" class="pd-quick">
                 <Button v-if="canEdit" :label="product.is_active ? 'Ngừng bán' : 'Bán lại'" :icon="product.is_active ? 'pi pi-pause' : 'pi pi-play'" severity="secondary" outlined size="small" @click="emit('toggle', product)" />
+                <Button v-if="canConvert && !product.used_in?.length" label="Chuyển thành sản phẩm ghép" icon="pi pi-objects-column" severity="secondary" outlined size="small" @click="emit('convert', product)" />
                 <Button v-if="canCreate" label="Sao chép sản phẩm" icon="pi pi-clone" severity="secondary" outlined size="small" @click="emit('duplicate', product)" />
             </div>
         </div>
@@ -216,6 +220,8 @@ function copyBarcode() {
 .pd-prices strong { font-variant-numeric: tabular-nums; }
 .pd-kit { margin: 0; padding-left: 1.1rem; list-style: disc; font-size: 0.9rem; line-height: 1.6; }
 .pd-kit:empty { display: none; }
+.pd-kit small { color: var(--app-muted); }
+.pd .is-short { color: #dc2626; }
 .pd-group-name { font-size: 0.88rem; font-weight: 600; }
 .pd-group-name small { color: var(--app-muted); font-weight: 400; }
 .pd-part { display: block; }

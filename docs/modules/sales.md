@@ -62,7 +62,7 @@ Test: `tests/Feature/Sales/SalesSettingsTest.php`.
 - Bán gói từ trang Gói của khách (`PackageCheckout`) không sửa giá.
 
 ## Bán sản phẩm ghép (24/12/2026, quyết định #138, #140)
-Sản phẩm dựng từ linh kiện, khai báo ở trang Sản phẩm (xem `docs/modules/catalog.md`).
+Sản phẩm dựng từ linh kiện, khai báo ở trang Sản phẩm ghép (xem `docs/modules/catalog.md`).
 - Bấm vào sản phẩm ghép (hoặc quét mã) thì mở hộp **chọn cấu hình** (`Partials/OptionPicker.vue`; điện thoại là tấm kéo từ dưới lên): các lựa chọn mặc định đã chọn sẵn, giá và cảnh báo thiếu linh kiện đổi ngay khi bấm. Sản phẩm không có nhóm lựa chọn thì vào đơn luôn.
 - Cùng cấu hình thì cộng số lượng, khác cấu hình thì thành dòng riêng. Bấm vào dòng lựa chọn trong đơn để đổi (lấy lại công thức mới nhất; giá sửa riêng trước đó về giá của cấu hình mới).
 - Chỉ bán nguyên bộ (không số lẻ), kể cả đơn vị cho phép số lẻ.
@@ -148,6 +148,7 @@ Trả hàng (S2); bán gói trong giỏ (S3, phải sửa `PackageService::issue
 ## Loại cửa hàng (18/12/2026, đợt 18)
 - Tắt **Combo & liệu trình**: POS bỏ tab Combo, Liệu trình và gói ở ô tìm, hàng vừa bán, hồ sơ khách; `SaleService` từ chối dòng gói; đơn chờ có gói thì bỏ dòng đó và báo. Bộ lọc loại hàng bỏ Combo / Liệu trình. Hóa đơn cũ có gói vẫn xem, in, trả hàng như thường.
 - Tắt **Hoa hồng**: ẩn ô Nhân viên bán; server luôn ghi `sold_by` = người đang đăng nhập. Ẩn nhân viên từng dòng ở chi tiết hóa đơn.
+- Tắt **Sản phẩm ghép** (24/12/2026): ô tìm, quét mã, hàng vừa bán / bán chạy không có sản phẩm ghép; `SaleService::build` từ chối dòng đó (lỗi `lines.N.id`); đơn chờ có sản phẩm ghép thì bỏ dòng và báo. Hóa đơn cũ vẫn xem, in, trả hàng (nhập lại linh kiện), báo cáo kỳ cũ đủ số.
 
 ## Lượt sử dụng, bảo hành gói trong trang Hóa đơn (22/12/2026)
 - Danh sách xen 3 loại dòng không phải hóa đơn, lấy từ sổ của module Packages (`Packages\Services\PackageActivity`), **không tạo hóa đơn 0 đồng, không tính vào số hóa đơn, doanh thu và tab Mặt hàng**:

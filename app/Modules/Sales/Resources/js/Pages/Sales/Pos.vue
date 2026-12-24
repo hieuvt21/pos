@@ -703,10 +703,11 @@ function resumeHeld(h) {
     held.value = held.value.filter((x) => x.id !== h.id);
     saveHeld();
     const s = h.state;
-    // Đơn chờ lưu trước khi tắt Combo & liệu trình: bỏ các dòng gói vì không bán được nữa
-    const lines = s.cart.filter((l) => l.type !== 'package' || on('packages'));
+    // Đơn chờ lưu trước khi tắt Combo & liệu trình hoặc Sản phẩm ghép: bỏ các dòng đó vì không bán được nữa
+    const lines = s.cart.filter((l) => (l.type !== 'package' || on('packages')) && (!l.assembly || on('assembled')));
     if (lines.length < s.cart.length) {
-        toast.add({ severity: 'warn', summary: `Đã bỏ ${s.cart.length - lines.length} gói khỏi đơn vì cửa hàng đang tắt Combo & liệu trình.`, life: 4000 });
+        const off = [on('packages') ? '' : 'Combo & liệu trình', on('assembled') ? '' : 'Sản phẩm ghép'].filter(Boolean).join(', ');
+        toast.add({ severity: 'warn', summary: `Đã bỏ ${s.cart.length - lines.length} mặt hàng khỏi đơn vì cửa hàng đang tắt ${off}.`, life: 4000 });
     }
     if (!props.canEditPrice && lines.some((l) => (l.new_price ?? null) !== null)) {
         toast.add({ severity: 'warn', summary: 'Các mặt hàng đã sửa giá trong đơn này về giá gốc, vì hiện không được sửa giá khi bán.', life: 5000 });

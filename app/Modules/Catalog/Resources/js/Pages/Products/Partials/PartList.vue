@@ -28,7 +28,7 @@ const nf = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
 
 async function search(e) {
     try {
-        const res = await fetch(route('products.components', { q: e.query, ignore: props.productId ?? undefined }), {
+        const res = await fetch(route('assembled_products.components', { q: e.query, ignore: props.productId ?? undefined }), {
             headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
             credentials: 'same-origin',
         });

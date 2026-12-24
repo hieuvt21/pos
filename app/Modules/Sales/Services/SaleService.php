@@ -464,6 +464,9 @@ class SaleService
 
             if ($type === SaleLine::PRODUCT) {
                 $item = $products[$id] ?? $this->fail("lines.$i.id", 'Sản phẩm không còn bán.');
+                if ($item['assembly'] && ! Features::on('assembled')) {
+                    $this->fail("lines.$i.id", 'Cửa hàng đang tắt Sản phẩm ghép. Hãy bỏ dòng này khỏi đơn.');
+                }
                 if (! $item['allow_decimal'] && floor($qty) != $qty) {
                     $this->fail("lines.$i.qty", '«'.$item['name'].'»: đơn vị tính này không cho phép số lượng lẻ.');
                 }

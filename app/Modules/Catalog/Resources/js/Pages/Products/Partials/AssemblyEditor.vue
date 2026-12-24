@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import Button from 'primevue/button';
 import Checkbox from 'primevue/checkbox';
 import InputNumber from 'primevue/inputnumber';
@@ -35,9 +35,17 @@ const nextId = () => Math.min(0, ...recipe.value.groups.flatMap((g) => [g.id, ..
 function addGroup(multiple) {
     const id = nextId();
     recipe.value.groups.push({ id, name: '', multiple, required: !multiple, options: [newOption(id - 1, !multiple)] });
+    focusName(id);
 }
+// Vừa thêm nhóm / lựa chọn thì đưa con trỏ vào ô tên để gõ luôn
+const root = ref();
+const focusName = (id) => nextTick(() => root.value?.querySelector(`[data-name="${id}"]`)?.focus());
 const newOption = (id, isDefault = false) => ({ id, name: '', price: null, is_default: isDefault, components: [] });
-const addOption = (g) => g.options.push(newOption(nextId(), !g.multiple && g.required && !g.options.some((o) => o.is_default)));
+function addOption(g) {
+    const id = nextId();
+    g.options.push(newOption(id, !g.multiple && g.required && !g.options.some((o) => o.is_default)));
+    focusName(id);
+}
 function removeOption(g, i) {
     const [gone] = g.options.splice(i, 1);
     if (gone.is_default && !g.multiple && g.required && g.options.length) g.options[0].is_default = true;
@@ -71,7 +79,7 @@ const hasParts = computed(() => recipe.value.components.length || recipe.value.g
 </script>
 
 <template>
-    <section class="pr-section ae" aria-labelledby="ae-title">
+    <section ref="root" class="pr-section ae" aria-labelledby="ae-title">
         <h3 id="ae-title" class="pr-section-title">
             Cấu tạo sản phẩm
             <HelpTip>
@@ -88,7 +96,7 @@ const hasParts = computed(() => recipe.value.components.length || recipe.value.g
         <div v-for="(g, gi) in recipe.groups" :key="g.id" class="ae-box" role="group" :aria-label="`Nhóm lựa chọn ${g.name || gi + 1}`">
             <div class="ae-group-head">
                 <div class="ae-group-name">
-                    <InputText v-model="g.name" :placeholder="g.multiple ? 'Tên nhóm, ví dụ: Phụ kiện' : 'Tên nhóm, ví dụ: Loại cột'" aria-label="Tên nhóm lựa chọn" maxlength="100" fluid :invalid="!!err(`groups.${gi}.name`)" />
+                    <InputText v-model="g.name" :data-name="g.id" :placeholder="g.multiple ? 'Tên nhóm, ví dụ: Phụ kiện' : 'Tên nhóm, ví dụ: Loại cột'" aria-label="Tên nhóm lựa chọn" maxlength="100" fluid :invalid="!!err(`groups.${gi}.name`)" />
                     <small v-if="err(`groups.${gi}.name`)" class="field-error">{{ err(`groups.${gi}.name`) }}</small>
                 </div>
                 <span class="ae-tools">
@@ -110,7 +118,7 @@ const hasParts = computed(() => recipe.value.components.length || recipe.value.g
                             <small>Chọn sẵn</small>
                         </label>
                         <div class="ae-option-name">
-                            <InputText v-model="o.name" placeholder="Tên lựa chọn" :aria-label="`Tên lựa chọn ${oi + 1}`" maxlength="100" fluid :invalid="!!err(`groups.${gi}.options.${oi}.name`)" />
+                            <InputText v-model="o.name" :data-name="o.id" placeholder="Tên lựa chọn" :aria-label="`Tên lựa chọn ${oi + 1}`" maxlength="100" fluid :invalid="!!err(`groups.${gi}.options.${oi}.name`)" />
                             <small v-if="err(`groups.${gi}.options.${oi}.name`)" class="field-error">{{ err(`groups.${gi}.options.${oi}.name`) }}</small>
                         </div>
                         <div class="ae-option-price">

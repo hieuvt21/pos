@@ -12,7 +12,7 @@ use Throwable;
  *
  * Tính năng khai ở khóa `features` của module.php (nhóm quyền + tên route thuộc tính năng đó); tắt thì chỉ ẨN và CHẶN
  * (quyền, menu, đường dẫn, thông báo, việc theo giờ), không xóa dữ liệu: bật lại là thấy như cũ.
- * Chưa cài đặt gì = bật hết. Một bản ghi setting JSON `features`: {store_type, <khóa tính năng>: bool}.
+ * Tính năng chưa có trong cài đặt thì theo mẫu của loại cửa hàng (chưa cài gì = Spa). Một bản ghi setting JSON `features`: {store_type, <khóa tính năng>: bool}.
  */
 final class Features
 {
@@ -24,14 +24,16 @@ final class Features
 
     public const COMMISSION = 'commission';
 
+    public const ASSEMBLED = 'assembled';
+
     public const DEFAULT_TYPE = 'spa';
 
     public const CUSTOM = 'custom';
 
     /** Loại cửa hàng: `off` = các tính năng tắt theo mẫu (tính năng mới thêm sau này mặc định bật). */
     public const STORE_TYPES = [
-        'spa' => ['label' => 'Spa', 'icon' => 'pi pi-sparkles', 'hint' => 'Bật tất cả tính năng.', 'off' => []],
-        'retail' => ['label' => 'Bán lẻ', 'icon' => 'pi pi-shopping-bag', 'hint' => 'Không có combo, liệu trình và hoa hồng.', 'off' => [self::PACKAGES, self::COMMISSION]],
+        'spa' => ['label' => 'Spa', 'icon' => 'pi pi-sparkles', 'hint' => 'Đủ tính năng cho spa, không có sản phẩm ghép.', 'off' => [self::ASSEMBLED]],
+        'retail' => ['label' => 'Bán lẻ', 'icon' => 'pi pi-shopping-bag', 'hint' => 'Có sản phẩm ghép. Không có combo, liệu trình và hoa hồng.', 'off' => [self::PACKAGES, self::COMMISSION]],
         self::CUSTOM => ['label' => 'Tùy chỉnh', 'icon' => 'pi pi-sliders-h', 'hint' => 'Tự chọn từng tính năng.', 'off' => []],
     ];
 
@@ -161,7 +163,8 @@ final class Features
             return $this->flags;
         }
         $saved = Setting::json(self::KEY, []);
+        $preset = self::preset(self::storeType());
 
-        return $this->flags = array_map(fn (array $f) => (bool) ($saved[$f['key']] ?? true), $this->registry->features());
+        return $this->flags = array_map(fn (array $f) => (bool) ($saved[$f['key']] ?? $preset[$f['key']]), $this->registry->features());
     }
 }
