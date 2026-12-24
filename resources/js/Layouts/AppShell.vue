@@ -14,6 +14,7 @@ import PasswordGateDialog from '@/Components/PasswordGateDialog.vue';
 import SidebarNav from '@/Components/SidebarNav.vue';
 import UserAvatar from '@/Components/UserAvatar.vue';
 import { PREFETCH_FOR, useAppCache } from '@/composables/useAppCache';
+import { useAutoHideAside } from '@/composables/useAutoHideAside';
 import { useBranding } from '@/composables/useBranding';
 import { useCurrentRoute } from '@/composables/useCurrentRoute';
 import { routeMatches, useAppMode } from '@/composables/useInstallApp';
@@ -39,6 +40,8 @@ useBranding(); // áp dụng màu chủ đề của cửa hàng
 
 const drawerOpen = ref(false);
 const userMenu = ref();
+const aside = ref(null);
+const { open: asideOpen, on: asideOn } = useAutoHideAside(aside); // chế độ tự ẩn: khi nào mở rộng thanh bên
 
 const roleText = computed(() => roles.value.map(roleLabel).join(', '));
 // Mở từ biểu tượng app riêng (vd. app Chấm công): chỉ còn trang của app đó
@@ -109,7 +112,7 @@ watch(
 <template>
     <div class="app-shell" :data-sidebar="settings.sidebarMode">
         <div class="app-rail">
-            <aside class="app-aside glass">
+            <aside ref="aside" class="app-aside glass" :class="{ 'is-open': asideOpen }" v-on="asideOn">
                 <SidebarNav pinnable />
             </aside>
         </div>
