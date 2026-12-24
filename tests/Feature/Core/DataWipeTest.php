@@ -47,6 +47,10 @@ function dwSeed(): void
     DB::table('sale_lines')->limit(1)->update(['customer_package_id' => DB::table('customer_packages')->value('id')]);
     $request = DB::table('booking_requests')->insertGetId(['customer_id' => DB::table('customers')->value('id'), 'date' => $now->toDateString(), 'status' => 'pending', 'created_at' => $now, 'updated_at' => $now]);
     DB::table('booking_request_items')->insert(['booking_request_id' => $request, 'service_id' => DB::table('services')->value('id'), 'service_name' => 'Gội đầu', 'customer_package_id' => DB::table('customer_packages')->value('id')]);
+    $task = DB::table('tasks')->insertGetId(['code' => 'CV-1', 'title' => 'Lắp đặt', 'sale_id' => DB::table('sales')->whereNotNull('customer_id')->value('id'), 'customer_id' => DB::table('customers')->value('id'), 'date' => $now->toDateString(), 'created_by' => $uid, 'created_at' => $now, 'updated_at' => $now]);
+    DB::table('task_staff')->insert(['task_id' => $task, 'user_id' => $uid, 'user_name' => 'Quản lý', 'assigned_at' => $now]);
+    DB::table('task_events')->insert(['task_id' => $task, 'user_id' => $uid, 'type' => 'created', 'created_at' => $now]);
+    DB::table('task_photos')->insert(['task_id' => $task, 'path' => 'private-uploads/tasks/khong-co.jpg', 'created_at' => $now]);
 }
 
 /** @return array<string, int> */
@@ -118,6 +122,7 @@ it('xóa từng mục: đúng các bảng bị dọn, mọi bảng khác giữ n
         'appointments' => ['appointments', 'appointment_items', 'booking_requests', 'booking_request_items'],
         'attendance' => ['attendance_records', 'attendance_requests', 'attendance_locks', 'attendance_pet_marks', 'attendance_pet_picks', 'attendance_pet_trees', 'attendance_pet_months'],
         'notifications' => ['app_notifications', 'notification_deliveries'],
+        'tasks' => ['tasks', 'task_staff', 'task_events', 'task_photos'],
     ];
     $wiper = app(DataWiper::class);
     expect($wiper->selectable())->toEqualCanonicalizing(array_keys($expected)); // thêm mục mới thì thêm ở đây

@@ -1,0 +1,97 @@
+# Module Tasks (Giao việc)
+
+Giao nhân viên đi lắp đặt, giao hàng, bảo hành... từ hóa đơn hoặc nhập tay. Nhân viên nhận thông báo, bấm Nhận việc, làm xong bấm Hoàn thành; nhật ký công việc tự ghi theo ngày. Quyết định #145 – #149.
+
+## Thư mục
+```
+app/Modules/Tasks/
+  module.php                # quyền, menu (nhóm Nhân viên), thông báo, việc theo giờ, công tắc `tasks`, xóa dữ liệu
+  routes.php
+  TasksServiceProvider.php  # Gate `tasks.access` = có một trong ba quyền
+  Http/Controllers/{TaskController,TaskJournalController}.php
+  Models/{Task,TaskStaff,TaskEvent,TaskPhoto}.php
+  Services/TaskService.php  # mọi thao tác ghi (create, update, accept, decline, complete, cancel, reopen)
+  Services/TaskQuery.php    # danh sách, chi tiết, việc của một hóa đơn; dạng mảng gửi cho giao diện
+  Services/TaskJournal.php  # nhật ký theo ngày, đếm theo người
+  Support/{TaskAccess,TaskNotices,TaskCounter,TaskWipe}.php
+  Database/migrations/2026_12_25_100001_create_tasks_tables.php
+  Resources/js/Pages/Tasks/{Index,Show,Journal}.vue, tasks.css
+  Resources/js/Pages/Tasks/Partials/{TaskCard,TaskButtons,TaskStaffList,TaskDialogs}.vue
+tests/Feature/Tasks/{TaskTest,TaskJournalTest}.php
+```
+Dùng chung (ngoài module): `Components/TaskAssignDialog.vue` (hộp Giao việc / Sửa việc), `Components/SaleTasks.vue` (việc của một hóa đơn), `utils/tasks.js`, `utils/shrinkImage.js` (thu nhỏ ảnh trên máy trước khi gửi).
+
+## Bảng dữ liệu
+| Bảng | Cột chính | Ghi chú |
+|---|---|---|
+| `tasks` | `code` (CV), `title`, `items` (json), `sale_id` + `sale_code`, `customer_id` + `customer_name/phone`, `address`, `date`, `time` (null = chưa hẹn giờ), `note`, `status`, `revision`, `created_by`, `completed_at/by`, `result_note`, `cancelled_at/by`, `cancel_reason`, `idempotency_key` | Khách, hàng, mã hóa đơn là bản chụp: xóa hóa đơn hoặc khách thì việc vẫn đọc được |
+| `task_staff` | `user_id` + `user_name`, `status` (pending / accepted / declined), `assigned_at`, `accepted_at`, `declined_at`, `reason`, `worked` | `declined` có cả `accepted_at` = đã nhận rồi trả lại. `worked` chọn lúc Hoàn thành, null = chưa xong |
+| `task_events` | `type`, `note`, `changes` ([{label, from, to}]), `user_name` | Lịch sử: ai, lúc nào, đổi gì |
+| `task_photos` | `path`, `uploaded_by` | Ảnh ở `storage/app/private/private-uploads/tasks`, xem qua route `tasks.photo` |
+
+## Quy tắc nghiệp vụ
+- **Trạng thái** của việc tính từ trả lời của mọi người: có người nhận → Đã nhận; còn người chưa trả lời → Chờ nhận; ai cũng từ chối → Cần chọn người khác. Ngoài ra Đã xong, Đã hủy.
+- **Giao cho chính mình** thì coi như đã nhận, không thông báo.
+- **Hoàn thành:** một người đã nhận (hoặc người giao) bấm là xong cả nhóm. Lúc bấm chọn lại ai thật sự đã làm, đánh dấu sẵn người đã nhận, ít nhất 1 người. Kèm ghi chú và tối đa 5 ảnh.
+- **Từ chối / Trả lại / Hủy** bắt buộc lý do. Đã từ chối thì việc rời danh sách của người đó; vẫn mở được từ thông báo hoặc nhật ký và bấm Nhận lại khi việc còn mở.
+- **Sửa việc** (chỉ việc chưa xong): đổi giờ, địa chỉ, nội dung thì người đã nhận vẫn giữ "đã nhận". Người đã từ chối mà được chọn lại thì hỏi lại từ đầu; không chọn lại thì giữ dòng cũ làm bằng chứng. `revision` chặn hai người sửa đè nhau.
+- **Mở lại** việc đã xong / đã hủy: ghi chú và ảnh lần trước còn đó, bấm Hoàn thành lần nữa thì chọn giữ ảnh nào.
+- Ngày làm từ hôm nay tới 730 ngày; việc đã qua ngày vẫn sửa được phần khác mà giữ ngày cũ. Tối đa 20 người một việc.
+- Hóa đơn đã trả hàng một phần thì chỉ lấy số lượng còn lại. Hóa đơn đã giao việc rồi thì hộp Giao việc nhắc, không chặn.
+- Mọi thao tác khóa dòng `tasks` trước (`lockForUpdate`) nên hai người bấm cùng lúc không lệch.
+
+## Quyền
+| Quyền | Được làm | Vai trò mặc định |
+|---|---|---|
+| `tasks.work` | Nhận, từ chối, hoàn thành việc được giao; chỉ người có quyền này mới chọn được làm người làm | Quản lý, Thu ngân, Kho |
+| `tasks.assign` | Giao việc; sửa, hủy, mở lại, hoàn thành **việc mình giao** | Quản lý, Thu ngân |
+| `tasks.view` | Xem mọi việc và nhật ký của mọi người; có thêm `tasks.assign` thì sửa được mọi việc | Quản lý |
+
+`TaskAccess` là chỗ duy nhất quyết định ai thấy, ai sửa; danh sách, chi tiết, ảnh, việc của hóa đơn, nhật ký đều đi qua đó. Việc của hóa đơn do người khác giao chỉ hiện số lượng ("Còn 1 việc do người khác giao").
+
+## Route & màn hình
+| Route name | URL | Quyền | Trả về |
+|---|---|---|---|
+| `tasks.index` | GET `/tasks?state=&scope=&staff=&q=` | `tasks.access` | `Tasks/Index` |
+| `tasks.show` | GET `/tasks/{id}` | `tasks.access` | `Tasks/Show` |
+| `tasks.photo` | GET `/tasks/{id}/photos/{photo}` | `tasks.access` | ảnh |
+| `task_journal.index` | GET `/task-journal?period=&staff=` | `tasks.access` | `Tasks/Journal` |
+| `tasks.form` | GET `/tasks/form?sale=` hoặc `?task=` | `tasks.assign` | JSON cho hộp Giao việc |
+| `tasks.customers` | GET `/tasks/customers?q=` | `tasks.assign` | JSON gợi ý khách |
+| `tasks.for_sale` | GET `/tasks/sales/{sale}` | `tasks.access` + `sales.view` | JSON {tasks, others} |
+| `tasks.store`, `tasks.update` | POST, PUT | `tasks.assign` | JSON |
+| `tasks.accept`, `tasks.decline` | POST `/tasks/{id}/...` | `tasks.work` | quay lại trang |
+| `tasks.complete` | POST | `tasks.access` (người đã nhận hoặc người giao) | quay lại trang |
+| `tasks.cancel`, `tasks.reopen` | POST | `tasks.assign` | quay lại trang |
+
+Ngoài quyền ở route, service kiểm tra lại từng việc (`TaskAccess`).
+
+- **Trang Công việc:** thẻ theo ngày, việc quá hẹn lên đầu; lọc trạng thái, Giao cho tôi / Tôi giao, nhân viên, tìm theo khách, địa chỉ, SĐT, mã. Lọc theo nhân viên ở "Đã xong" chỉ tính việc người đó thật sự đã làm. Số trên menu = việc đang chờ mình nhận.
+- **Nhật ký công việc:** mỗi ngày từng người có mốc được giao, nhận, từ chối, trả lại, xong, bị hủy, hẹn làm. Một việc hiện ở mọi ngày có hoạt động. Số đếm mỗi người trong kỳ: xong (thật sự làm), đang làm, hủy. 7 ngày một trang.
+- **Bán hàng:** nút Giao việc trong hộp "Đã lập hóa đơn". **Hóa đơn:** khung Công việc ở trang chi tiết và panel xem nhanh (`SaleDetail.vue`).
+- Chỉ đường mở Google Maps theo địa chỉ, Gọi khách là `tel:`. Ảnh được thu nhỏ còn tối đa 1600px, dưới 1,3 MB và mất vị trí GPS trước khi gửi.
+
+## Thông báo
+| Loại | Gửi cho | Khi nào |
+|---|---|---|
+| `task.assigned` | Người được giao | Việc mới, đổi lịch / nội dung, bị bỏ khỏi việc, hủy, mở lại |
+| `task.response` | Người giao | Có người nhận, từ chối, trả lại, hoàn thành; hết người nhận |
+| `task.reminder` | Người đã nhận hoặc chưa trả lời | Trước giờ hẹn 60 phút (việc có giờ) |
+| `task.unaccepted` | Người giao | Giao 30 phút mà chưa ai nhận |
+
+Luôn gửi đích danh qua `Notifier::send`, không gửi cho người vừa bấm. Hai loại nhắc theo giờ chạy qua `pos:notify`, chống trùng bằng `NotifyScheduler::once`; đổi giờ hẹn thì nhắc lại theo giờ mới.
+
+## Tính năng bật / tắt
+Công tắc **Giao việc** (`tasks`) ở Loại cửa hàng: Bán lẻ bật, Spa tắt. Tắt khi còn việc chưa xong thì hỏi lại. Tắt chỉ ẩn, không xóa dữ liệu.
+
+## API công khai (module khác được gọi)
+Chưa module nào gọi vào. Màn hình của Sales dùng component chung `SaleTasks`, `TaskAssignDialog`, tự gọi route JSON và tự ẩn khi không có quyền.
+
+## Phụ thuộc
+`Sales\Services\SaleService::brief()` (thông tin gọn của hóa đơn), `Customers` (tìm khách), Core (`Notifier`, `NotifyScheduler`, `StaffDirectory`, `DocumentNumber` loại `task`, `PrivateUpload`, `Period`).
+
+## Xóa dữ liệu
+Mục **Công việc** xóa việc, lịch sử, ảnh. Xóa riêng Khách hàng hoặc Bán hàng thì việc còn nguyên, chỉ gỡ liên kết.
+
+## Lịch sử
+- 25/12/2026: làm module. 26 test. Thử trên trình duyệt ở 390, 820, 1280px bằng 2 tài khoản với dữ liệu riêng; truy vấn thử thêm trên MySQL 8.4.

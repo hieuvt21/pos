@@ -100,6 +100,8 @@ Route JSON: `sales.lookup` (`/sales/lookup?kind=customer|item&q=`, gợi ý cho 
 
 `Services\CustomerPurchases` (chỉ đọc, cho trang của khách ở module Portal): `forCustomer($customerId, $perPage)` (phân trang, dòng gọn), `detail($customerId, $saleId)` (null nếu không phải hóa đơn của khách đó). Chỉ trả khóa khách được xem: không ghi chú, hoa hồng, nhân viên, giá vốn.
 
+`SaleService::brief(int $id)`: thông tin gọn của một hóa đơn cho module khác (Giao việc): mã, khách, SĐT, các dòng hàng với số lượng còn lại sau khi trả hàng; null nếu không có.
+
 `Services\SalesReport` (chỉ đọc, cho trang Cửa hàng của module Reports; ngày giờ so sánh bằng chuỗi): `totals`, `returnTotals` (trả hàng theo `returned_at`, kể cả hóa đơn kỳ trước; thuế và giá vốn trả tính theo tỷ lệ số lượng), `series($from,$to,$bucket)`, `byType` (doanh thu theo loại dòng, trừ phần trả), `payments` (theo phương thức + công nợ + tiền hoàn theo `refund_method`), `items` (mặt hàng, đã trừ phần trả), `staff` (theo `staff_id`, thiếu thì người bán; hoa hồng trừ theo tỷ lệ trả), `buyerIds`, `customersBoughtBefore`, `walkinOrders`, `customerSpending`, `sellerTotals($userId,...)`, `recent($limit, ?$sellerId)`. Doanh thu dòng = `line_total` (+ `tax_amount` nếu giá chưa gồm thuế).
 
 ## Bảng
@@ -149,6 +151,7 @@ Trả hàng (S2); bán gói trong giỏ (S3, phải sửa `PackageService::issue
 - Tắt **Combo & liệu trình**: POS bỏ tab Combo, Liệu trình và gói ở ô tìm, hàng vừa bán, hồ sơ khách; `SaleService` từ chối dòng gói; đơn chờ có gói thì bỏ dòng đó và báo. Bộ lọc loại hàng bỏ Combo / Liệu trình. Hóa đơn cũ có gói vẫn xem, in, trả hàng như thường.
 - Tắt **Hoa hồng**: ẩn ô Nhân viên bán; server luôn ghi `sold_by` = người đang đăng nhập. Ẩn nhân viên từng dòng ở chi tiết hóa đơn.
 - Tắt **Sản phẩm ghép** (24/12/2026): ô tìm, quét mã, hàng vừa bán / bán chạy không có sản phẩm ghép; `SaleService::build` từ chối dòng đó (lỗi `lines.N.id`); đơn chờ có sản phẩm ghép thì bỏ dòng và báo. Hóa đơn cũ vẫn xem, in, trả hàng (nhập lại linh kiện), báo cáo kỳ cũ đủ số.
+- Tắt **Giao việc** (25/12/2026): ẩn nút Giao việc ở hộp "Đã lập hóa đơn" và khung Công việc ở chi tiết hóa đơn (`Components/SaleTasks.vue`, `TaskAssignDialog.vue`, xem `docs/modules/tasks.md`). Đang mở hộp Giao việc thì quét mã vạch không thêm hàng vào đơn mới.
 
 ## Lượt sử dụng, bảo hành gói trong trang Hóa đơn (22/12/2026)
 - Danh sách xen 3 loại dòng không phải hóa đơn, lấy từ sổ của module Packages (`Packages\Services\PackageActivity`), **không tạo hóa đơn 0 đồng, không tính vào số hóa đơn, doanh thu và tab Mặt hàng**:

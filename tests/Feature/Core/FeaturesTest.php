@@ -79,21 +79,21 @@ function ftCart(array $lines, array $over = []): array
     return $over + ['lines' => $lines, 'payments' => [['method' => 'cash', 'amount' => 10000000]]];
 }
 
-it('mặc định (chưa cài đặt gì) là Spa: bật hết trừ sản phẩm ghép; khóa lạ coi như bật', function () {
+it('mặc định (chưa cài đặt gì) là Spa: bật hết trừ sản phẩm ghép và giao việc; khóa lạ coi như bật', function () {
     expect(Features::storeType())->toBe('spa')
-        ->and(Features::all())->toBe(['packages' => true, 'appointments' => true, 'commission' => true, 'assembled' => false])
+        ->and(Features::all())->toBe(['packages' => true, 'appointments' => true, 'commission' => true, 'assembled' => false, 'tasks' => false])
         ->and(Features::on('khong-co'))->toBeTrue()
-        ->and(Features::blockedGroups())->toBe(['assembled_products'])
-        ->and(ftMenu($this->manager))->toContain('Dịch vụ', 'Combo', 'Liệu trình', 'Gói của khách', 'Lịch hẹn');
+        ->and(Features::blockedGroups())->toBe(['assembled_products', 'tasks'])
+        ->and(ftMenu($this->manager))->toContain('Dịch vụ', 'Combo', 'Liệu trình', 'Gói của khách', 'Lịch hẹn')->not->toContain('Công việc');
 });
 
 it('mẫu Bán lẻ: ẩn combo, liệu trình, gói của khách; giữ Dịch vụ và Lịch hẹn; tắt hoa hồng', function () {
     Features::save('retail');
 
     expect(Features::storeType())->toBe('retail')
-        ->and(Features::all())->toBe(['packages' => false, 'appointments' => true, 'commission' => false, 'assembled' => true]);
+        ->and(Features::all())->toBe(['packages' => false, 'appointments' => true, 'commission' => false, 'assembled' => true, 'tasks' => true]);
     foreach ([$this->admin, $this->manager] as $user) {
-        expect(ftMenu($user))->toContain('Dịch vụ', 'Danh mục dịch vụ', 'Lịch hẹn')
+        expect(ftMenu($user))->toContain('Dịch vụ', 'Danh mục dịch vụ', 'Lịch hẹn', 'Công việc', 'Nhật ký công việc')
             ->not->toContain('Combo')->not->toContain('Liệu trình')->not->toContain('Gói của khách');
         expect(collect(app(ModuleRegistry::class)->shortcuts($user))->pluck('label'))->toContain('Lịch hẹn')->not->toContain('Gói của khách');
     }
@@ -116,7 +116,7 @@ it('tính năng đang tắt thì không ai có quyền, kể cả quản trị v
 
     foreach ([$this->admin, $this->manager] as $user) {
         $this->actingAs($user)->get(route('appearance.edit'))->assertInertia(fn (AssertableInertia $p) => $p
-            ->where('features', ['packages' => false, 'appointments' => true, 'commission' => false, 'assembled' => true])
+            ->where('features', ['packages' => false, 'appointments' => true, 'commission' => false, 'assembled' => true, 'tasks' => true])
             ->where('auth.blocked', ['customer_packages', 'service_packages'])
             ->where('auth.user.permissions', fn ($names) => ! collect($names)->contains('customer_packages.view')
                 && ! collect($names)->contains('service_packages.view') && collect($names)->contains('appointments.view')));
@@ -155,8 +155,8 @@ it('chỉ quản trị viên xem và lưu được Loại cửa hàng', function
     $this->actingAs($this->admin)->get(route('store.edit'))->assertInertia(fn (AssertableInertia $p) => $p
         ->where('features.store_type', 'spa')
         ->has('features.types', 3)
-        ->where('features.types.1.flags', ['packages' => false, 'appointments' => true, 'commission' => false, 'assembled' => true])
-        ->where('features.items', fn ($items) => collect($items)->pluck('key')->all() === ['packages', 'appointments', 'commission', 'assembled']));
+        ->where('features.types.1.flags', ['packages' => false, 'appointments' => true, 'commission' => false, 'assembled' => true, 'tasks' => true])
+        ->where('features.items', fn ($items) => collect($items)->pluck('key')->all() === ['packages', 'appointments', 'commission', 'assembled', 'tasks']));
     $this->actingAs($this->admin)->put(route('store.features'), ['store_type' => 'retail'])->assertSessionHasNoErrors();
     expect(Features::storeType())->toBe('retail')->and(Features::on('packages'))->toBeFalse();
 
@@ -165,11 +165,11 @@ it('chỉ quản trị viên xem và lưu được Loại cửa hàng', function
 
 it('lưu: mẫu có sẵn thì công tắc theo mẫu, Tùy chỉnh thì theo công tắc gửi lên (bỏ khóa lạ)', function () {
     $this->actingAs($this->admin)->put(route('store.features'), ['store_type' => 'retail', 'flags' => ['packages' => true, 'commission' => true]]);
-    expect(Features::all())->toBe(['packages' => false, 'appointments' => true, 'commission' => false, 'assembled' => true]);
+    expect(Features::all())->toBe(['packages' => false, 'appointments' => true, 'commission' => false, 'assembled' => true, 'tasks' => true]);
 
     $this->actingAs($this->admin)->put(route('store.features'), ['store_type' => 'custom', 'flags' => ['commission' => true, 'appointments' => false, 'la' => false]]);
     expect(Features::storeType())->toBe('custom')
-        ->and(Features::all())->toBe(['packages' => false, 'appointments' => false, 'commission' => true, 'assembled' => true]); // không gửi thì giữ như đang có
+        ->and(Features::all())->toBe(['packages' => false, 'appointments' => false, 'commission' => true, 'assembled' => true, 'tasks' => true]); // không gửi thì giữ như đang có
 });
 
 it('trước khi tắt: đếm gói của khách còn hiệu lực và lịch hẹn sắp tới', function () {

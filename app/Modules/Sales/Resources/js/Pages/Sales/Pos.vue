@@ -11,9 +11,11 @@ import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
 import Textarea from 'primevue/textarea';
 import AppDialog from '@/Components/AppDialog.vue';
+import TaskAssignDialog from '@/Components/TaskAssignDialog.vue';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { useFeatures } from '@/composables/useFeatures';
 import { useMoney } from '@/composables/useMoney';
+import { usePermission } from '@/composables/usePermission';
 import { extraPrice, partsOf, picksText } from '@/utils/assembly';
 import CustomerBox from './Partials/CustomerBox.vue';
 import LayoutPicker from './Partials/LayoutPicker.vue';
@@ -50,6 +52,7 @@ const props = defineProps({
 });
 
 const toast = useToast();
+const { can } = usePermission();
 const { on } = useFeatures(); // loại cửa hàng: bán lẻ không có combo / liệu trình và không chọn nhân viên bán
 const { money, config } = useMoney();
 const decimals = computed(() => Number(config.value.decimals) || 0);
@@ -389,6 +392,7 @@ function onScanKey(e) {
 }
 
 async function onGlobalScan(code) {
+    if (taskOpen.value) return; // đang giao việc cho hóa đơn vừa lập: không thêm hàng vào đơn mới
     if (doneOpen.value) doneOpen.value = false;
     if (await scanCode(code)) {
         if (isNarrow.value) view.value = 'order';
@@ -667,12 +671,17 @@ const submitError = computed(() => {
 // Hóa đơn vừa lập: tự in (nếu tích), hiện tiền thừa
 const done = ref(null);
 const doneOpen = ref(false);
+// Giao việc (lắp đặt, giao hàng...) ngay sau khi lập hóa đơn; tắt tính năng hoặc không có quyền thì không có nút
+const canAssignTask = computed(() => on('tasks') && can('tasks.assign') && route().has('tasks.form'));
+const taskOpen = ref(false);
+const doneTasks = ref([]); // mã các việc vừa giao cho hóa đơn này
 watch(
     () => props.lastSale,
     (s) => {
         if (!s) return;
         done.value = s;
         doneOpen.value = true;
+        doneTasks.value = [];
         if (autoPrint.value && props.canViewSales) printInFrame(s.id);
     },
     { immediate: true },
@@ -1242,11 +1251,16 @@ const lineDiscountText = (line) =>
                 </div>
             </dl>
             <p v-if="autoPrint && canViewSales" class="pos-muted">Đang gửi lệnh in hóa đơn...</p>
+            <div v-if="done && canAssignTask" class="pos-task">
+                <p v-if="doneTasks.length" role="status"><i class="pi pi-check-circle" aria-hidden="true" /> Đã giao việc {{ doneTasks.join(', ') }}</p>
+                <Button icon="pi pi-user-plus" :label="doneTasks.length ? 'Giao thêm việc' : 'Giao việc (lắp đặt, giao hàng...)'" severity="secondary" outlined fluid @click="taskOpen = true" />
+            </div>
             <template #footer>
                 <Button v-if="done?.can_view" label="Xem hóa đơn" severity="secondary" text @click="router.visit(route('sales.show', done.id))" />
                 <Button v-if="canViewSales" icon="pi pi-print" :label="autoPrint ? 'In lại' : 'In hóa đơn'" severity="secondary" outlined @click="printInWindow(done.id)" />
                 <Button icon="pi pi-plus" label="Đơn mới" autofocus @click="doneOpen = false" />
             </template>
         </AppDialog>
+        <TaskAssignDialog v-if="done && canAssignTask" v-model:visible="taskOpen" :saleId="done.id" @saved="(t) => doneTasks.push(t.code)" />
     </AppLayout>
 </template>

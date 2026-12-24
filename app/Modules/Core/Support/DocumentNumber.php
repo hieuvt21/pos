@@ -38,6 +38,7 @@ class DocumentNumber
         'service_package' => ['label' => 'Mã combo / liệu trình', 'prefix' => 'GOI', 'date_format' => 'none', 'padding' => 4],
         'customer_package' => ['label' => 'Mã gói của khách', 'prefix' => 'GK', 'date_format' => 'none', 'padding' => 4],
         'appointment' => ['label' => 'Lịch hẹn', 'prefix' => 'LH', 'date_format' => 'yymm', 'padding' => 4],
+        'task' => ['label' => 'Công việc', 'prefix' => 'CV', 'date_format' => 'yymm', 'padding' => 4],
         'customer' => ['label' => 'Mã khách hàng', 'prefix' => 'KH', 'date_format' => 'none', 'padding' => 5],
         'supplier' => ['label' => 'Mã nhà cung cấp', 'prefix' => 'NCC', 'date_format' => 'none', 'padding' => 4],
     ];

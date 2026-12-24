@@ -1,5 +1,6 @@
 <script setup>
 import { Link } from '@inertiajs/vue3';
+import SaleTasks from '@/Components/SaleTasks.vue';
 import { useFeatures } from '@/composables/useFeatures';
 import { useMoney } from '@/composables/useMoney';
 import { formatPhone } from '@/utils/phone';
@@ -95,6 +96,9 @@ const discountText = (type, value) => (value > 0 ? (type === 'percent' ? `${nf.f
             <div v-if="sale.debt_amount > 0" class="sd-debt"><dt>Ghi nợ</dt><dd>{{ money(sale.debt_amount) }}</dd></div>
             <div v-if="sale.returned_total > 0" class="sd-warn"><dt>Đã trả hàng</dt><dd>-{{ money(sale.returned_total) }}</dd></div>
         </dl>
+
+        <!-- Việc đã giao từ hóa đơn này (lắp đặt, giao hàng...) và nút Giao việc -->
+        <SaleTasks v-if="on('tasks')" :saleId="sale.id" />
 
         <section v-if="returns.length" aria-label="Phiếu trả hàng">
             <h3 class="sd-title">Phiếu trả hàng <small>{{ returns.length }}</small></h3>

@@ -14,7 +14,7 @@ interface WipesData
     /**
      * Xóa dữ liệu của mục. Luôn chạy trong transaction do `DataWiper` mở, sau các module phụ thuộc vào module này.
      *
-     * @return list<string> ảnh tải lên cần xóa sau khi xong ('uploads/...')
+     * @return list<string> ảnh tải lên cần xóa sau khi xong ('uploads/...' hoặc 'private-uploads/...')
      */
     public function wipe(string $set): array;
 }

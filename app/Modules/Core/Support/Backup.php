@@ -10,9 +10,10 @@ use Illuminate\Support\Facades\Storage;
 use ZipArchive;
 
 /**
- * Sao lưu: một file zip gồm `database.sql` (mọi bảng của app) + `uploads/` (ảnh tải lên), viết bằng PHP
- * vì cPanel không có SSH / mysqldump. Lưu ở storage/app/private/backups (không mở được từ trình duyệt),
- * giữ KEEP bản gần nhất. Khôi phục bằng tay: nhập database.sql trong phpMyAdmin, chép uploads vào public.
+ * Sao lưu: một file zip gồm `database.sql` (mọi bảng của app) + `uploads/` (ảnh tải lên) + `private-uploads/`
+ * (ảnh chỉ xem được khi có quyền, xem `PrivateUpload`), viết bằng PHP vì cPanel không có SSH / mysqldump. Lưu ở storage/app/private/backups (không mở được từ trình duyệt),
+ * giữ KEEP bản gần nhất. Khôi phục bằng tay: nhập database.sql trong phpMyAdmin, chép uploads vào public,
+ * private-uploads vào storage/app/private.
  */
 final class Backup
 {
@@ -61,7 +62,7 @@ final class Backup
             $zip->addFile($sql, 'database.sql');
             $zip->addFromString('HUONG-DAN.txt', self::guide());
             foreach (self::uploads() as $relative) {
-                $zip->addFile(public_path($relative), $relative);
+                $zip->addFile(PrivateUpload::path($relative) ?? public_path($relative), $relative);
                 $zip->setCompressionName($relative, ZipArchive::CM_STORE); // ảnh đã nén sẵn
             }
             if (! $zip->close()) {
@@ -138,8 +139,8 @@ final class Backup
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $stat = $zip->statIndex($i);
             $last = count($parts) - 1;
-            $image = str_starts_with($stat['name'], 'uploads/');
-            $firstImage = $image && ! str_starts_with($parts[$last][0] ?? 'uploads/', 'uploads/');
+            $first = $parts[$last][0] ?? null;
+            $firstImage = self::isImage($stat['name']) && $first !== null && ! self::isImage($first);
             if (! $whole && $parts[$last] !== [] && ($firstImage || $size + $stat['comp_size'] > self::PART_BYTES)) {
                 $parts[++$last] = [];
                 $size = 0;
@@ -176,8 +177,19 @@ final class Backup
         return $tmp;
     }
 
-    /** Ảnh đã tải lên, dạng 'uploads/products/x.jpg'. @return list<string> */
+    /** Ảnh đã tải lên, dạng 'uploads/products/x.jpg' hoặc 'private-uploads/tasks/x.jpg'. @return list<string> */
     public static function uploads(): array
+    {
+        return [...self::publicUploads(), ...PrivateUpload::all()];
+    }
+
+    private static function isImage(string $entry): bool
+    {
+        return str_starts_with($entry, 'uploads/') || str_starts_with($entry, PrivateUpload::ROOT.'/');
+    }
+
+    /** @return list<string> */
+    private static function publicUploads(): array
     {
         $root = public_path('uploads');
         if (! is_dir($root)) {
@@ -289,6 +301,7 @@ final class Backup
             '2. Vào cPanel > phpMyAdmin, chọn cơ sở dữ liệu của app, bấm Nhập (Import), chọn database.sql.',
             '   Dữ liệu hiện có trong app sẽ bị thay bằng dữ liệu của bản sao lưu.',
             '3. Chép thư mục uploads vào thư mục public của app (ghi đè).',
+            '   Có thư mục private-uploads thì chép vào storage/app/private của app.',
             '4. Xóa các file trong storage/framework/cache/data để app đọc lại cài đặt.',
             '5. Đăng nhập bằng tài khoản và mật khẩu lúc sao lưu.',
             '',

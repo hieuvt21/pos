@@ -88,7 +88,7 @@ Dùng chung (không thuộc module nào): `resources/js/{Layouts,Components,comp
 - **Số điện thoại hiển thị LUÔN dạng `xxxx.xxx.xxx`** (yêu cầu của chị Ngọc): mọi chỗ hiện SĐT (danh sách, chi tiết, POS, hóa đơn, hóa đơn in...) dùng `formatPhone()` trong `resources/js/utils/phone.js`; ô nhập dùng `PhoneInput`. Lưu DB vẫn là 10 số liền. Số dài hơn 10 chữ số (máy bàn, nước ngoài) thì giữ nguyên.
 - **Nút tắt trên thanh trên:** khai báo ở khóa `shortcuts` trong `module.php` (không sửa `AppShell`), có thể kèm số (`badge`) và nút nổi bật nền màu chủ đề (`dark`). Hiện có Bán hàng, Gói của khách, Lịch hẹn (số lịch hôm nay); Chấm công chỉ vào từ menu (quyết định #116). Từ 1280px: dải nút biểu tượng + chữ. **Dưới 1280px (điện thoại, máy tính bảng dọc và ngang): từ 2 nút trở lên thì gom vào một nút** (biểu tượng ô vuông, kèm tổng số) mở menu các nút tắt, để tên trang trên thanh trên đủ chỗ; tên trang dài xuống tối đa 2 dòng (quyết định #110).
 - **Màu nền tắt được theo loại máy** (quyết định #129): thẻ `<html>` có `data-device="pc|tablet|phone"` và `data-tint="on|off"` (đặt sẵn ở `app.blade.php`, cập nhật ở `useBranding.js`). Khối trắng mờ **không có viền** nằm trong khung phải viết `background: var(--app-fill, rgba(255,255,255,x))`, nền khi rê chuột / dòng menu viết `var(--app-hover, rgba(...))`; hai biến này chỉ có khi tắt màu nền, nếu ghi trắng cứng thì khối chìm vào khung trắng.
-- **Tính năng bật / tắt theo Loại cửa hàng:** phần giao diện thuộc combo / liệu trình, lịch hẹn, hoa hồng, sản phẩm ghép phải bọc bằng `const { on } = useFeatures()` (`composables/useFeatures.js`): `v-if="on('packages')"`, `on('appointments')`, `on('commission')`, `on('assembled')`. Server dùng `Features::on('...')`. Quyền và menu tự ẩn, không cần kiểm tra thêm. Chi tiết: `docs/modules/core.md`.
+- **Tính năng bật / tắt theo Loại cửa hàng:** phần giao diện thuộc combo / liệu trình, lịch hẹn, hoa hồng, sản phẩm ghép, giao việc phải bọc bằng `const { on } = useFeatures()` (`composables/useFeatures.js`): `v-if="on('packages')"`, `on('appointments')`, `on('commission')`, `on('assembled')`, `on('tasks')`. Server dùng `Features::on('...')`. Quyền và menu tự ẩn, không cần kiểm tra thêm. Chi tiết: `docs/modules/core.md`.
 - **Chọn ngày:** lịch PrimeVue đã là tiếng Việt, tuần bắt đầu thứ hai (`utils/primevueLocale.js`). Ô "chọn ngày hoặc sau N ngày" dùng `Components/DateAfterPicker.vue` (v-model 'YYYY-MM-DD'); xử lý ngày dạng chuỗi bằng `utils/date.js`.
 - **Chọn giờ:** dùng `Components/TimeSelect.vue` (v-model 'HH:MM', '' = chưa chọn; danh sách 24 giờ, gõ "930" để lọc). Không dùng `<input type="time">`: hiện SA/CH theo máy và khó gõ trên máy tính bảng.
 - **Hạng thành viên:** menu Hệ thống > Hạng thành viên; `CustomerTiers::for($tongChiTieu)` / `discountFor()`; component `TierBadge`. Setting key `customer_tiers`.
@@ -111,7 +111,7 @@ Chi tiết ở `docs/modules/core.md`. Tóm tắt:
 - Tên cửa hàng mặc định: **Pos** (đổi ở trang Thiết lập cửa hàng / Giao diện).
 - Báo cáo nhóm theo giờ / ngày / tháng: `Core\Support\SqlDate::bucket` (chạy cả MySQL và sqlite).
 - Kỳ báo cáo / kỳ lọc: `Core\Support\Period` (today, yesterday, 7d, month, last_month, custom; kèm kỳ trước để so sánh). Module nào cũng dùng được (trước ở Reports, đã chuyển về Core).
-- Ảnh tải lên lưu ở `public/uploads/{products,avatars,branding}` (không dùng `storage:link`).
+- Ảnh tải lên lưu ở `public/uploads/{products,avatars,branding}` (không dùng `storage:link`). Ảnh riêng tư (vd ảnh nhà khách khi làm xong việc) dùng `Core\Support\PrivateUpload`: nằm ngoài `public/`, chỉ xem qua route có kiểm tra quyền, vẫn có trong bản sao lưu. Thu nhỏ ảnh trên máy trước khi gửi: `utils/shrinkImage.js`.
 - Thông báo: `Core\Support\Notifier::send(userIds, type, title, body, url, data)` ghi vào chuông (bảng `app_notifications`) + gửi thông báo đẩy về máy (Web Push viết tay `Core\Support\WebPush`, không thư viện). Chuông `Components/NotificationBell.vue` hỏi server 30 giây/lần; service worker `public/sw.js`. Thông báo đẩy cần https (iPhone: phải "Thêm vào MH chính"). Kênh ngoài app: **Cài đặt > Thông báo** gửi thêm Telegram (một nhóm của cửa hàng) / email (SMTP, mặc định Gmail) theo loại thông báo; loại khai ở `module.php` khóa `notifications` (nhãn, quyền `can` = ai nhận, gợi ý, `schedule`, kênh mặc định); nhật ký `notification_deliveries` + Gửi lại (xem `docs/modules/core.md`). Bắn sự kiện: `Notifier::event(type, title, body, url, data, extra, except)` (người nhận = có quyền `can` + `extra` − `except`, lỗi không làm hỏng nghiệp vụ). Mỗi người chọn kênh riêng ở **Hồ sơ > Thông báo** (App / Telegram riêng / Email riêng, cột `users.notify_prefs`, `users.telegram_chat_id`). Tin theo giờ: module khai `schedules` => `[[Lớp::class, 'run']]` nhận `now`, chống gửi trùng bằng `NotifyScheduler::once($key)` (bảng `notification_marks`), giờ so bằng `NotifyScheduler::due('HH:MM', $now)`; chạy bằng cron giả (middleware `RunNotifySchedule`, ≥ 5 phút/lần), đường dẫn `/cron/notify/{khóa}` hoặc `php artisan pos:notify`. `Notifier::$muted = true` để tắt khi tạo dữ liệu hàng loạt.
 - Bộ nhớ đệm (mặc định tắt): `Core\Support\AppCache` (setting `app_cache`), prop chung `appCache`, `composables/useAppCache.js`, `utils/serviceWorker.js`, `public/sw.js`. Chỉ lưu tệp tĩnh, **không bao giờ lưu trang hay số liệu**.
 - Tìm nhân viên theo quyền: `StaffDirectory::idsCan('quyền')`, `StaffDirectory::profiles($ids)`.
@@ -143,9 +143,12 @@ Purchasing -> Inventory | Sales -> Catalog, Inventory, Customers
 Reports (trang Cửa hàng, chỉ đọc) -> service công khai của Sales, Packages, Customers, Catalog, ServiceCatalog, Inventory, Appointments
 Portal (trang khách hàng, duyệt yêu cầu đặt lịch) -> Customers, Packages, Sales, Appointments, ServiceCatalog
 Attendance (Chấm công) -> chỉ Core (Setting, StaffDirectory, Notifier, Xlsx)
+Tasks (Giao việc) -> Sales (`SaleService::brief`), Customers
 ```
 
 **Đã xong, đã deploy lên cả 2 web:** Core, Catalog (gồm Sản phẩm ghép), Customers, Inventory, ServiceCatalog (dịch vụ, combo, liệu trình), Packages, Sales, Appointments, Reports (trang Cửa hàng), Attendance, Portal.
+
+**Xong trên nhánh `giao-viec`, chờ Ngọc duyệt để merge vào `main`:** Tasks (Giao việc, `docs/modules/tasks.md`).
 
 **Chưa làm, theo thứ tự dự kiến:** Purchasing, Ca làm việc, Báo cáo chi tiết (xuất Excel), tự sao lưu theo lịch, nhật ký hoạt động (`activitylog` đã cài, chưa dùng).
 
@@ -157,7 +160,8 @@ Xem `docs/quyet-dinh.md`, tìm theo số hoặc từ khóa. Đọc quyết đị
 
 Nhật ký những việc đã xong: `docs/nhat-ky.md`.
 
-Còn phải thử (theo ghi chép tới 24/12/2026):
+Còn phải thử (theo ghi chép tới 25/12/2026):
+- Giao việc trên điện thoại thật: chụp ảnh bằng camera (nhất là iPhone), nút Gọi khách và Chỉ đường, thông báo đẩy và Telegram.
 - Điện thoại, máy tính bảng thật: các màn mới của Bán hàng, thanh bên tự ẩn, trang khách hàng; cài 2 app cạnh nhau trên Android, tên và biểu tượng thông báo, chấm công GPS.
 - Tài khoản thật: bot Telegram (nhóm và riêng), gửi Gmail từ cPanel (host có thể chặn cổng SMTP), sao lưu lên Google Drive.
 - cPanel: cài Cron Jobs cho thông báo theo giờ (mục 12).

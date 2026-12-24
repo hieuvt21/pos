@@ -175,6 +175,31 @@ class SaleService
         ];
     }
 
+    /**
+     * Thông tin gọn của một hóa đơn theo id để module khác gắn vào (vd Giao việc): khách và các mặt hàng còn lại sau khi trả hàng.
+     *
+     * @return array{id: int, code: string, customer_id: ?int, customer_name: ?string, customer_phone: ?string, items: list<array{line_id: int, name: string, options: ?string, quantity: float, unit: ?string}>}|null
+     */
+    public function brief(int $id): ?array
+    {
+        $sale = Sale::with('lines')->find($id);
+
+        return $sale === null ? null : [
+            'id' => $sale->id,
+            'code' => $sale->code,
+            'customer_id' => $sale->customer_id,
+            'customer_name' => $sale->customer_name,
+            'customer_phone' => $sale->customer_phone,
+            'items' => $sale->lines->filter(fn (SaleLine $l) => $l->quantity - $l->returned_qty > 0)->map(fn (SaleLine $l) => [
+                'line_id' => $l->id,
+                'name' => $l->item_name,
+                'options' => $l->optionsText(),
+                'quantity' => round($l->quantity - $l->returned_qty, 3),
+                'unit' => $l->unit_name,
+            ])->values()->all(),
+        ];
+    }
+
     /* ------------------------------------------------------------------ */
 
     private function doCheckout(array $data, int $actorId, array $options, ?string $key): Sale

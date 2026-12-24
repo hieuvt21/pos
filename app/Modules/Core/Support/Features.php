@@ -26,14 +26,16 @@ final class Features
 
     public const ASSEMBLED = 'assembled';
 
+    public const TASKS = 'tasks';
+
     public const DEFAULT_TYPE = 'spa';
 
     public const CUSTOM = 'custom';
 
     /** Loại cửa hàng: `off` = các tính năng tắt theo mẫu (tính năng mới thêm sau này mặc định bật). */
     public const STORE_TYPES = [
-        'spa' => ['label' => 'Spa', 'icon' => 'pi pi-sparkles', 'hint' => 'Đủ tính năng cho spa, không có sản phẩm ghép.', 'off' => [self::ASSEMBLED]],
-        'retail' => ['label' => 'Bán lẻ', 'icon' => 'pi pi-shopping-bag', 'hint' => 'Có sản phẩm ghép. Không có combo, liệu trình và hoa hồng.', 'off' => [self::PACKAGES, self::COMMISSION]],
+        'spa' => ['label' => 'Spa', 'icon' => 'pi pi-sparkles', 'hint' => 'Đủ tính năng cho spa, không có sản phẩm ghép và giao việc.', 'off' => [self::ASSEMBLED, self::TASKS]],
+        'retail' => ['label' => 'Bán lẻ', 'icon' => 'pi pi-shopping-bag', 'hint' => 'Có sản phẩm ghép, giao việc. Không có combo, liệu trình và hoa hồng.', 'off' => [self::PACKAGES, self::COMMISSION]],
         self::CUSTOM => ['label' => 'Tùy chỉnh', 'icon' => 'pi pi-sliders-h', 'hint' => 'Tự chọn từng tính năng.', 'off' => []],
     ];
 

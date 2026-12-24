@@ -224,7 +224,8 @@ class DataWiper
 
     /**
      * Sau khi đã xóa xong trong cơ sở dữ liệu (lỗi ở đây chỉ ghi nhật ký, không báo là xóa hỏng):
-     * bỏ ảnh và số liệu đang nhớ (huy hiệu, báo cáo, cài đặt). Chỉ xóa file nằm đúng trong public/uploads/<thư mục>/.
+     * bỏ ảnh và số liệu đang nhớ (huy hiệu, báo cáo, cài đặt). Chỉ xóa file nằm đúng trong public/uploads/<thư mục>/
+     * hoặc storage/app/private/private-uploads/<thư mục>/ (`PrivateUpload`).
      *
      * @param  list<?string>  $paths
      */
@@ -232,6 +233,7 @@ class DataWiper
     {
         rescue(fn () => Cache::flush());
 
+        PrivateUpload::delete($paths);
         foreach (array_unique(array_filter($paths)) as $path) {
             if (preg_match('#^uploads/(?:[a-z0-9_-]+/)+[a-z0-9_-][a-z0-9._-]*$#iD', $path) && is_file(public_path($path))) {
                 @unlink(public_path($path));

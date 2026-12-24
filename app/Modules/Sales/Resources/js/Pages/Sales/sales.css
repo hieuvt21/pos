@@ -356,6 +356,8 @@
 .pos-hist-code { font-weight: 600; }
 .pos-hist-items { margin: var(--app-gap-xs) 0 0; font-size: 0.86rem; color: var(--app-muted); overflow-wrap: anywhere; }
 .pos-hist-tags { display: flex; gap: 0.35rem; margin-top: var(--app-gap-xs); }
+.pos-task { display: flex; flex-direction: column; gap: var(--app-gap-xs); margin-top: var(--app-gap-md); }
+.pos-task p { margin: 0; color: #15803d; font-weight: 600; overflow-wrap: anywhere; }
 .pos-hist + .pos-muted, .pos-sum + .pos-muted { margin-top: var(--app-gap-sm); } /* ghi chú dưới danh sách / bảng tiền không dính */
 .pos-hist-tags:empty { display: none; }
 .pos-held { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.5rem; }
