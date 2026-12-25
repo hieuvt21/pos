@@ -3,6 +3,7 @@
 namespace App\Modules\Core\Support;
 
 use App\Models\User;
+use Spatie\Permission\Models\Role;
 use Throwable;
 
 /**
@@ -11,6 +12,12 @@ use Throwable;
  */
 final class StaffDirectory
 {
+    /** Vai trò Kỹ thuật (người đi lắp đặt, bảo hành). */
+    public const TECHNICIAN = 'technician';
+
+    /** Tên hiện của vai trò trên (khớp utils/labels.js), để nhận ra vai trò tự tạo trùng tên. */
+    private const TECHNICIAN_LABEL = 'kỹ thuật';
+
     /** @return list<array{id: int, name: string}> */
     public static function options(): array
     {
@@ -69,5 +76,33 @@ final class StaffDirectory
 
         return $ids === [] ? [] : User::whereIn('id', $ids)->orderBy('name')->get()
             ->map(fn (User $u) => ['id' => $u->id, 'name' => $u->name, 'avatar_url' => $u->avatar_url])->values()->all();
+    }
+
+    /**
+     * Như `profiles` cho ô chọn người thực hiện: người vai trò Kỹ thuật đứng đầu, rồi tới tên.
+     *
+     * @param  array<int>  $ids
+     * @return list<array{id: int, name: string, avatar_url: ?string, technician: bool}>
+     */
+    public static function performers(array $ids): array
+    {
+        $technicians = array_flip(self::technicianIds());
+        $list = array_map(fn (array $p) => $p + ['technician' => isset($technicians[$p['id']])], self::profiles($ids));
+        usort($list, fn (array $a, array $b) => $b['technician'] <=> $a['technician']); // sắp xếp ổn định: trong mỗi nhóm vẫn theo tên
+
+        return $list;
+    }
+
+    /**
+     * Người vai trò Kỹ thuật, gồm cả vai trò "Kỹ thuật" cửa hàng tự tạo trước khi có vai trò mặc định này.
+     *
+     * @return list<int>
+     */
+    public static function technicianIds(): array
+    {
+        $roles = Role::pluck('name')
+            ->filter(fn (string $name) => $name === self::TECHNICIAN || mb_strtolower(trim($name)) === self::TECHNICIAN_LABEL)->values()->all();
+
+        return $roles === [] ? [] : User::role($roles)->pluck('id')->map(fn ($id) => (int) $id)->all();
     }
 }

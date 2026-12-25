@@ -1,12 +1,13 @@
 <script setup>
 import { ref } from 'vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import Select from 'primevue/select';
 import ToggleSwitch from 'primevue/toggleswitch';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import FieldLabel from '@/Components/FieldLabel.vue';
 import HelpTip from '@/Components/HelpTip.vue';
+import { usePermission } from '@/composables/usePermission';
 import LayoutPicker from './Partials/LayoutPicker.vue';
 import { LAYOUTS, LAYOUT_KEY, readStore, writeStore } from './pos';
 
@@ -17,7 +18,10 @@ const props = defineProps({
     sorts: { type: Array, default: () => [] },
     paymentMethods: { type: Array, default: () => [] },
     defaultGender: { type: String, default: 'none' },
+    canAssignStaff: { type: Boolean, default: false }, // cửa hàng đang bật Giao việc
 });
+
+const { isAdmin } = usePermission(); // chỉ quản trị viên bật / tắt tính năng ở Loại cửa hàng
 
 const form = useForm({ ...props.settings, default_gender: props.defaultGender });
 const save = () => form.put(route('sales-settings.update'), { preserveScroll: true });
@@ -35,6 +39,7 @@ const GENDERS = [
     { value: 'male', label: 'Nam' },
 ];
 const SWITCHES = [
+    { key: 'assign_staff', label: 'Chỉ định nhân viên thực hiện', needsTasks: true, help: 'Bật thì trang Bán hàng có ô Nhân viên bán và ô Nhân viên thực hiện. Chọn người thực hiện thì thanh toán xong app tự giao việc cho họ. Tắt thì người bán là người thực hiện. Người bán cần quyền Giao việc.' },
     { key: 'edit_price', label: 'Cho phép sửa giá khi bán', help: 'Bật thì bấm vào giá của mặt hàng trong giỏ để nhập giá khác, chỉ tính cho đơn đó. Giá trong danh mục giữ nguyên. Người bán cần quyền Giảm giá khi bán.' },
     { key: 'show_out_of_stock', label: 'Hiện sản phẩm hết hàng', help: 'Tắt thì sản phẩm hết hàng không hiện trong danh sách chọn hàng. Quét mã vạch vẫn ra, kèm cảnh báo hết hàng.' },
     { key: 'auto_print', label: 'Tự in hóa đơn sau khi thanh toán', help: 'Mỗi máy vẫn bật / tắt riêng được bằng nút In hóa đơn ở trang Bán hàng. Máy đã tự chỉnh thì giữ theo máy đó.' },
@@ -90,8 +95,13 @@ const SWITCHES = [
                             <span class="ps-switch-label">
                                 <label :for="`ps-${s.key}`">{{ s.label }}</label>
                                 <HelpTip v-if="s.help">{{ s.help }}</HelpTip>
+                                <small v-if="s.needsTasks && !canAssignStaff" class="ps-need">
+                                    Cần bật Giao việc ở
+                                    <Link v-if="isAdmin" :href="route('store.edit')">Thiết lập cửa hàng → Loại cửa hàng</Link>
+                                    <template v-else>Thiết lập cửa hàng → Loại cửa hàng (nhờ quản trị viên)</template>
+                                </small>
                             </span>
-                            <ToggleSwitch v-model="form[s.key]" :inputId="`ps-${s.key}`" />
+                            <ToggleSwitch v-model="form[s.key]" :inputId="`ps-${s.key}`" :disabled="s.needsTasks && !canAssignStaff" />
                         </div>
                     </div>
 
@@ -111,5 +121,7 @@ const SWITCHES = [
 .ps-switches { border: 1px solid var(--app-line); border-radius: 0.9rem; }
 .ps-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--app-gap-sm); min-height: 3rem; padding: 0.3rem 0.9rem; }
 .ps-switch + .ps-switch { border-top: 1px solid var(--app-line); }
-.ps-switch-label { display: flex; align-items: center; gap: 0.15rem; min-width: 0; }
+.ps-switch-label { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.15rem; min-width: 0; }
+.ps-need { flex-basis: 100%; color: #b45309; font-size: 0.86rem; }
+.ps-need a { color: inherit; font-weight: 600; }
 </style>

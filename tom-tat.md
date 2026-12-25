@@ -99,7 +99,7 @@ Dùng chung (không thuộc module nào): `resources/js/{Layouts,Components,comp
 - **Giữ đăng nhập tới khi bấm Đăng xuất:** luôn ghi nhớ đăng nhập (không còn ô tick); middleware `KeepLoginAlive` gửi lại cookie ghi nhớ hạn 400 ngày mỗi ngày nên còn dùng là không hết hạn; Đăng xuất chỉ thoát máy đang dùng (`logoutCurrentDevice`); lỗi 419 (trang để lâu) quay lại trang cũ kèm lời nhắc, `fetch` (`utils/xsrfFetch.js`) tự lấy mã mới rồi gửi lại. `SESSION_LIFETIME` không cần đổi.
 - **Đổi mật khẩu lần đầu:** `users.must_change_password` bật khi tạo mới hoặc admin đặt lại mật khẩu; middleware chuyển về `/password/change` tới khi đổi xong; màn này **không hỏi mật khẩu cũ** (nhưng mật khẩu mới phải khác mật khẩu được cấp). Đổi mật khẩu tự nguyện ở trang Hồ sơ vẫn hỏi mật khẩu hiện tại. Tài khoản seed `admin` / `admin` cũng bị bắt đổi.
 - **Quên mật khẩu:** không tự phục vụ; admin bấm **Đặt lại mật khẩu** ở trang Người dùng (nhân viên) hoặc Khách hàng: thành `123456`, dùng được 24 giờ, mọi máy bị thoát, đăng nhập xong phải đổi (`Core\Support\TempPassword`, `LoginStamp`, quyết định #131). Chống dò mật khẩu: `Core\Support\LoginThrottle`. Admin tự quên (không có SSH): dán mã băm vào bảng `users` bằng phpMyAdmin hoặc dùng helper tạm có token.
-- **Vai trò mặc định** (`module.php` của Core): `admin` (toàn quyền qua `Gate::before`), `manager`, `cashier`, `warehouse`. `pos:sync` chỉ gán quyền mặc định cho vai trò mới tạo hoặc quyền mới thêm, không ghi đè phần đã chỉnh trên giao diện. `pos:sync` chỉ tạo tài khoản `admin` khi **chưa có ai giữ vai trò quản trị viên** (xét theo vai trò, không theo tên đăng nhập), nên đổi tên đăng nhập của quản trị viên thì deploy không tạo thêm tài khoản.
+- **Vai trò mặc định** (`module.php` của Core): `admin` (toàn quyền qua `Gate::before`), `manager`, `cashier`, `warehouse`, `technician` (Kỹ thuật). `pos:sync` chỉ gán quyền mặc định cho vai trò mới tạo hoặc quyền mới thêm, không ghi đè phần đã chỉnh trên giao diện. `pos:sync` chỉ tạo tài khoản `admin` khi **chưa có ai giữ vai trò quản trị viên** (xét theo vai trò, không theo tên đăng nhập), nên đổi tên đăng nhập của quản trị viên thì deploy không tạo thêm tài khoản.
 - **Trang khách hàng (module `Portal`, xem `docs/modules/portal.md`):** guard riêng `customer` trên bảng `customers`; đăng nhập ở `/portal/login` bằng SĐT + mật khẩu; quản trị viên bật "Cho phép đăng nhập" ở từng khách (quyền `customers.login`), mật khẩu đầu là `123456` như trên. Quyền nhân viên không áp dụng cho khách; mọi truy vấn gắn với đúng khách đang đăng nhập; chỉ trả ra khóa khách được xem (không ghi chú nội bộ, hoa hồng, nhân viên, giá vốn).
 
 ## 6. Thành phần dùng lại & dữ liệu chung
@@ -143,10 +143,12 @@ Purchasing -> Inventory | Sales -> Catalog, Inventory, Customers
 Reports (trang Cửa hàng, chỉ đọc) -> service công khai của Sales, Packages, Customers, Catalog, ServiceCatalog, Inventory, Appointments
 Portal (trang khách hàng, duyệt yêu cầu đặt lịch) -> Customers, Packages, Sales, Appointments, ServiceCatalog
 Attendance (Chấm công) -> chỉ Core (Setting, StaffDirectory, Notifier, Xlsx)
-Tasks (Giao việc) -> Sales (`SaleService::brief`), Customers
+Tasks (Giao việc) -> Sales (`SaleService::brief`, `SellerJournal`; cài đặt `Contracts\AssignsTasks` cho màn Bán hàng), Customers
 ```
 
 **Đã xong, đã deploy lên cả 2 web:** Core, Catalog (gồm Sản phẩm ghép), Customers, Inventory, ServiceCatalog (dịch vụ, combo, liệu trình), Packages, Sales, Appointments, Reports (trang Cửa hàng), Attendance, Portal, Tasks (Giao việc, deploy 25/12/2026).
+
+**Đã xong, chưa đưa lên web (25/12/2026):** nhánh `nguoi-thuc-hien` (tách từ `anh-cong-viec`, gồm cả nhánh đó): nén và tự dọn ảnh công việc; chỉ định nhân viên thực hiện khi bán hàng; nhật ký công việc từng nhân viên kèm hóa đơn tự bán; vai trò mặc định Kỹ thuật.
 
 **Chưa làm, theo thứ tự dự kiến:** Purchasing, Ca làm việc, Báo cáo chi tiết (xuất Excel), tự sao lưu theo lịch, nhật ký hoạt động (`activitylog` đã cài, chưa dùng).
 
@@ -159,6 +161,8 @@ Xem `docs/quyet-dinh.md`, tìm theo số hoặc từ khóa. Đọc quyết đị
 Nhật ký những việc đã xong: `docs/nhat-ky.md`.
 
 Còn phải thử (theo ghi chép tới 25/12/2026):
+- Hai nhánh ở mục 8 chờ duyệt đưa lên web. Lên web thì kiểm tra vai trò Kỹ thuật đã có và các vai trò tự tạo còn nguyên quyền.
+- Bán hàng có nhân viên thực hiện trên máy tính bảng thật: nút Thanh toán bám đáy, ô chọn người khi bàn phím mở.
 - Giao việc trên điện thoại thật: chụp ảnh bằng camera (nhất là iPhone), nút Gọi khách và Chỉ đường, thông báo đẩy và Telegram.
 - Điện thoại, máy tính bảng thật: các màn mới của Bán hàng, thanh bên tự ẩn, trang khách hàng; cài 2 app cạnh nhau trên Android, tên và biểu tượng thông báo, chấm công GPS.
 - Tài khoản thật: bot Telegram (nhóm và riêng), gửi Gmail từ cPanel (host có thể chặn cổng SMTP), sao lưu lên Google Drive.

@@ -13,6 +13,7 @@ use App\Modules\Tasks\Models\Task;
 use App\Modules\Tasks\Services\TaskQuery;
 use App\Modules\Tasks\Services\TaskService;
 use App\Modules\Tasks\Support\TaskAccess;
+use App\Modules\Tasks\Support\TaskRules;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -25,9 +26,6 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 /** Trang "Công việc": danh sách, chi tiết, giao việc và các nút của người làm. Luật nằm ở TaskService / TaskAccess. */
 class TaskController extends Controller
 {
-    /** Gợi ý nội dung việc khi giao. */
-    private const TITLES = ['Lắp đặt', 'Giao hàng', 'Bảo hành', 'Sửa chữa', 'Thay lõi lọc'];
-
     public function __construct(
         private readonly TaskService $tasks,
         private readonly TaskQuery $query,
@@ -62,11 +60,11 @@ class TaskController extends Controller
         abort_if(! $task && $saleId && ! $sale, $this->canUseSale($request) ? 404 : 403);
 
         return response()->json([
-            'staff' => StaffDirectory::profiles([
+            'staff' => StaffDirectory::performers([
                 ...StaffDirectory::idsCan('tasks.work'),
                 ...($task ? $task->staff->pluck('user_id')->filter()->all() : []), // người đang làm mà đã mất quyền vẫn hiện để bỏ được
             ]),
-            'titles' => self::TITLES,
+            'titles' => TaskService::TITLES,
             'today' => now()->toDateString(),
             'max_date' => now()->addDays(TaskService::MAX_DAYS_AHEAD)->toDateString(),
             'max_staff' => TaskService::MAX_STAFF,
@@ -225,32 +223,6 @@ class TaskController extends Controller
     /** @return array<string, mixed> */
     private function validated(Request $request): array
     {
-        return $request->validate([
-            'title' => ['required', 'string', 'max:150'],
-            'staff' => ['required', 'array', 'min:1', 'max:'.TaskService::MAX_STAFF],
-            'staff.*' => ['integer'],
-            'date' => ['required', 'date_format:Y-m-d'],
-            'time' => ['nullable', 'date_format:H:i'],
-            'customer_id' => ['nullable', 'integer'],
-            'customer_name' => ['nullable', 'string', 'max:255'],
-            'customer_phone' => ['nullable', 'string', 'regex:/^\d{8,11}$/'],
-            'address' => ['nullable', 'string', 'max:255'],
-            'note' => ['nullable', 'string', 'max:1000'],
-            'line_ids' => ['nullable', 'array', 'max:500'],
-            'line_ids.*' => ['integer'],
-        ], [
-            'title.required' => 'Vui lòng nhập việc cần làm.',
-            'title.max' => 'Việc cần làm tối đa 150 ký tự.',
-            'staff.required' => 'Chọn ít nhất một nhân viên.',
-            'staff.max' => 'Tối đa '.TaskService::MAX_STAFF.' nhân viên cho một việc.',
-            'staff.*' => 'Danh sách nhân viên không hợp lệ.',
-            'date.required' => 'Vui lòng chọn ngày làm.',
-            'date.date_format' => 'Ngày làm không hợp lệ.',
-            'time.date_format' => 'Giờ làm không hợp lệ (dạng 09:30).',
-            'customer_name.max' => 'Tên khách tối đa 255 ký tự.',
-            'customer_phone.regex' => 'Số điện thoại chưa đúng, cần đủ 10 số.',
-            'address.max' => 'Địa chỉ tối đa 255 ký tự.',
-            'note.max' => 'Ghi chú tối đa 1000 ký tự.',
-        ]);
+        return $request->validate(TaskRules::rules(), TaskRules::messages());
     }
 }

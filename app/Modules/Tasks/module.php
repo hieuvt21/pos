@@ -24,6 +24,7 @@ return [
         'manager' => ['tasks.assign', 'tasks.work', 'tasks.view'],
         'cashier' => ['tasks.assign', 'tasks.work'],
         'warehouse' => ['tasks.work'],
+        'technician' => ['tasks.work'],
     ],
 
     // Luôn gửi đích danh (Notifier::send); `can` để ẩn với người không liên quan và chặn khi tắt tính năng

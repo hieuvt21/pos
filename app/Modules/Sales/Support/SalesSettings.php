@@ -33,7 +33,7 @@ final class SalesSettings
     /**
      * Cài đặt đã chuẩn hóa: giá trị lạ (hoặc danh mục của tính năng đang tắt) về mặc định.
      *
-     * @return array{default_tab: string, show_out_of_stock: bool, layout: string, sort: string, payment_method: string, auto_print: bool, beep: bool, edit_price: bool}
+     * @return array{default_tab: string, show_out_of_stock: bool, layout: string, sort: string, payment_method: string, auto_print: bool, beep: bool, edit_price: bool, assign_staff: bool}
      */
     public static function get(): array
     {
@@ -49,6 +49,8 @@ final class SalesSettings
             'auto_print' => (bool) ($s['auto_print'] ?? false),
             'beep' => (bool) ($s['beep'] ?? true),
             'edit_price' => (bool) ($s['edit_price'] ?? false),
+            // Chỉ định nhân viên thực hiện: chỉ có tác dụng khi cửa hàng bật Giao việc (xem SaleAssignment)
+            'assign_staff' => ($s['assign_staff'] ?? false) && SaleAssignment::available(),
         ];
     }
 
@@ -61,6 +63,8 @@ final class SalesSettings
     /** @param  array<string, mixed>  $data */
     public static function put(array $data): void
     {
-        Setting::putJson(self::KEY, array_replace(self::get(), $data));
+        // Đang tắt Giao việc thì `get` trả assign_staff = false: giữ lựa chọn đã lưu để bật lại Giao việc là dùng tiếp
+        $keep = ['assign_staff' => (bool) (Setting::json(self::KEY, [])['assign_staff'] ?? false)];
+        Setting::putJson(self::KEY, array_replace(self::get(), $keep, $data));
     }
 }

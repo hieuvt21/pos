@@ -230,9 +230,12 @@ onBeforeUnmount(() => clearInterval(timer));
         <template v-if="!full">
             <section class="app-panel ch-hello">
                 <h2>Xin chào, {{ user?.name }}</h2>
-                <p>Hôm nay bạn đã bán <strong>{{ qty(mine?.count ?? 0) }}</strong> hóa đơn, tổng <strong>{{ money(mine?.total ?? 0) }}</strong>.</p>
+                <p v-if="can('sales.pos') || mine?.count">Hôm nay bạn đã bán <strong>{{ qty(mine?.count ?? 0) }}</strong> hóa đơn, tổng <strong>{{ money(mine?.total ?? 0) }}</strong>.</p>
                 <Link v-if="can('sales.pos') && route().has('pos.index')" :href="route('pos.index')" class="p-button ch-hello-btn">
                     <i class="pi pi-desktop" aria-hidden="true" /> Mở màn bán hàng
+                </Link>
+                <Link v-else-if="can('tasks.work') && route().has('tasks.index')" :href="route('tasks.index')" class="p-button ch-hello-btn">
+                    <i class="pi pi-wrench" aria-hidden="true" /> Xem việc được giao
                 </Link>
             </section>
         </template>

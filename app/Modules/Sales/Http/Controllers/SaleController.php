@@ -22,6 +22,7 @@ use App\Modules\Sales\Models\SaleLine;
 use App\Modules\Sales\Services\SaleReturnService;
 use App\Modules\Sales\Services\SaleSearch;
 use App\Modules\Sales\Services\SaleService;
+use App\Modules\Sales\Support\SaleAssignment;
 use App\Modules\Sales\Support\SalesSettings;
 use App\Modules\ServiceCatalog\Services\ServiceCatalogService;
 use Illuminate\Http\JsonResponse;
@@ -78,6 +79,7 @@ class SaleController extends Controller
             'browseLimit' => self::BROWSE_LIMIT,
             'canSettings' => $user->can('sales.settings'),
             'canEditPrice' => SalesSettings::canEditPrice($user),
+            'performers' => SaleAssignment::options($user), // ô Nhân viên thực hiện, null = không có
             // Form thêm khách ngay tại ô tìm khách; null = không có quyền thêm
             'customerForm' => $user->can('customers.create') ? $customerForm->options() : null,
         ]);
@@ -239,6 +241,7 @@ class SaleController extends Controller
             'code' => $c->code,
             'name' => $c->name,
             'phone' => $c->phone,
+            'address' => $c->address, // điền sẵn địa chỉ khi giao việc
             'avatar_url' => $c->avatar_url,
             'debt_balance' => (float) $c->debt_balance,
             'total_spent' => (float) $c->total_spent,
@@ -270,6 +273,7 @@ class SaleController extends Controller
             'idempotency_key' => ['nullable', 'string', 'max:64'],
             'expected_total' => ['nullable', 'numeric'],
             'sold_at' => ['nullable', 'date'],
+            'task' => ['nullable', 'array'], // nhân viên thực hiện và lịch hẹn; module Giao việc kiểm tra từng ô (AssignsTasks::check)
         ], $this->messages());
 
         $user = $request->user();
@@ -278,6 +282,7 @@ class SaleController extends Controller
             'allow_price' => SalesSettings::canEditPrice($user),
             'allow_debt' => $user->can('sales.debt'),
             'allow_backdate' => $user->can('sales.backdate'),
+            'allow_assign' => SaleAssignment::allows($user),
         ]);
 
         return redirect()->route('pos.index')
@@ -290,6 +295,7 @@ class SaleController extends Controller
                 'change_amount' => $sale->change_amount,
                 'debt_amount' => $sale->debt_amount,
                 'can_view' => $user->can('sales.view'),
+                'task' => empty($data['task']['staff']) ? null : SaleAssignment::of($sale->id),
             ]);
     }
 
@@ -463,10 +469,10 @@ class SaleController extends Controller
         ];
     }
 
-    /** Cửa hàng không tính hoa hồng thì màn POS không có ô "Nhân viên bán": người bán là người đang đăng nhập. */
+    /** Cửa hàng không tính hoa hồng và không chỉ định người thực hiện thì màn POS không có ô "Nhân viên bán": người bán là người đang đăng nhập. */
     private function applySeller(Request $request): void
     {
-        if (! Features::on('commission')) {
+        if (! Features::on('commission') && ! SaleAssignment::on()) {
             $request->merge(['sold_by' => $request->user()->id]);
         }
     }

@@ -17,9 +17,11 @@ import { useFeatures } from '@/composables/useFeatures';
 import { useMoney } from '@/composables/useMoney';
 import { usePermission } from '@/composables/usePermission';
 import { extraPrice, partsOf, picksText } from '@/utils/assembly';
+import { toYmd } from '@/utils/date';
 import CustomerBox from './Partials/CustomerBox.vue';
 import LayoutPicker from './Partials/LayoutPicker.vue';
 import OptionPicker from './Partials/OptionPicker.vue';
+import PerformerBox from './Partials/PerformerBox.vue';
 import PosItems from './Partials/PosItems.vue';
 import PriceEditor from './Partials/PriceEditor.vue';
 import { KINDS, LAYOUTS, LAYOUT_KEY, fmtQty, getJson, kindOf, postJson, readStore, writeStore } from './pos';
@@ -48,6 +50,7 @@ const props = defineProps({
     browseLimit: { type: Number, default: 60 },
     canSettings: { type: Boolean, default: false },
     customerForm: { type: Object, default: null }, // form thêm khách (CustomerForm::options), null = không có quyền thêm
+    performers: { type: Object, default: null }, // chỉ định nhân viên thực hiện (AssignsTasks::options), null = không có ô này
     canEditPrice: { type: Boolean, default: false }, // cửa hàng cho sửa giá khi bán và người này có quyền giảm giá
 });
 
@@ -74,12 +77,17 @@ function chooseLayout(value) {
 const imageOf = (item) => item.image_url || props.defaultImages?.[item.kind || kindOf(item)] || null;
 
 /* ---------- Nhân viên bán: một người cho cả đơn (nhớ lựa chọn lần cuối) ----------
- * Tắt Hoa hồng nhân viên thì không có ô này: server ghi người đang đăng nhập là người bán. */
+ * Tắt cả Hoa hồng nhân viên lẫn Chỉ định nhân viên thực hiện thì không có ô này: server ghi người đang đăng nhập là người bán. */
 const STAFF_KEY = 'pos.sales.staff';
+const picksSeller = on('commission') || props.settings.assign_staff;
 const staffOptions = computed(() => props.staff.map((s) => ({ value: s.id, label: s.name })));
 const validStaff = (id) => (props.staff.some((s) => s.id === id) ? id : null);
-const soldBy = ref(on('commission') ? (validStaff(readStore(STAFF_KEY, null)) ?? validStaff(props.defaultStaffId) ?? props.staff[0]?.id ?? null) : props.defaultStaffId);
-watch(soldBy, (id) => id && on('commission') && writeStore(STAFF_KEY, id));
+const soldBy = ref(picksSeller ? (validStaff(readStore(STAFF_KEY, null)) ?? validStaff(props.defaultStaffId) ?? props.staff[0]?.id ?? null) : props.defaultStaffId);
+watch(soldBy, (id) => id && picksSeller && writeStore(STAFF_KEY, id));
+
+/* ---------- Nhân viên thực hiện: thanh toán xong thì tạo luôn việc giao cho những người này ---------- */
+const emptyAssign = () => ({ staff: [], title: props.performers?.titles[0] ?? '', date: toYmd(new Date()), time: '', address: '', note: '' });
+const assign = ref(emptyAssign());
 
 /* ---------- Đơn hàng ---------- */
 const cart = ref([]);
@@ -201,6 +209,7 @@ function resetCart() {
     invDiscountOpen.value = false;
     note.value = '';
     noteOpen.value = false;
+    assign.value = emptyAssign();
     soldAt.value = null;
     quote.value = null;
     errors.value = {};
@@ -404,6 +413,8 @@ async function onGlobalScan(code) {
 /* ---------- Khách hàng (ô tìm, thẻ khách, hồ sơ: Partials/CustomerBox.vue) ---------- */
 const customerBox = ref(null);
 function setCustomer(row) {
+    // Địa chỉ làm việc điền theo khách, trừ khi người bán đã gõ địa chỉ khác
+    if (!assign.value.address || assign.value.address === (customer.value?.address ?? '')) assign.value.address = row?.address ?? '';
     customer.value = row;
     applyTier.value = true;
 }
@@ -645,6 +656,7 @@ function submit() {
             idempotency_key: idemKey.value,
             expected_total: total.value,
             sold_at: soldAt.value ? localIso(soldAt.value) : null,
+            task: props.performers && assign.value.staff.length ? { ...assign.value, time: assign.value.time || null } : null,
         },
         {
             preserveScroll: true,
@@ -674,14 +686,14 @@ const doneOpen = ref(false);
 // Giao việc (lắp đặt, giao hàng...) ngay sau khi lập hóa đơn; tắt tính năng hoặc không có quyền thì không có nút
 const canAssignTask = computed(() => on('tasks') && can('tasks.assign') && route().has('tasks.form'));
 const taskOpen = ref(false);
-const doneTasks = ref([]); // mã các việc vừa giao cho hóa đơn này
+const doneTasks = ref([]); // các việc vừa giao cho hóa đơn này: giao lúc thanh toán (kèm tên) hoặc bấm Giao việc
 watch(
     () => props.lastSale,
     (s) => {
         if (!s) return;
         done.value = s;
         doneOpen.value = true;
-        doneTasks.value = [];
+        doneTasks.value = s.task ? [`${s.task.code} cho ${s.task.staff.join(', ')}`] : [];
         if (autoPrint.value && props.canViewSales) printInFrame(s.id);
     },
     { immediate: true },
@@ -697,7 +709,7 @@ function snapshot() {
         id: newKey(),
         at: new Date().toISOString(),
         label: customer.value?.name || cart.value.map((l) => l.name).join(', ').slice(0, 60),
-        state: { cart: cart.value, customer: customer.value, applyTier: applyTier.value, inv: { ...invDiscount }, note: note.value },
+        state: { cart: cart.value, customer: customer.value, applyTier: applyTier.value, inv: { ...invDiscount }, note: note.value, assign: { ...assign.value } },
     };
 }
 function holdCurrent() {
@@ -731,6 +743,10 @@ function resumeHeld(h) {
     invDiscountOpen.value = !!s.inv.value;
     note.value = s.note ?? '';
     noteOpen.value = !!note.value;
+    // Người thực hiện đã chọn: bỏ người không còn nhận việc được; đơn chờ từ hôm trước thì ngày làm về hôm nay
+    const a = { ...emptyAssign(), address: s.customer?.address ?? '', ...(s.assign ?? {}) };
+    const known = new Set((props.performers?.staff ?? []).map((p) => p.id));
+    assign.value = { ...a, staff: a.staff.filter((id) => known.has(id)), date: a.date < toYmd(new Date()) ? toYmd(new Date()) : a.date };
     heldOpen.value = false;
 }
 function dropHeld(h) {
@@ -1036,10 +1052,11 @@ const lineDiscountText = (line) =>
 
                     <!-- Thanh toán -->
                     <div class="pos-checkout">
-                        <label v-if="on('commission')" class="pos-staff">
+                        <label v-if="picksSeller" class="pos-staff">
                             <span>Nhân viên bán <span class="app-req" aria-hidden="true">*</span></span>
                             <Select v-model="soldBy" :options="staffOptions" optionLabel="label" optionValue="value" filter aria-label="Nhân viên bán" fluid />
                         </label>
+                        <PerformerBox v-if="performers" v-model="assign" :options="performers" />
 
                         <div class="pos-extra">
                             <button type="button" class="pos-opt-btn" :class="{ on: note }" :aria-expanded="noteOpen" @click="noteOpen = !noteOpen">

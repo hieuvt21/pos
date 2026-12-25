@@ -485,5 +485,5 @@ it('xóa tài khoản nhân viên: việc và tên người làm vẫn còn', fu
 
     $this->actingAs($this->manager)->get(route('tasks.show', $task))->assertOk()
         ->assertInertia(fn (Assert $p) => $p->where('task.staff.0.name', 'An')->where('task.events.0.by', 'An'));
-    $this->get(route('task_journal.index'))->assertOk()->assertInertia(fn (Assert $p) => $p->where('journal.people.0.name', 'An')->where('journal.people.0.done', 1));
+    $this->get(route('task_journal.index'))->assertOk()->assertInertia(fn (Assert $p) => $p->where('people.0.name', 'An')->where('people.0.id', null)->where('people.0.done', 1));
 });

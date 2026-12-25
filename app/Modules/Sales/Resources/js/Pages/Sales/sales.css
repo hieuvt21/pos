@@ -164,9 +164,20 @@
     .pos-cu-facts strong .pi { display: none; }
 }
 /* Nhân viên bán: đầu phần thanh toán */
-.pos-staff { display: flex; align-items: center; gap: 0.75rem; }
+.pos-staff { display: flex; flex-wrap: wrap; align-items: center; gap: var(--app-gap-xs) 0.75rem; }
 .pos-staff > span { flex: none; color: var(--app-muted); font-size: 0.95rem; }
-.pos-staff .p-select { flex: 1; min-width: 0; }
+.pos-staff > span:has(> label) { display: inline-flex; align-items: center; }
+.pos-staff > .p-select { flex: 1; min-width: 0; }
+.pos-staff > .p-multiselect { flex: 1 1 15rem; min-width: 0; } /* cột hẹp thì xuống dòng để đọc được tên */
+/* Nhân viên thực hiện (Partials/PerformerBox.vue) */
+.pos-staff:has(+ .pos-staff) > span, .pos-staff + .pos-staff > span { min-width: 10.25rem; } /* hai ô thẳng hàng */
+.pos-perf { display: flex; align-items: center; gap: var(--app-gap-btn); min-width: 0; min-height: 2.25rem; overflow-wrap: anywhere; }
+.pos-perf small { display: block; color: var(--app-muted); font-size: 0.8rem; line-height: 1.2; }
+.pos-job { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--app-gap-xs) var(--app-gap-btn); padding: var(--app-gap-btn); border: 1px solid var(--app-line); border-radius: 12px; background: rgba(255, 255, 255, 0.55); }
+.pos-job > div { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; grid-column: 1 / -1; }
+.pos-job > .is-half { grid-column: auto; }
+.pos-job label { color: var(--app-muted); font-size: 0.86rem; }
+.pos-job :is(input, textarea, .p-select) { min-height: 2.75rem; }
 .pos-debt { color: #b45309 !important; font-weight: 600; }
 .pos-pkg { color: #047857; }
 .pos-check { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2rem; cursor: pointer; }
@@ -322,6 +333,13 @@
     .pos-order { grid-area: order; border-right: 1px solid var(--app-line); }
     .pos-checkout { grid-area: checkout; border-top: 0; }
     .pos-payline { grid-area: pay; position: static; background: none; }
+}
+/* Máy tính bảng: cả trang cuộn, nút Thanh toán bám đáy màn hình (nằm chung ô lưới với phần tiền thì mới bám được) */
+@media (max-width: 1023px) {
+    @container poscart (min-width: 44rem) {
+        .pos-checkout { padding-bottom: 4.75rem; }
+        .pos-payline { grid-area: checkout; align-self: end; position: sticky; background: var(--app-glass-strong); }
+    }
 }
 @media (min-width: 1024px) {
     @container poscart (min-width: 44rem) {

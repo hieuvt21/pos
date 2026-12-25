@@ -23,6 +23,9 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasRoles, Notifiable;
 
+    /** Có một trong các quyền này thì trang Cửa hàng có thứ để xem. */
+    private const STORE_PERMISSIONS = ['reports.view', 'sales.pos', 'sales.view', 'inventory.view', 'customers.debt', 'customer_packages.view', 'appointments.view'];
+
     /** Ảnh đại diện có sẵn: public/avatars/{key}.svg */
     public const AVATAR_PRESETS = ['a01', 'a02', 'a03', 'a04', 'a05', 'a06', 'a07', 'a08', 'a09', 'a10', 'a11', 'a12'];
 
@@ -73,10 +76,10 @@ class User extends Authenticatable
     }
 
     /**
-     * Trang đích sau khi đăng nhập: mọi vai trò đều vào dashboard.
+     * Trang đích sau khi đăng nhập: trang Cửa hàng. Người chỉ nhận việc (vd vai trò Kỹ thuật) thì vào thẳng trang Công việc.
      */
     public function homeRoute(): string
     {
-        return 'dashboard';
+        return $this->can('tasks.work') && ! $this->canAny(self::STORE_PERMISSIONS) ? 'tasks.index' : 'dashboard';
     }
 }

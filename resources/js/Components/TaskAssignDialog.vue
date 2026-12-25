@@ -203,6 +203,7 @@ async function submit() {
                         <span class="ta-person-text">
                             <strong>{{ s.name }}</strong>
                             <small v-if="answerOf(s.id)">{{ answerOf(s.id).label }}<template v-if="answerOf(s.id).reason">: {{ answerOf(s.id).reason }}</template></small>
+                            <small v-else-if="s.technician">Kỹ thuật</small>
                         </span>
                         <i :class="form.staff.includes(s.id) ? 'pi pi-check-circle' : 'pi pi-circle'" aria-hidden="true" />
                     </button>

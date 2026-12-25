@@ -13,6 +13,7 @@ use App\Modules\Catalog\Services\AssemblyForm;
 use App\Modules\Core\Support\DocumentNumber;
 use App\Modules\Core\Support\Features;
 use App\Modules\Core\Support\Notifier;
+use App\Modules\Core\Support\StaffDirectory;
 use App\Modules\Customers\Models\Customer;
 use App\Modules\Customers\Services\CustomerService;
 use App\Modules\Inventory\Models\Supplier;
@@ -47,7 +48,7 @@ final class DemoData
         'demo.thungan1' => ['Lê Ngọc Ánh', '0911000002', 'cashier', 'Thu ngân'],
         'demo.thungan2' => ['Phạm Minh Tú', '0911000003', 'cashier', 'Thu ngân'],
         'demo.kho' => ['Đỗ Văn Nam', '0911000004', 'warehouse', 'Kho'],
-        'demo.ktv' => ['Vũ Thanh Thảo', '0911000005', 'cashier', 'Kỹ thuật viên'],
+        'demo.ktv' => ['Vũ Thanh Thảo', '0911000005', StaffDirectory::TECHNICIAN, 'Kỹ thuật'],
     ];
 
     /** Số ngày hóa đơn chọn được ở giao diện. */

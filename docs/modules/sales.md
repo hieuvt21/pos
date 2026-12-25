@@ -11,7 +11,7 @@ Bán sản phẩm và dịch vụ lẻ. **Chưa có:** trả hàng (S2), bán g�
   - **Chọn hàng:** tab Tất cả | Sản phẩm | Dịch vụ | Combo | Liệu trình (`pos.lookup?type=all|product|service|combo|course`). Tất cả khi chưa gõ = 20 mặt hàng vừa bán gần nhất (bù hàng khác nếu chưa đủ). Thẻ và dòng: xem mục Mẫu giao diện.
   - **Quét mã vạch toàn trang:** khi con trỏ không nằm trong ô nhập, chuỗi phím gõ nhanh (< 50ms/ký tự, ≥ 3 ký tự) kết thúc bằng Enter được coi là mã vạch (`pos.scan`), có tiếng bíp. Đang gõ trong ô nhập khác thì bỏ qua. Ô tìm kiếm vẫn nhận mã như cũ.
   - **Khách** (`Partials/CustomerBox.vue`, xem mục Khách hàng ở trang Bán hàng): chọn khách thì gọi `pos.customer_profile` (thông tin, hạng, công nợ, gói đang có, 20 hóa đơn gần nhất, tổng số hóa đơn). Giảm theo hạng tự áp khi cài đặt Hạng thành viên bật (tắt được cho từng đơn).
-  - **Nhân viên bán:** ở đầu phần thanh toán, một người cho cả đơn; không chọn nhân viên từng dòng. Dòng dịch vụ không gửi `staff_id` thì server lấy `sold_by`.
+  - **Nhân viên bán:** ở đầu phần thanh toán, một người cho cả đơn; không chọn nhân viên từng dòng. Hiện khi bật Hoa hồng hoặc bật Chỉ định nhân viên thực hiện. Dòng dịch vụ không gửi `staff_id` thì server lấy `sold_by`.
   - **Giá bán:** bỏ ô Bảng giá chung. Dòng sản phẩm có ô chọn bảng giá (chỉ hiện khi sản phẩm có từ 2 bảng giá đang dùng). Dịch vụ, combo, liệu trình theo giá danh mục. Muốn bán khác giá: giảm giá dòng, hoặc bật **Cho phép sửa giá khi bán** (xem mục Sửa giá khi bán).
   - **Thanh toán:** Tiền mặt | Chuyển khoản | Thẻ, mặc định tiền mặt và đủ tiền (tự theo tổng tới khi người dùng sửa). Gợi ý mệnh giá: gõ số nhỏ (vd 50) gợi ý 50.000, 500.000 (không quá max(5 × tổng, 500.000)); chưa gõ thì gợi ý "Đủ tiền" + mức chẵn ngay trên tổng. Có "Trả bằng nhiều hình thức". Tiền thừa / còn thiếu (ghi nợ) hiện ngay.
   - **Ghi chú** (nút mở ô), **Ngày giờ hóa đơn** (nút "Đổi ngày giờ", quyền `sales.backdate`, gửi `sold_at`), ô tích **In hóa đơn** (nhớ ở trình duyệt `pos.sales.autoprint`): thanh toán xong tự in bằng khung ẩn (iframe) trang `sales.print?auto=1`, không bị chặn cửa sổ bật lên.
@@ -41,6 +41,7 @@ Bán sản phẩm và dịch vụ lẻ. **Chưa có:** trả hàng (S2), bán g�
 | `auto_print` | tắt. Máy đã tự đổi ô In hóa đơn thì theo máy (`pos.sales.autoprint`) |
 | `beep` | bật |
 | `edit_price` | tắt. Bật: sửa được giá trong giỏ hàng, xem mục Sửa giá khi bán |
+| `assign_staff` | tắt. Bật: có ô Nhân viên thực hiện, xem mục Chỉ định nhân viên thực hiện. `get()` luôn trả tắt khi Giao việc đang tắt, `put()` vẫn giữ lựa chọn đã lưu |
 
 Trang này còn có **Giới tính chọn sẵn khi thêm khách** (Không chọn sẵn, Nữ, Nam): lưu ở module Khách hàng (`CustomerForm::setDefaultGender`), dùng chung cho trang Bán hàng và trang Khách hàng.
 
@@ -52,6 +53,15 @@ Trang này còn có **Giới tính chọn sẵn khi thêm khách** (Không chọ
 - **Cột đơn hàng** đổi theo bề rộng của chính nó (container query), không theo màn hình: `poscart` ≥ 44rem chia đôi đơn hàng | tiền; `posorder` ≥ 30rem mỗi mặt hàng một dòng (≥ 40rem thêm ô bảng giá cùng dòng); `posmoney` ≥ 27rem hình thức trả và ô tiền chung một dòng. Màn hình cao ≥ 800px và cột ≥ 27rem: chỉ danh sách mặt hàng cuộn, phần tiền luôn thấy; còn lại cả cột cuộn, nút Thanh toán dính đáy.
 
 Test: `tests/Feature/Sales/SalesSettingsTest.php`.
+
+## Chỉ định nhân viên thực hiện (25/12/2026, quyết định #152)
+Bật ở Cài đặt bán hàng (cần bật Giao việc trước, không thì nút bị khóa và ghi rõ bật ở đâu). Tắt: người bán là người thực hiện, màn hình như cũ.
+- **Màn Bán hàng:** ô Nhân viên bán (kể cả khi tắt Hoa hồng), dưới là ô **Nhân viên thực hiện** (`Partials/PerformerBox.vue`), không bắt buộc, chọn tối đa 20 người, vai trò Kỹ thuật đứng đầu. Chỉ người có `tasks.assign` thấy (prop `performers`, null = không có ô). Chọn người rồi mới mở thêm: việc cần làm, ngày, giờ hẹn, địa chỉ (điền theo khách, đã gõ tay thì giữ), ghi chú.
+- **Thanh toán:** `pos.store` nhận `task` {staff[], title, date, time, address, note}. `SaleService::checkout` kiểm tra trước khi ghi (`SaleAssignment::from`, lỗi ở khóa `task.*`), rồi tạo hóa đơn và việc trong cùng một transaction; thông báo gửi sau khi lưu xong. Mỗi hóa đơn một việc (`idempotency_key` = `sale-<id>`), gửi trùng không ra hai việc. Để trống thì không tạo việc.
+- **Phụ thuộc:** Tasks phụ thuộc Sales nên Sales chỉ biết `Contracts\AssignsTasks`; module Tasks cài đặt và bind. Mọi chỗ trong Sales gọi qua `Support\SaleAssignment`.
+- Hoa hồng không đổi: vẫn tính cho nhân viên bán. Đơn chờ nhớ phần đã chọn (mở lại thì bỏ người không còn nhận việc được, ngày đã qua thì về hôm nay). Sau mỗi đơn ô này trống lại. Hộp "Đã lập hóa đơn" ghi đã giao cho ai, vẫn còn nút giao thêm việc.
+- Máy tính bảng (hai cột, dưới 1024px): nút Thanh toán nay bám đáy màn hình, vì phần giao việc làm cột tiền dài ra.
+- Test: `tests/Feature/Tasks/SaleAssignTest.php`.
 
 ## Sửa giá khi bán (24/12/2026, quyết định #137)
 - Điều kiện: cửa hàng bật `edit_price` **và** người bán có quyền `sales.discount` (`SalesSettings::canEditPrice`, prop `canEditPrice`). Server kiểm tra lại ở `pos.quote` và `pos.store` (`allow_price`); không đủ điều kiện mà gửi giá khác giá gốc thì báo lỗi `lines.N.price`.
@@ -93,6 +103,8 @@ Sản phẩm dựng từ linh kiện, khai báo ở trang Sản phẩm ghép (xe
 
 ## API công khai
 `SaleService::quote(array, options)`, `checkout(array, actorId, options)`, `detail(Sale)`. S2 thêm `refund`, `forCustomer`.
+
+`Services\SellerJournal` (chỉ đọc, cho nhật ký của module Tasks): `counts`, `days`, `list` hóa đơn theo `sold_by`, không tính hóa đơn đã trả hết, bỏ qua các hóa đơn nằm trong truy vấn `$except`. Chỉ mục `sales(sold_by, sold_at)`.
 
 `Services\SaleSearch` (trang Hóa đơn, chỉ đọc): `static normalize(array $input, ?CarbonImmutable $now)` (tham số địa chỉ trang → bộ lọc; `period` null = mọi ngày), `query($f)` (Builder hóa đơn, chưa sắp xếp), `summary($f)` {count, total, paid, debt, returned}, `list($f, $perPage)` (phân trang, dòng gọn cho danh sách), `items($f, $withProfit)` (mặt hàng đã bán: qty, invoices, revenue, profit; đã trừ hàng trả), `itemOptions($term)` (mặt hàng đã từng bán, lấy từ `sale_lines`), `itemName($item)`.
 
@@ -149,7 +161,7 @@ Trả hàng (S2); bán gói trong giỏ (S3, phải sửa `PackageService::issue
 
 ## Loại cửa hàng (18/12/2026, đợt 18)
 - Tắt **Combo & liệu trình**: POS bỏ tab Combo, Liệu trình và gói ở ô tìm, hàng vừa bán, hồ sơ khách; `SaleService` từ chối dòng gói; đơn chờ có gói thì bỏ dòng đó và báo. Bộ lọc loại hàng bỏ Combo / Liệu trình. Hóa đơn cũ có gói vẫn xem, in, trả hàng như thường.
-- Tắt **Hoa hồng**: ẩn ô Nhân viên bán; server luôn ghi `sold_by` = người đang đăng nhập. Ẩn nhân viên từng dòng ở chi tiết hóa đơn.
+- Tắt **Hoa hồng**: ẩn ô Nhân viên bán; server luôn ghi `sold_by` = người đang đăng nhập (trừ khi bật Chỉ định nhân viên thực hiện: vẫn chọn được người bán). Ẩn nhân viên từng dòng ở chi tiết hóa đơn.
 - Tắt **Sản phẩm ghép** (24/12/2026): ô tìm, quét mã, hàng vừa bán / bán chạy không có sản phẩm ghép; `SaleService::build` từ chối dòng đó (lỗi `lines.N.id`); đơn chờ có sản phẩm ghép thì bỏ dòng và báo. Hóa đơn cũ vẫn xem, in, trả hàng (nhập lại linh kiện), báo cáo kỳ cũ đủ số.
 - Tắt **Giao việc** (25/12/2026): ẩn nút Giao việc ở hộp "Đã lập hóa đơn" và khung Công việc ở chi tiết hóa đơn (`Components/SaleTasks.vue`, `TaskAssignDialog.vue`, xem `docs/modules/tasks.md`). Đang mở hộp Giao việc thì quét mã vạch không thêm hàng vào đơn mới.
 

@@ -144,7 +144,7 @@ it('xóa ảnh cũ theo mốc: chỉ việc xong hoặc hủy trước ngày đ�
     $open = tpTask('CV-4', Task::ACCEPTED, null); // việc cũ được mở lại
     $orphan = tpFile('thua-cu', 50, 25);
     $saving = tpFile('dang-luu', 50, 1);
-    $journal = fn () => $this->actingAs($this->admin)->get(route('task_journal.index', ['period' => 'custom', 'from' => '2026-12-01', 'to' => '2026-12-28']))->viewData('page')['props']['journal'];
+    $journal = fn () => $this->actingAs($this->admin)->get(route('task_journal.index', ['period' => 'custom', 'from' => '2026-12-01', 'to' => '2026-12-28']))->viewData('page')['props']['people'];
     $before = $journal();
 
     tpClean(['before' => '2026-09-28'])->assertSessionHasNoErrors()->assertSessionHas('success', 'Đã xóa 4 ảnh, giải phóng 350 KB.');

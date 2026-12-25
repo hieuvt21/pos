@@ -18,7 +18,7 @@ it('pos:sync tạo quyền, vai trò mặc định, admin và chạy lại an to
 
     $registry = app(ModuleRegistry::class);
 
-    expect(Role::pluck('name')->all())->toContain('admin', 'manager', 'cashier', 'warehouse')
+    expect(Role::pluck('name')->all())->toContain('admin', 'manager', 'cashier', 'warehouse', 'technician')
         ->and(Role::findByName('admin')->permissions)->toHaveCount(count($registry->permissionNames()))
         ->and(User::where('username', 'admin')->count())->toBe(1)
         ->and(User::where('username', 'admin')->first()->hasRole('admin'))->toBeTrue();

@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Core\Support\NotificationWipe;
+use App\Modules\Core\Support\StaffDirectory;
 
 /**
  * Khai báo module Core. Mỗi module có một file module.php cùng thư mục (xem docs/modules/_template.md).
@@ -15,7 +16,7 @@ return [
     'depends_on' => [],
 
     // Vai trò mặc định của cả hệ thống (không xóa/đổi tên được). Chỉ Core khai báo.
-    'roles' => ['admin', 'manager', 'cashier', 'warehouse'],
+    'roles' => ['admin', 'manager', 'cashier', 'warehouse', StaffDirectory::TECHNICIAN],
 
     'permissions' => [
         'users' => [
@@ -38,7 +39,7 @@ return [
     'features' => [
         'commission' => [
             'label' => 'Hoa hồng nhân viên', 'order' => 30,
-            'help' => 'Định mức hoa hồng ở sản phẩm, dịch vụ; ô Nhân viên bán ở màn Bán hàng; cột hoa hồng trong báo cáo. Tắt thì người lập hóa đơn là người bán.',
+            'help' => 'Định mức hoa hồng ở sản phẩm, dịch vụ; ô Nhân viên bán ở màn Bán hàng; cột hoa hồng trong báo cáo. Tắt thì người lập hóa đơn là người bán (trừ khi bật Chỉ định nhân viên thực hiện ở Cài đặt bán hàng).',
         ],
     ],
 

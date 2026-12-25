@@ -22,7 +22,7 @@ class PasswordController extends Controller
     public function edit(Request $request): Response|RedirectResponse
     {
         if (! $request->user()->must_change_password) {
-            return redirect()->route('dashboard');
+            return redirect()->route($request->user()->homeRoute());
         }
 
         return Inertia::render('Auth/ForceChangePassword');
@@ -63,7 +63,7 @@ class PasswordController extends Controller
         $user->forceFill(['password' => $data['password'], 'must_change_password' => false, 'temp_password_expires_at' => null])->save();
 
         if ($forced) {
-            return redirect()->route('dashboard')->with('success', 'Đã đổi mật khẩu.');
+            return redirect()->route($user->homeRoute())->with('success', 'Đã đổi mật khẩu.');
         }
 
         return back();

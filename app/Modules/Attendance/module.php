@@ -25,6 +25,7 @@ return [
         'manager' => ['attendance.checkin', 'attendance.view', 'attendance.manage', 'attendance.settings'],
         'cashier' => ['attendance.checkin'],
         'warehouse' => ['attendance.checkin'],
+        'technician' => ['attendance.checkin'],
     ],
 
     // Loại thông báo gửi qua Notifier (chọn kênh ở Cài đặt > Thông báo)

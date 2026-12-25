@@ -29,6 +29,9 @@ use Throwable;
  */
 class TaskService
 {
+    /** Gợi ý nội dung việc khi giao; việc từ hóa đơn điền sẵn mục đầu. */
+    public const TITLES = ['Lắp đặt', 'Giao hàng', 'Bảo hành', 'Sửa chữa', 'Thay lõi lọc'];
+
     /** Hẹn trước tối đa bấy nhiêu ngày. */
     public const MAX_DAYS_AHEAD = 730;
 
@@ -45,6 +48,19 @@ class TaskService
         private readonly SaleService $sales,
         private readonly CustomerService $customers,
     ) {}
+
+    /**
+     * Kiểm tra trước người làm và ngày làm (không ghi gì), khi việc được tạo kèm một thao tác khác.
+     *
+     * @param  array<int, mixed>  $staff
+     *
+     * @throws ValidationException
+     */
+    public function check(array $staff, string $date): void
+    {
+        $this->checkStaff($staff);
+        $this->checkDate($date);
+    }
 
     /**
      * Giao việc mới. `$data`: title, staff (id nhân viên), date, time?, customer_id?, customer_name?, customer_phone?, address?, note?,
@@ -89,7 +105,8 @@ class TaskService
             throw $e;
         }
 
-        TaskNotices::assigned($task, array_keys($names), $actor->id);
+        // Giao lúc bán hàng thì đang nằm trong transaction lập hóa đơn: lưu xong cả hai mới báo
+        DB::afterCommit(fn () => TaskNotices::assigned($task, array_keys($names), $actor->id));
 
         return $task;
     }

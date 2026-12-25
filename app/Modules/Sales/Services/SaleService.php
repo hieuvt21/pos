@@ -20,6 +20,7 @@ use App\Modules\Packages\Services\PackageService;
 use App\Modules\Sales\Models\Sale;
 use App\Modules\Sales\Models\SaleLine;
 use App\Modules\Sales\Models\SaleLineComponent;
+use App\Modules\Sales\Support\SaleAssignment;
 use App\Modules\Sales\Support\SaleNotices;
 use App\Modules\ServiceCatalog\Services\ServiceCatalogService;
 use Carbon\CarbonImmutable;
@@ -75,8 +76,9 @@ class SaleService
     }
 
     /**
-     * Lập hóa đơn. Ngoài các khóa của `quote()`: payments[]: {method, amount}, note?, idempotency_key?, expected_total?, sold_at?
-     * $options: allow_discount, allow_price, allow_debt, allow_backdate (bool, mặc định false).
+     * Lập hóa đơn. Ngoài các khóa của `quote()`: payments[]: {method, amount}, note?, idempotency_key?, expected_total?, sold_at?,
+     * task?: {staff[], title, date, time?, address?, note?} (nhân viên thực hiện: tạo luôn việc của hóa đơn, xem SaleAssignment).
+     * $options: allow_discount, allow_price, allow_debt, allow_backdate, allow_assign (bool, mặc định false).
      * `sold_at` (ngày giờ hóa đơn, vd nhập bù hóa đơn hôm qua) cần quyền `allow_backdate` và không được ở tương lai.
      * Sổ kho, công nợ vẫn ghi theo thời điểm nhập thực tế.
      *
@@ -208,6 +210,7 @@ class SaleService
             return $existing->load(['lines', 'payments']);
         }
 
+        $task = SaleAssignment::from($data, (bool) ($options['allow_assign'] ?? false)); // sai thì báo trước khi ghi gì
         $decimals = $this->decimals();
         $soldAt = $this->soldAt($data['sold_at'] ?? null, (bool) ($options['allow_backdate'] ?? false));
         $built = $this->build($data, (bool) ($options['allow_discount'] ?? false), (bool) ($options['allow_price'] ?? false));
@@ -318,6 +321,11 @@ class SaleService
             if ($debt > 0) {
                 $this->customers->addDebt($customer['id'], $debt, 'sale', $sale->id, $actorId, 'Hóa đơn '.$sale->code);
             }
+        }
+
+        // Hóa đơn và việc cùng một transaction: có hóa đơn thì chắc chắn đã giao việc. Làm trước khi báo "Đơn mới"
+        if ($task) {
+            SaleAssignment::save($sale->id, $task, $actorId);
         }
 
         SaleNotices::created($sale, $actorId, $customer && $debt > 0 ? $this->customers->debtBalance($customer['id']) : null);

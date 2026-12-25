@@ -7,7 +7,13 @@ use Illuminate\Support\Facades\Route;
 // `tasks.access` = có một trong ba quyền tasks.work / assign / view. Việc cụ thể nào được xem, được bấm gì thì
 // TaskAccess và TaskService kiểm tiếp theo từng việc.
 Route::middleware(['auth', 'can:tasks.access'])->group(function () {
-    Route::get('/task-journal', [TaskJournalController::class, 'index'])->name('task_journal.index');
+    // Nhật ký: `{person}` là id tài khoản, hoặc 'x...' cho tài khoản đã xóa (TaskJournal). Xem được của ai: JournalAccess
+    Route::prefix('task-journal')->name('task_journal.')->group(function () {
+        Route::get('/', [TaskJournalController::class, 'index'])->name('index');
+        Route::put('/share', [TaskJournalController::class, 'share'])->middleware(['can:tasks.view', 'throttle:30,1,tasks-journal-share'])->name('share');
+        Route::get('/{person}', [TaskJournalController::class, 'show'])->where('person', '[0-9]+|x[0-9a-f]+')->name('show');
+        Route::get('/{person}/sales', [TaskJournalController::class, 'sales'])->where('person', '[0-9]+|x[0-9a-f]+')->middleware('throttle:120,1,tasks-journal')->name('sales');
+    });
 
     // Route cố định phải đứng trước route có {task}. throttle có tên riêng để không đếm chung với trang khác
     Route::get('/tasks', [TaskController::class, 'index'])->name('tasks.index');

@@ -73,7 +73,7 @@ $form = fn (array $over = []) => array_replace([
 it('mặc định giống trước đây: Tất cả, thẻ ảnh, hiện hàng hết, tiền mặt, không tự in', function () {
     expect(SalesSettings::get())->toBe([
         'default_tab' => 'all', 'show_out_of_stock' => true, 'layout' => 'cards', 'sort' => 'recent',
-        'payment_method' => 'cash', 'auto_print' => false, 'beep' => true, 'edit_price' => false,
+        'payment_method' => 'cash', 'auto_print' => false, 'beep' => true, 'edit_price' => false, 'assign_staff' => false,
     ]);
 });
 
@@ -86,7 +86,7 @@ it('quản lý lưu cài đặt, trang Bán hàng nhận đúng; thu ngân khôn
     $this->actingAs($this->manager)->put(route('sales-settings.update'), $form())->assertSessionHasNoErrors();
 
     $this->actingAs($this->cashier)->get(route('pos.index'))->assertOk()
-        ->assertInertia(fn (AssertableInertia $p) => $p->component('Sales/Pos')->where('settings', Arr::except($form(), 'default_gender'))->where('canSettings', false));
+        ->assertInertia(fn (AssertableInertia $p) => $p->component('Sales/Pos')->where('settings', Arr::except($form(), 'default_gender') + ['assign_staff' => false])->where('canSettings', false));
 });
 
 it('không nhận giá trị lạ', function (string $key, mixed $value) use ($form) {
