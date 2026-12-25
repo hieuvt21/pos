@@ -38,6 +38,12 @@ export function petArt(props) {
     cao: { body: '#E8773F', line: '#A94E22', dark: '#C95F2C', belly: '#FFF6EE', inner: '#4A2E24', extra: '#FFF6EE', feet: '#4A2E24', spot: '#C95F2C' },
     raica: { body: '#8E6247', line: '#5C3D2A', dark: '#76503A', belly: '#E9D3BA', inner: '#F6E8D8', extra: '#6FB7D9', shellK: '#3F86A8', spot: '#76503A' },
     rong: { body: '#86D3AC', line: '#3E9A6E', dark: '#5FB88D', belly: '#E9F8DC', inner: '#F2CF62', extra: '#C9A23A', wing: '#5DB98C', spot: '#5FB88D' },
+    heo: { body: '#F8BFC8', line: '#C77786', dark: '#EE9FAD', belly: '#FFE6EA', inner: '#E98597', extra: '#C25E72', snout: '#F49CAC', spot: '#EE9FAD' },
+    voi: { body: '#A9B8CF', line: '#66779A', dark: '#8C9DBA', belly: '#E4EAF4', inner: '#F2B7C2', extra: '#FFFDF6', spot: '#8C9DBA' },
+    ho: { body: '#F5A142', line: '#B5651A', dark: '#3A2B27', belly: '#FFF6E8', inner: '#F6B3AE', extra: '#FFFFFF', spot: '#E0842A' },
+    khi: { body: '#A87652', line: '#6E4729', dark: '#8C5E3C', belly: '#F4DDC2', inner: '#F2C9A8', extra: '#F4DDC2', face: '#F6E0C6', spot: '#8C5E3C' },
+    ech: { body: '#8FD16A', line: '#4C8E37', dark: '#6DB64C', belly: '#E9F7C9', inner: '#F2A0A8', extra: '#4C8E37', spot: '#5FA544' },
+    hamster: { body: '#F2C48D', line: '#B98245', dark: '#E3A964', belly: '#FFF8EE', inner: '#F6B6AE', extra: '#FFF8EE', spot: '#E3A964' },
     vit: { body: '#F9D65C', line: '#C9A227', dark: '#EFC13B', belly: '#FFF6D0', inner: '#F29A38', extra: '#C9711E', feet: '#F29A38', spot: '#E9B52E' }
   };
   var MISC = { egg: '#FFF8EC', eggK: '#D6C3A2', nest: '#C99A62', nestB: '#B98A55', nestK: '#8A6236', petal: '#F6A3BE', petalC: '#FBC4D5', petalK: '#D9789B', blush: '#F28E9A' };
@@ -159,6 +165,41 @@ export function petArt(props) {
       tailStroke('M84 96C98 100 108 96 110 88');
       add(E(38, 57, 5, 5), c.dark, c.line, 1.8);
       add(E(82, 57, 5, 5), c.dark, c.line, 1.8);
+    } else if (sp === 'heo') {
+      add('M86 92c8 -2 10 -9 5 -10c-4 -1 -5 5 0 6c4 1 7 -2 7 -5', 'none', c.line, 2.2);
+      add('M38 58L34 40L52 49Z', c.body, c.line, 2.2);
+      add('M82 58L86 40L68 49Z', c.body, c.line, 2.2);
+      add('M40 53L38 45L47 49Z', c.inner);
+      add('M80 53L82 45L73 49Z', c.inner);
+    } else if (sp === 'voi') {
+      add('M86 94C94 96 98 92 98 86', 'none', c.line, 2.2);
+      add('M98 86l2 -3M98 86l3 1', 'none', c.line, 1.6);
+      add('M40 56C26 48 14 56 16 72C18 84 30 88 38 80Z', c.body, c.line, 2.2);
+      add('M80 56C94 48 106 56 104 72C102 84 90 88 82 80Z', c.body, c.line, 2.2);
+      add('M37 61C28 57 21 62 22 72C23 79 30 82 35 77Z', c.inner, null, 0, 0.8);
+      add('M83 61C92 57 99 62 98 72C97 79 90 82 85 77Z', c.inner, null, 0, 0.8);
+    } else if (sp === 'ho') {
+      tailStroke('M84 94C98 96 106 88 104 74');
+      ['M103 84l-6 1', 'M104 78l-6 0'].forEach(function (d) { add(d, 'none', c.dark, 2.2); });
+      add(E(40, 52, 7.5, 7.5), c.body, c.line, 2.2);
+      add(E(80, 52, 7.5, 7.5), c.body, c.line, 2.2);
+      add(E(40, 52.5, 4, 4), c.dark);
+      add(E(80, 52.5, 4, 4), c.dark);
+    } else if (sp === 'khi') {
+      add('M84 96C100 98 108 86 102 76C98 70 92 74 95 79', 'none', c.line, 7);
+      add('M84 96C100 98 108 86 102 76C98 70 92 74 95 79', 'none', c.body, 3.6);
+      add(E(30, 70, 8.5, 9), c.body, c.line, 2.2);
+      add(E(90, 70, 8.5, 9), c.body, c.line, 2.2);
+      add(E(30.5, 70, 5, 5.6), c.inner);
+      add(E(89.5, 70, 5, 5.6), c.inner);
+    } else if (sp === 'ech') {
+      add(E(46, 50, 10, 9.5), c.body, c.line, 2.2);
+      add(E(74, 50, 10, 9.5), c.body, c.line, 2.2);
+    } else if (sp === 'hamster') {
+      add(E(42, 52, 6.5, 6), c.body, c.line, 2.2);
+      add(E(78, 52, 6.5, 6), c.body, c.line, 2.2);
+      add(E(42, 52.5, 3.6, 3.2), c.inner);
+      add(E(78, 52.5, 3.6, 3.2), c.inner);
     } else if (sp === 'vit') {
       add('M86 90L97 84L93 95Z', c.body, c.line, 2);
     } else if (sp === 'rong') {
@@ -173,7 +214,7 @@ export function petArt(props) {
     // Thân
     if (sp === 'rua') add(BODY, c.inner, c.extra, 2.4);
     else add(BODY, c.body, c.line, 2.4);
-    if (sp !== 'canhcut' && sp !== 'cao' && sp !== 'rua') add(E(60, 89, 17, 11), c.belly);
+    if (sp !== 'canhcut' && sp !== 'cao' && sp !== 'rua' && sp !== 'khi' && sp !== 'hamster') add(E(60, 89, 17, 11), c.belly);
 
     // Phần phía trước thân
     if (sp === 'meo') ['M55 50v6', 'M60 48.5v7', 'M65 50v6'].forEach(function (d) { add(d, 'none', c.dark, 2.4); });
@@ -220,6 +261,27 @@ export function petArt(props) {
       add('M58 47C56 41 58 38 61 38', 'none', c.line, 2.2);
       add('M62 47C63 42 66 40 68 41', 'none', c.line, 2.2);
     }
+    if (sp === 'heo') {
+      add(E(48, 64, 3, 2), c.dark, null, 0, 0.6);
+    }
+    if (sp === 'ho') {
+      ['M60 48v7', 'M53 49.5l1.5 5', 'M67 49.5l-1.5 5', 'M31 70h7', 'M30.5 76h6', 'M89 70h-7', 'M89.5 76h-6', 'M36 92l6 -2', 'M84 92l-6 -2'].forEach(function (d) { add(d, 'none', c.dark, 2.6); });
+      add('M44 80C44 73 52 71 60 74C68 71 76 73 76 80C76 86 68 88 60 86C52 88 44 86 44 80Z', c.extra);
+    }
+    if (sp === 'khi') {
+      add(E(60, 91, 15, 10), c.belly);
+      add('M60 62C54 56 40 58 40 70C40 80 48 87 60 87C72 87 80 80 80 70C80 58 66 56 60 62Z', c.face, c.line, 1.2);
+    }
+    if (sp === 'ech') {
+      [[40, 70], [80, 70], [44, 92], [77, 93]].forEach(function (v, i) { add(E(v[0], v[1], i < 2 ? 3 : 3.6, i < 2 ? 2.4 : 2.8), c.spot, null, 0, 0.7); });
+    }
+    if (sp === 'hamster') {
+      add('M60 58C48 58 36 66 36 80C36 94 46 101 60 101C74 101 84 94 84 80C84 66 72 58 60 58Z', c.belly);
+      add(E(40, 80, 9, 7.5), c.belly, c.line, 1.2);
+      add(E(80, 80, 9, 7.5), c.belly, c.line, 1.2);
+      add(E(54, 90, 3.6, 3), c.dark);
+      add(E(66, 90, 3.6, 3), c.dark);
+    }
     var feet = c.feet || c.dark;
     add(E(47, 102, 7, 3.6), feet, c.line, 1.6);
     add(E(73, 102, 7, 3.6), feet, c.line, 1.6);
@@ -239,7 +301,8 @@ export function petArt(props) {
     }
 
     // Mặt
-    eyes(48, 72, 72, st === 1 ? 1.18 : 1, eyeKind);
+    if (sp === 'ech') eyes(46, 74, 50, st === 1 ? 1.18 : 1, eyeKind);
+    else eyes(48, 72, sp === 'khi' ? 71 : 72, st === 1 ? 1.18 : 1, eyeKind);
     blush(42, 78, 81, 4.2);
     var beak = sp === 'cu' || sp === 'canhcut' || sp === 'vit';
     if (sp === 'cu' || sp === 'canhcut') add(sp === 'cu' ? 'M56.5 80L63.5 80L60 86Z' : 'M56 79L64 79L60 84.5Z', c.extra, c.beakK, 1.2);
@@ -249,7 +312,23 @@ export function petArt(props) {
     if (sp === 'nhim' || sp === 'cun' || sp === 'gautruc' || sp === 'cao') add(E(60, 77.5, 3.2, 2.4), sp === 'gautruc' ? c.dark : ink);
     if (sp === 'raica') add('M57 76.5h6l-3 3Z', ink, ink, 1);
     if (sp === 'rong') { add(E(57, 77.5, 0.9, 0.9), c.line); add(E(63, 77.5, 0.9, 0.9), c.line); }
-    if (!beak) mouth(81, mood, sp === 'meo');
+    if (sp === 'heo') { add(E(60, 79, 8, 5.6), c.snout, c.line, 1.8); add(E(57, 79, 1.3, 1.9), c.extra); add(E(63, 79, 1.3, 1.9), c.extra); }
+    if (sp === 'voi') {
+      add('M54 74C54 84 54 92 50 97C48 100 51 102 54 100C60 94 62 86 64 74Z', c.body, c.line, 2.2);
+      ['M55 82h7', 'M54.5 88h6'].forEach(function (d) { add(d, 'none', c.line, 1.2, 0.6); });
+      add('M44 84C42 88 42 91 44 93', 'none', c.extra, 3.4);
+      add('M76 84C78 88 78 91 76 93', 'none', c.extra, 3.4);
+    }
+    if (sp === 'ho') add('M57.5 76.5h5l-2.5 2.6Z', '#E07B83', '#E07B83', 1);
+    if (sp === 'khi') add('M57 77h6', 'none', c.line, 1.6);
+    if (sp === 'hamster') add('M58.5 76.5h3l-1.5 1.9Z', '#E07B83', '#E07B83', 1);
+    if (sp === 'ech') {
+      if (mood === 'khoe') add('M44 76q16 10 32 0', 'none', ink, 2.2);
+      else mouth(79, mood, false);
+    } else if (sp === 'heo') mouth(86, mood, false);
+    else if (sp === 'voi') { /* vòi che miệng */ }
+    else if (!beak) mouth(81, mood, sp === 'meo' || sp === 'ho' || sp === 'hamster');
+    if (sp === 'ho' || sp === 'hamster') ['M36 78h-8', 'M36 82l-7 2', 'M84 78h8', 'M84 82l7 2'].forEach(function (d) { add(d, 'none', c.line, 1.3, 0.6); });
     if (sp === 'meo') ['M35 78h-8', 'M35 82l-7 2', 'M85 78h8', 'M85 82l7 2'].forEach(function (d) { add(d, 'none', c.line, 1.4, 0.7); });
     if (sp === 'raica') ['M49 80h-9', 'M71 80h9'].forEach(function (d) { add(d, 'none', c.line, 1.2, 0.6); });
 
@@ -277,7 +356,7 @@ export function petArt(props) {
     addFree(star(103, 58, 3.2), '#F2C14E');
   }
 
-  var NAMES = { meo: 'Mèo', tho: 'Thỏ', cun: 'Cún', nhim: 'Nhím', cu: 'Cú', rua: 'Rùa', canhcut: 'Chim cánh cụt', soc: 'Sóc', gautruc: 'Gấu trúc', cao: 'Cáo', raica: 'Rái cá', rong: 'Rồng con', vit: 'Vịt con' };
+  var NAMES = { heo: 'Heo con', voi: 'Voi con', ho: 'Hổ con', khi: 'Khỉ con', ech: 'Ếch', hamster: 'Chuột hamster', meo: 'Mèo', tho: 'Thỏ', cun: 'Cún', nhim: 'Nhím', cu: 'Cú', rua: 'Rùa', canhcut: 'Chim cánh cụt', soc: 'Sóc', gautruc: 'Gấu trúc', cao: 'Cáo', raica: 'Rái cá', rong: 'Rồng con', vit: 'Vịt con' };
   var stName = ['Trứng', 'Thú con', 'Thú nhỡ', 'Trưởng thành'][st];
   var mdName = { khoe: 'khỏe', met: 'mệt', om: 'ốm', chet: 'đã chết', ngu: 'đang ngủ' }[mood] || '';
   var anim = props.jump ? 'pa-jump' : props.still ? '' : st === 0 && mood === 'khoe' ? 'pa-wobble' : 'pa-' + mood;

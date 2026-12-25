@@ -89,12 +89,16 @@ class PetGame
         return $this->draw($ym, $pool);
     }
 
-    /** Thứ tự gợi ý: tháng 1 loài đầu danh sách, tháng 2 loài thứ hai... (bỏ các loài admin đã bỏ). */
+    /**
+     * Thứ tự gợi ý: 1/2027 loài đầu danh sách, 2/2027 loài thứ hai... rồi quay vòng (bỏ các loài admin đã bỏ).
+     * Đếm từ PetCatalog::SUGGEST_FROM để khi thêm loài vào cuối danh sách, 12 tháng đầu vẫn như cũ.
+     */
     public function suggested(string $ym, array $pool): string
     {
         [$y, $m] = array_map('intval', explode('-', $ym));
+        $n = count($pool);
 
-        return $pool[($y * 12 + $m - 1) % count($pool)];
+        return $pool[(($y * 12 + $m - 1 - PetCatalog::SUGGEST_FROM) % $n + $n) % $n];
     }
 
     /**

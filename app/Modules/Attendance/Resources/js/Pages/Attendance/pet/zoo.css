@@ -142,3 +142,68 @@
 @media (prefers-reduced-motion: reduce) {
     .zs-toy-in.is-bounce, .zt-crumb, .zt-ripple, .zs-bob.is-run, .zs-bob.is-eat, .zs-bob.is-drink, .zs-bob.is-push { animation: none; }
 }
+
+/* ---- Trang trí trong chuồng (zd-, 25/12/2026): hình ở zooDecor.js, vị trí ở zooDecorLayout.js; chỉ đổi transform, không bấm được ---- */
+.zd-item, .zd-pond, .zd-move { position: absolute; pointer-events: none; }
+.zd-svg { display: block; overflow: visible; }
+.zd-in { display: block; }
+.zd-move { left: 0; top: 0; animation-iteration-count: infinite; will-change: transform; }
+.zd-move .zd-in { animation-iteration-count: infinite; }
+/* Cá bơi qua lại trong ao (hình cá quay đầu sang trái) */
+.zd-fish { position: absolute; animation: zdSwim 9s ease-in-out infinite; }
+@keyframes zdSwim {
+    0% { transform: translateX(0) scaleX(-1); }
+    46% { transform: translateX(var(--d)) scaleX(-1); }
+    50% { transform: translateX(var(--d)) scaleX(1); }
+    96% { transform: translateX(0) scaleX(1); }
+    100% { transform: translateX(0) scaleX(-1); }
+}
+/* Bướm: vòng lượn 8 điểm, cánh đập */
+.zd-move.is-buom { animation-name: zdFly; animation-timing-function: ease-in-out; }
+.zd-move.is-buom .zd-svg { animation: zdFlap 0.3s ease-in-out infinite alternate; transform-origin: 50% 55%; }
+@keyframes zdFly {
+    0%, 100% { transform: translate(var(--x0), var(--y0)); }
+    12.5% { transform: translate(var(--x1), var(--y1)); }
+    25% { transform: translate(var(--x2), var(--y2)); }
+    37.5% { transform: translate(var(--x3), var(--y3)); }
+    50% { transform: translate(var(--x4), var(--y4)); }
+    62.5% { transform: translate(var(--x5), var(--y5)); }
+    75% { transform: translate(var(--x6), var(--y6)); }
+    87.5% { transform: translate(var(--x7), var(--y7)); }
+}
+@keyframes zdFlap { to { transform: scaleX(0.35); } }
+/* Chim sẻ: bay vào, đáp xuống mổ vài cái, bay đi (nửa sau ở ngoài chuồng) */
+.zd-move.is-chim { animation-name: zdBird; animation-timing-function: linear; }
+.zd-move.is-chim .zd-in { animation-name: zdPeck; animation-timing-function: linear; transform-origin: 50% 85%; }
+@keyframes zdBird {
+    0% { transform: translate(var(--x0), var(--y0)); animation-timing-function: ease-out; }
+    14%, 48% { transform: translate(var(--x1), var(--y1)); animation-timing-function: ease-in; }
+    62%, 100% { transform: translate(var(--x2), var(--y2)); }
+}
+@keyframes zdPeck {
+    0%, 17%, 20%, 25%, 28%, 34%, 37%, 42%, 45%, 100% { transform: none; }
+    18.5%, 26.5%, 35.5%, 43.5% { transform: rotate(24deg); }
+}
+/* Gà con: trái → phải → giữa → trái, dừng mổ thóc; quay mặt theo hướng đi */
+.zd-move.is-ga { animation-name: zdWalk; animation-timing-function: ease-in-out; }
+.zd-move.is-ga .zd-in { animation-name: zdTurn; animation-timing-function: linear; }
+.zd-move.is-ga .zd-svg { animation: zdBob 0.9s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes zdWalk {
+    0%, 100% { transform: translate(var(--x0), var(--y0)); }
+    22%, 38% { transform: translate(var(--x1), var(--y1)); }
+    60%, 74% { transform: translate(var(--x2), var(--y2)); }
+    96% { transform: translate(var(--x0), var(--y0)); }
+}
+@keyframes zdTurn { 0%, 37.9% { transform: none; } 38%, 99.9% { transform: scaleX(-1); } }
+@keyframes zdBob { 0%, 100% { transform: none; } 50% { transform: rotate(9deg); } }
+/* Ốc sên bò qua lại rất chậm */
+.zd-move.is-oc { animation-name: zdCrawl; animation-timing-function: linear; }
+@keyframes zdCrawl {
+    0% { transform: translate(var(--x0), var(--y0)); }
+    49.6% { transform: translate(var(--x1), var(--y0)); }
+    50% { transform: translate(var(--x1), var(--y0)) scaleX(-1); }
+    99.6% { transform: translate(var(--x0), var(--y0)) scaleX(-1); }
+    100% { transform: translate(var(--x0), var(--y0)); }
+}
+/* Giảm chuyển động: mọi thứ đứng yên (chim đậu ở chỗ đáp) */
+.zs.is-still .zd-move, .zs.is-still .zd-move *, .zs.is-still .zd-fish { animation: none; }

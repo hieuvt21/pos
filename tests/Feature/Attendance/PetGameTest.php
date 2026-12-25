@@ -95,7 +95,8 @@ it('lộc cây may mắn: trưởng thành +3, không muộn +2, Thú nhỡ +1, 
     expect(PetGame::treeSteps(1))->toBe([0, 5, 15, 30, 52])
         ->and(PetGame::treeSteps(7))->toBe([0, 3, 8, 15, 26]);
     expect(PetCatalog::sharedTree(2027))->toBe('dao')->and(PetCatalog::sharedTree(2032))->toBe('buoi')
-        ->and(PetCatalog::sharedTree(2033))->toBe('kimtien')->and(PetCatalog::sharedTree(2036))->toBe('sung')->and(PetCatalog::sharedTree(2037))->toBe('dao');
+        ->and(PetCatalog::sharedTree(2033))->toBe('kimtien')->and(PetCatalog::sharedTree(2036))->toBe('sung')
+        ->and(PetCatalog::sharedTree(2037))->toBe('locvung')->and(PetCatalog::sharedTree(2040))->toBe('luu')->and(PetCatalog::sharedTree(2041))->toBe('dao');
 });
 
 it('thẻ thú trên trang Chấm công: lớn theo ngày đi làm, 7 ngày qua', function () {
@@ -222,7 +223,7 @@ it('chọn loài: theo lịch thì đổi được tháng sau, tháng đang nuô
 
     // Giữ ít nhất 2 loài
     $this->actingAs($this->manager)->put(route('attendance.settings.pet.update'), [
-        'enabled' => true, 'pick' => 'random', 'excluded' => array_slice(array_keys(PetCatalog::SPECIES), 0, 11),
+        'enabled' => true, 'pick' => 'random', 'excluded' => array_slice(array_keys(PetCatalog::SPECIES), 0, count(PetCatalog::SPECIES) - 1),
         'level' => 'normal', 'free_absences' => 2, 'garden_public' => true, 'tree' => true, 'tree_mode' => 'own',
     ])->assertSessionHasErrors('excluded');
 
@@ -277,11 +278,12 @@ it('Vườn thú: tên ngắn trên đầu thú (trùng thì thêm chữ đầu,
             ->where('trees', fn ($trees) => collect($trees)->firstWhere('user_id', $an->id)['short'] === 'An (N.V.)'));
 });
 
-it('cây may mắn có 10 loại, tên mốc theo kiểu hoa / quả / lá, cây nào cũng có hình vẽ', function () {
-    expect(array_keys(PetCatalog::TREES))->toBe(['dao', 'mai', 'quat', 'lan', 'cuc', 'buoi', 'kimtien', 'truc', 'hoagiay', 'sung'])
-        ->and(PetCatalog::treeOptions())->toHaveCount(10);
+it('cây may mắn có 14 loại, tên mốc theo kiểu hoa / quả / lá, cây nào cũng có hình vẽ', function () {
+    expect(array_keys(PetCatalog::TREES))->toBe(['dao', 'mai', 'quat', 'lan', 'cuc', 'buoi', 'kimtien', 'truc', 'hoagiay', 'sung', 'locvung', 'maudon', 'tung', 'luu'])
+        ->and(PetCatalog::treeOptions())->toHaveCount(14);
     foreach (['dao' => ['Ra nụ', 'Nở rộ'], 'hoagiay' => ['Ra nụ', 'Nở rộ'], 'buoi' => ['Ra quả xanh', 'Trĩu quả'], 'sung' => ['Ra quả xanh', 'Trĩu quả'],
-        'kimtien' => ['Ra chồi lộc', 'Sum suê'], 'truc' => ['Ra chồi lộc', 'Sum suê']] as $tree => [$three, $four]) {
+        'kimtien' => ['Ra chồi lộc', 'Sum suê'], 'truc' => ['Ra chồi lộc', 'Sum suê'], 'locvung' => ['Ra nụ', 'Nở rộ'], 'maudon' => ['Ra nụ', 'Nở rộ'],
+        'tung' => ['Ra chồi lộc', 'Sum suê'], 'luu' => ['Ra quả xanh', 'Trĩu quả']] as $tree => [$three, $four]) {
         expect(array_map(fn ($i) => PetCatalog::treeStage($tree, $i), range(0, 4)))->toBe(['Hạt giống', 'Nảy mầm', 'Cây non', $three, $four]);
     }
     // Dòng mốc lộc ở Vườn thú: theo kiểu các cây đang hiện, khác kiểu thì ghép, chưa ai chọn thì ghi đủ
@@ -297,11 +299,29 @@ it('cây may mắn có 10 loại, tên mốc theo kiểu hoa / quả / lá, cây
     // Nhân viên chọn được cây mới, Vườn thú và Cài đặt game hiện theo
     $this->actingAs($this->cashier)->post(route('attendance.garden.tree'), ['tree' => 'kimtien'])->assertSessionHas('success');
     $this->actingAs($this->cashier)->get(route('attendance.index'))
-        ->assertInertia(fn ($page) => $page->has('pet.trees', 10)->where('pet.tree.name', 'Kim tiền')->where('pet.tree.next.name', 'Nảy mầm'));
+        ->assertInertia(fn ($page) => $page->has('pet.trees', 14)->where('pet.tree.name', 'Kim tiền')->where('pet.tree.next.name', 'Nảy mầm'));
     $this->actingAs($this->cashier)->get(route('attendance.garden'))
         ->assertInertia(fn ($page) => $page->where('treeStages', ['Hạt giống', 'Nảy mầm', 'Cây non', 'Ra chồi lộc', 'Sum suê']));
     $this->actingAs($this->manager)->get(route('attendance.settings.pet'))
-        ->assertInertia(fn ($page) => $page->has('trees', 10)->where('sharedOrder', fn ($text) => str_ends_with($text, '2032 Bưởi, 2033 Kim tiền, 2034 Trúc phú quý, 2035 Hoa giấy, 2036 Sung')));
+        ->assertInertia(fn ($page) => $page->has('trees', 14)->has('species', 18)
+            ->where('sharedOrder', fn ($text) => str_ends_with($text, '2036 Sung, 2037 Lộc vừng, 2038 Mẫu đơn, 2039 Tùng, 2040 Lựu')));
+});
+
+it('linh vật có 18 loài, loài mới thêm vào cuối, loài nào cũng có hình vẽ', function () {
+    expect(array_keys(PetCatalog::SPECIES))->toBe(['meo', 'tho', 'cun', 'nhim', 'cu', 'rua', 'canhcut', 'soc', 'gautruc', 'cao', 'raica', 'vit', 'heo', 'voi', 'ho', 'khi', 'ech', 'hamster'])
+        ->and(array_unique(array_column(PetCatalog::SPECIES, 'pet')))->toHaveCount(18)
+        ->and(PetCatalog::speciesName('hamster'))->toBe('Chuột hamster')->and(PetCatalog::petName('heo'))->toBe('Ủn');
+
+    $art = file_get_contents(app_path('Modules/Attendance/Resources/js/Pages/Attendance/pet/petArt.js'));
+    foreach (PetCatalog::SPECIES as $key => $sp) {
+        expect($art)->toContain("    {$key}: { body: '#")->toContain("{$key}: '{$sp['name']}'");
+    }
+
+    // Thứ tự gợi ý đếm từ 1/2027: 12 tháng đầu như trước khi thêm loài, rồi tới các loài mới
+    $game = app(PetGame::class);
+    $pool = PetSettings::pool();
+    expect(array_map(fn ($ym) => $game->suggested($ym, $pool), ['2027-01', '2027-02', '2027-12', '2028-01', '2028-06', '2028-07', '2026-12']))
+        ->toBe(['meo', 'tho', 'vit', 'heo', 'hamster', 'meo', 'hamster']);
 });
 
 it('cây may mắn: tự chọn khi còn hạt giống, cả tiệm chung thì không chọn; lộc cộng khi tháng đã chốt', function () {
@@ -336,7 +356,7 @@ it('nhân viên tự chọn thú: mỗi tháng một lần, chỉ đổi loài, 
     }
     $card = fn (User $u) => $this->actingAs($u)->get(route('attendance.index'))->viewData('page')['props']['pet'];
     $before = $card($this->cashier);
-    expect($before['species'])->toBe('meo')->and($before['pick']['options'])->toHaveCount(12)
+    expect($before['species'])->toBe('meo')->and($before['pick']['options'])->toHaveCount(18) // có cả loài mới thêm 25/12/2026
         ->and($before['pick']['options'][0])->toBe(['value' => 'meo', 'label' => 'Mèo', 'pet' => PetCatalog::petName('meo')]);
 
     // Loài không có hoặc đang bỏ thì không chọn được

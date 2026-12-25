@@ -4,8 +4,10 @@ import Button from 'primevue/button';
 import Drawer from 'primevue/drawer';
 import PetArt from './PetArt.vue';
 import TreeArt from './TreeArt.vue';
+import ZooDecor from './ZooDecor.vue';
 import ZooInfo from './ZooInfo.vue';
 import ZooToy from './ZooToy.vue';
+import { placeDecor } from './zooDecorLayout';
 import './zoo.css';
 
 /**
@@ -19,6 +21,8 @@ import './zoo.css';
  *   thỉnh thoảng tự ra chơi (leo thang rồi trượt, cúi ăn, uống nước, đẩy bóng lăn). Chạm đồ chơi: thú của mình chạy ra chơi ngay,
  *   không có thú chơi được thì đồ chơi nảy nhẹ. Mỗi đồ chơi 1 thú (máng ở màn rộng 2 thú).
  * - Chạm / bấm thú hoặc cây: máy tính có chuột hiện khung nổi, điện thoại / máy tính bảng hiện khung trượt từ dưới lên. Thú đang xem thì đứng lại.
+ * - Trang trí (25/12/2026): cây xanh, hoa, ao có cá, bướm, chim sẻ, gà con, ốc sên (`zooDecorLayout.js`, hình ở `zooDecor.js`);
+ *   không bấm được, không che đồ chơi / ổ trứng, chạy bằng CSS animation, giảm chuyển động thì đứng yên.
  * - Hiệu năng: chỉ đổi transform (CSS transition), một bộ đếm chung cho cả chuồng; dừng khi tab ẩn hoặc chuồng ra khỏi màn hình;
  *   máy bật "giảm chuyển động" thì thú đứng yên ở vị trí rải đều.
  */
@@ -85,6 +89,7 @@ const penH = ref(440);
 const nest = ref(null);
 const animals = ref([]);
 const toys = ref([]);
+const decor = ref({ pond: null, statics: [], movers: [] });
 const els = new Map();
 const setEl = (id) => (el) => (el ? els.set(id, el) : els.delete(id));
 
@@ -197,6 +202,7 @@ function layout() {
         if (inNest(ball.x, ball.y, ball.w) || (n && ball.x + ball.w / 2 + 4 > food.x)) Object.assign(ball, { x: W * 0.4, y: n.y - 10 });
     }
     toys.value = gear;
+    decor.value = placeDecor({ W, H, wide: wide.value, toys: gear, nest: n, top: FENCE_TOP, bottom: FENCE_FRONT, edge: EDGE });
 
     eggs.forEach((a, i) => {
         const c = i % n.cols;
@@ -760,6 +766,16 @@ const sheetOpen = computed({
                 <rect width="100%" height="100%" fill="url(#zs-picket)" />
             </svg>
             <div v-if="nest" class="zs-nest" :style="{ left: `${nest.x}px`, top: `${nest.y}px`, width: `${nest.w}px`, height: `${nest.h}px` }" aria-hidden="true" />
+
+            <!-- Trang trí: cây, hoa, ao có cá, thú nhỏ (không bấm được; lớp vẽ theo chân hình như thú) -->
+            <div v-if="decor.pond" class="zd-pond" :style="decor.pond.style" aria-hidden="true">
+                <ZooDecor kind="ao" :size="decor.pond.s" />
+                <span v-for="(f, i) in decor.pond.fish" :key="`ca${i}`" class="zd-fish" :style="f.style"><ZooDecor kind="ca" :tint="f.tint" :size="f.s" /></span>
+            </div>
+            <span v-for="(d, i) in decor.statics" :key="`d${i}`" class="zd-item" :style="d.style" aria-hidden="true"><ZooDecor :kind="d.kind" :tint="d.tint" :size="d.s" /></span>
+            <span v-for="(m, i) in decor.movers" :key="`m${i}`" class="zd-move" :class="`is-${m.kind}`" :style="m.style" aria-hidden="true">
+                <span class="zd-in" :style="m.inner"><ZooDecor :kind="m.kind" :tint="m.tint" :size="m.s" /></span>
+            </span>
 
             <!-- Đồ chơi: chạm để gọi thú của mình ra chơi -->
             <button

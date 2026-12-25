@@ -9,7 +9,10 @@ namespace App\Modules\Attendance\Support;
  */
 final class PetCatalog
 {
-    /** Loài thú: khóa => tên loài, tên con thú. Thứ tự = thứ tự gợi ý theo tháng (tháng 1 mèo ...). */
+    /**
+     * Loài thú: khóa => tên loài, tên con thú. Thứ tự = thứ tự gợi ý theo tháng, bắt đầu từ SUGGEST_FROM (1/2027 mèo, 2/2027 thỏ ...),
+     * nên loài mới luôn thêm vào cuối để các tháng đã gợi ý không đổi.
+     */
     public const SPECIES = [
         'meo' => ['name' => 'Mèo', 'pet' => 'Mướp'],
         'tho' => ['name' => 'Thỏ', 'pet' => 'Bông'],
@@ -23,7 +26,16 @@ final class PetCatalog
         'cao' => ['name' => 'Cáo', 'pet' => 'Lửa'],
         'raica' => ['name' => 'Rái cá', 'pet' => 'Sò'],
         'vit' => ['name' => 'Vịt con', 'pet' => 'Kem'],
+        'heo' => ['name' => 'Heo con', 'pet' => 'Ủn'],
+        'voi' => ['name' => 'Voi con', 'pet' => 'Mít'],
+        'ho' => ['name' => 'Hổ con', 'pet' => 'Vằn'],
+        'khi' => ['name' => 'Khỉ con', 'pet' => 'Chuối'],
+        'ech' => ['name' => 'Ếch', 'pet' => 'Cốm'],
+        'hamster' => ['name' => 'Chuột hamster', 'pet' => 'Bơ'],
     ];
+
+    /** Tháng đầu của vòng gợi ý (loài đầu danh sách), tính bằng năm × 12 + tháng − 1. */
+    public const SUGGEST_FROM = 2027 * 12;
 
     public const STAGES = ['Trứng', 'Thú con', 'Thú nhỡ', 'Trưởng thành'];
 
@@ -47,7 +59,7 @@ final class PetCatalog
     ];
 
     /**
-     * Cây may mắn cả năm (trước gọi là cây Tết). Thứ tự = vòng xoay khi cả tiệm trồng chung một cây (2027 Đào, 2028 Mai ... 2036 Sung),
+     * Cây may mắn cả năm (trước gọi là cây Tết). Thứ tự = vòng xoay khi cả tiệm trồng chung một cây (2027 Đào, 2028 Mai ... 2036 Sung ... 2040 Lựu),
      * nên cây mới luôn thêm vào cuối. `type`: flower (ra hoa), fruit (ra quả), leaf (chơi lá) quyết định tên hai mốc cuối (TREE_STAGES).
      */
     public const TREES = [
@@ -61,6 +73,10 @@ final class PetCatalog
         'truc' => ['name' => 'Trúc phú quý', 'type' => 'leaf'],
         'hoagiay' => ['name' => 'Hoa giấy', 'type' => 'flower'],
         'sung' => ['name' => 'Sung', 'type' => 'fruit'],
+        'locvung' => ['name' => 'Lộc vừng', 'type' => 'flower'],
+        'maudon' => ['name' => 'Mẫu đơn', 'type' => 'flower'],
+        'tung' => ['name' => 'Tùng', 'type' => 'leaf'],
+        'luu' => ['name' => 'Lựu', 'type' => 'fruit'],
     ];
 
     /** Tên 5 mốc của cây: ba mốc đầu giống nhau, hai mốc cuối theo kiểu cây. */
