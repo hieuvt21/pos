@@ -99,6 +99,9 @@ final class PetCatalog
 
     public const TREE_FIRST_YEAR = 2027;
 
+    /** Số chỗ trồng cây trong cảnh Vườn thú (danh sách SPOTS.tree ở pet/zooLand.js, hai số phải bằng nhau). */
+    public const TREE_SPOTS = 40;
+
     /** Mốc lộc của cây (cả năm, người vào giữa năm thì rút ngắn theo số tháng còn lại). */
     public const TREE_STEPS = [0, 5, 15, 30, 52];
 

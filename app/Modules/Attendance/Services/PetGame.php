@@ -723,13 +723,18 @@ class PetGame
         ];
     }
 
-    /** Vườn thú: thú tháng này và cây may mắn của mọi người, bộ sưu tập huy hiệu của mình. `$tryBirthday`: quản trị xem thử bóng bay (?sinhnhat=1). */
-    public function garden(User $viewer, bool $tryBirthday = false): array
+    /**
+     * Vườn thú: thú tháng này và cây may mắn của mọi người, bộ sưu tập huy hiệu của mình. Quản trị xem thử: `$tryBirthday` bóng bay
+     * sinh nhật (?sinhnhat=1), `$tryTrees` cây mẫu của mọi người, mỗi cây một giai đoạn (?cay=1, xem trước năm có cây).
+     */
+    public function garden(User $viewer, bool $tryBirthday = false, bool $tryTrees = false): array
     {
         $s = PetSettings::get();
         $ym = now()->format('Y-m');
         $all = $s['garden_public'] || $viewer->can('attendance.view');
         $players = $this->players();
+        $treeYear = max((int) now()->year, PetCatalog::TREE_FIRST_YEAR);
+        $spots = self::treeSpots(array_column($players, 'id'), $treeYear); // tính trên mọi người (cả khi chỉ xem được cây của mình)
         if (! $all) {
             $players = array_values(array_filter($players, fn ($p) => $p['id'] === $viewer->id));
         }
@@ -739,7 +744,7 @@ class PetGame
 
         $pets = [];
         $trees = [];
-        foreach ($players as $pl) {
+        foreach ($players as $n => $pl) {
             $mine = $months[$pl['id']] ?? [];
             $m = $mine[$ym] ?? null;
             $base = ['user_id' => $pl['id'], 'name' => $pl['name'], 'avatar_url' => $pl['avatar_url'], 'me' => $pl['id'] === $viewer->id];
@@ -747,9 +752,9 @@ class PetGame
                 $p = $this->present($m, $mine);
                 $pets[] = $base + array_intersect_key($p, array_flip(['species', 'species_name', 'pet_name', 'stage', 'stage_name', 'mood', 'mood_name', 'hp', 'grow', 'grow_text', 'frame']));
             }
-            $t = $this->tree($pl['id'], $mine, $s, $picks[$pl['id']] ?? null);
+            $t = $tryTrees ? self::sampleTree($n, $s, $treeYear) : $this->tree($pl['id'], $mine, $s, $picks[$pl['id']] ?? null);
             if ($t && ! isset($t['upcoming'])) {
-                $trees[] = $base + ['tree' => $t['tree'], 'tree_name' => $t['name'], 'stage' => $t['stage'], 'stage_name' => $t['stage_name'], 'loc' => $t['loc'], 'goal' => $t['goal']];
+                $trees[] = $base + ['tree' => $t['tree'], 'tree_name' => $t['name'], 'stage' => $t['stage'], 'stage_name' => $t['stage_name'], 'loc' => $t['loc'], 'goal' => $t['goal'], 'spot' => $spots[$pl['id']] ?? null];
             }
         }
         usort($pets, fn ($a, $b) => [$b['me'], $b['stage'], $a['name']] <=> [$a['me'], $a['stage'], $b['name']]);
@@ -795,9 +800,10 @@ class PetGame
                 'left' => $this->workdaysLeft(),
             ],
             'pets' => $pets,
-            'trees' => $s['tree'] && now()->year >= PetCatalog::TREE_FIRST_YEAR ? $trees : [],
-            'treeYear' => max((int) now()->year, PetCatalog::TREE_FIRST_YEAR),
-            'treeOn' => $s['tree'],
+            'trees' => $tryTrees || ($s['tree'] && now()->year >= PetCatalog::TREE_FIRST_YEAR) ? $trees : [],
+            'treeYear' => $treeYear,
+            'treeOn' => $s['tree'] || $tryTrees,
+            'treeTry' => $tryTrees,
             'sharedTree' => $s['tree_mode'] === PetSettings::SHARED ? PetCatalog::treeName(PetCatalog::sharedTree((int) now()->year)) : null,
             'treeSteps' => PetCatalog::TREE_STEPS,
             'treeStages' => PetCatalog::treeStageNames(array_column($trees, 'tree')), // tên mốc đúng kiểu các cây đang hiện
@@ -805,6 +811,48 @@ class PetGame
             'frames' => PetCatalog::FRAMES,
             'all' => $all,
         ];
+    }
+
+    /**
+     * Chỗ trồng cây may mắn trong cảnh Vườn thú: số thứ tự 0 … TREE_SPOTS − 1 trong danh sách SPOTS.tree (pet/zooLand.js).
+     * Ngẫu nhiên nhưng cố định theo năm + người (băm crc32): mở lại trang cây vẫn ở chỗ cũ, sang năm mới thì đổi chỗ.
+     * Xếp theo id tăng dần, trùng chỗ thì lấy chỗ trống kế tiếp, nên người mới (id lớn hơn) không làm cây của người cũ đổi chỗ.
+     * Nhiều người hơn số chỗ thì người sau nhận null (cảnh tự tìm chỗ cỏ trống).
+     *
+     * @param  list<int>  $ids
+     * @return array<int, int|null> user_id => chỗ
+     */
+    public static function treeSpots(array $ids, int $year): array
+    {
+        $n = PetCatalog::TREE_SPOTS;
+        sort($ids);
+        $used = [];
+        $out = [];
+        foreach ($ids as $id) {
+            $out[$id] = null;
+            $start = crc32($year.':'.$id) % $n;
+            for ($k = 0; $k < $n; $k++) {
+                $spot = ($start + $k) % $n;
+                if (! isset($used[$spot])) {
+                    $used[$spot] = true;
+                    $out[$id] = $spot;
+                    break;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /** Cây mẫu cho quản trị xem thử (?cay=1): người thứ `$i` một loài, một giai đoạn khác nhau; cứ 6 người có 1 người chưa chọn cây. */
+    private static function sampleTree(int $i, array $s, int $year): array
+    {
+        $keys = array_keys(PetCatalog::TREES);
+        $tree = $s['tree_mode'] === PetSettings::SHARED ? PetCatalog::sharedTree($year) : ($i % 6 === 5 ? null : $keys[($i * 7) % count($keys)]);
+        $stage = $tree === null ? 0 : $i % 5;
+        $steps = PetCatalog::TREE_STEPS;
+
+        return ['tree' => $tree, 'name' => $tree ? PetCatalog::treeName($tree) : null, 'stage' => $stage, 'stage_name' => PetCatalog::treeStage($tree ?? 'dao', $stage), 'loc' => $steps[$stage], 'goal' => $steps[count($steps) - 1]];
     }
 
     /**

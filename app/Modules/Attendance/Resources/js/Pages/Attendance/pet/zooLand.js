@@ -9,6 +9,8 @@ import { decorArt } from './zooDecor';
  * - Lớp tĩnh là một chuỗi SVG vẽ một lần mỗi lần bố trí (`base` dưới cùng, `top` = hai cây cầu, nằm trên thuyền giấy, cá koi).
  *   Phần chuyển động (cánh quạt, xích đu, tia nước, thuyền, cá koi, cá nhảy, đom đóm, cánh đào, mưa) là các ô nhỏ chạy CSS transform.
  * - Đồ chơi, ổ trứng có chỗ đặt sẵn trên cỏ (SPOTS); chỗ đặt sẵn bị chiếm thì lấy chỗ trống gần nhất. Không bao giờ làm khung cao thêm.
+ * - Cây may mắn (25/12/2026, quyết định #165): mỗi người một cây ở một trong 40 chỗ trồng (SPOTS.tree, máy chủ chia chỗ theo năm + người).
+ *   Cả nhóm cây cùng một cỡ, thử cỡ lớn trước (placeTrees). Chậu, bảng tên không đè gì; tán cây được che mép quảng trường, sông, sườn đồi.
  * - `walk`: chỗ thú đứng được (cỏ, lối, quảng trường, trên cầu; không xuống nước, luống hoa, nhà), bên nào của sông,
  *   đường qua cầu, diện tích cỏ còn trống (để ZooScene biết khi nào phải vẽ thú nhỏ lại).
  */
@@ -206,6 +208,16 @@ const SPOTS = {
     water: [[1040, 396], [204, 646], [560, 212]],
     food: [[210, 646], [824, 646], [1040, 396]],
     ball: [[760, 212], [960, 644], [196, 408]],
+    sign: [[700, 168], [845, 300], [330, 300], [640, 606]], // biển "Cây may mắn bắt đầu …" (trước năm có cây)
+    // 40 chỗ trồng cây may mắn (gốc chậu), rải khắp cỏ: dọc rào, quanh đồi, hai bên quảng trường, bờ sông, dải cỏ dưới sông.
+    // Tránh chỗ đồ chơi, ổ trứng đầu, hai cây xanh; cây cỡ 64 ở mọi chỗ cùng lúc thì chậu, bảng tên không chồng nhau.
+    // Thứ tự là số chỗ máy chủ chia (PetGame::treeSpots); số chỗ phải bằng PetCatalog::TREE_SPOTS.
+    tree: [
+        [380, 220], [1025, 630], [1172, 116], [40, 630], [515, 575], [835, 300], [30, 325], [1140, 380], [695, 120], [150, 115],
+        [375, 415], [935, 120], [310, 620], [205, 270], [310, 110], [655, 610], [170, 565], [450, 310], [845, 195], [940, 365],
+        [325, 315], [965, 555], [95, 400], [145, 200], [390, 145], [115, 280], [295, 390], [30, 250], [1020, 120], [95, 585],
+        [375, 590], [765, 132], [955, 630], [1035, 555], [30, 400], [270, 280], [385, 340], [875, 115], [465, 595], [605, 590],
+    ],
 };
 
 /** Khung ảo của cảnh; `vh` cao hơn BASE_VH thì phần giữa giãn ra, dải cỏ dưới sông bám đáy. */
@@ -249,9 +261,9 @@ function makePlan(W, vhWant) {
         { r: at(p.beds, BEDS_BOX), walk: true },
         { e: [pz[0] + PLAZA.basin[0] * pz[2], pz[1] + PLAZA.basin[1] * pz[2], PLAZA.basin[2] * pz[2], PLAZA.basin[3] * pz[2]], walk: true },
         ...PLAZA.benches.map((r) => ({ r: at(pz, r), walk: true })),
-        { e: [pz[0], pz[1], PLAZA.ring[0] * pz[2] + 4, PLAZA.ring[1] * pz[2] + 4] }, // không đặt đồ chơi trên quảng trường
+        { e: [pz[0], pz[1], PLAZA.ring[0] * pz[2] + 4, PLAZA.ring[1] * pz[2] + 4], plaza: true }, // không đặt đồ chơi trên quảng trường
         { r: at(p.coop, COOP_BOX), walk: true },
-        { r: at(p.hill, HILL.box) },
+        { r: at(p.hill, HILL.box), hill: true }, // cây may mắn được trồng trên sườn đồi
         ...p.bridges.map((b) => ({ r: [b.x - p.deck - 14, b.y0 - 12, b.x + p.deck + 14, b.y1 + 6] })),
         ...p.lanterns.map(([x, y]) => ({ r: [x - 10 * p.lk, y - 56 * p.lk, x + 10 * p.lk, y + 2] })),
     ];
@@ -266,9 +278,9 @@ const rectHitsEll = (x0, y0, x1, y1, e) => inEll(Math.min(Math.max(e[0], x0), x1
  * Vị trí đồ chơi / ổ trứng (px). Mỗi món thử các chỗ đặt sẵn, rồi chỗ trống gần chỗ đặt sẵn nhất. Ổ trứng có thể có nhiều cỡ
  * (`alts`: xếp sát hơn, trứng nhỏ hơn): cỡ đầu không có chỗ thì thử cỡ sau, rồi cho nằm cả trên sườn đồi, quảng trường; hết cách
  * thì đặt ở chỗ đặt sẵn (`forced`, có thể đè món khác: ZooScene thấy vậy thì chia trứng ra ổ nhỏ 1 trứng rồi xếp lại).
- * Đồ chơi không có chỗ thì bỏ. Không bao giờ làm khung cao thêm.
+ * Đồ chơi không có chỗ thì bỏ. Không bao giờ làm khung cao thêm. Thứ tự: các món thường, rồi cây may mắn (`trees`), rồi các món `late`.
  */
-function placeItems(p, items, W, H) {
+function placeItems(p, items, W, H, trees = null) {
     const s = p.s;
     const top = p.fence * s + 4;
     const placed = {};
@@ -276,7 +288,7 @@ function placeItems(p, items, W, H) {
     const find = (it, w, h, soft = false) => {
         const yMin = Math.max(top, it.minY ?? 0);
         const spots = (p.spots[it.spot ?? it.key] ?? [[600, 500]]).map(([x, y]) => [x * s, y * s]);
-        const fits = (x, y) => x >= 6 && x + w <= W - 6 && y >= yMin && y + h <= H - 2 && freeRect(p, x, y, w, h, taken, 6, soft);
+        const fits = (x, y) => x >= 6 && x + w <= W - 6 && y >= yMin && y + h <= H - 2 && freeRect(p, x, y, w, h, taken, 6, soft ? 'soft' : '');
         for (const [ax, ay] of spots) {
             const x = Math.round(ax - w / 2);
             const y = Math.round(ay - h);
@@ -294,7 +306,7 @@ function placeItems(p, items, W, H) {
         }
         return best;
     };
-    for (const it of items) {
+    const put = (it) => {
         let r = null;
         const alts = it.alts ?? [{ w: it.w, h: it.h }];
         for (let i = 0; i < alts.length && !r; i++) {
@@ -311,22 +323,183 @@ function placeItems(p, items, W, H) {
             const [ax, ay] = p.spots.nest[(it.n ?? 0) % p.spots.nest.length];
             r = { x: Math.round(clampN(ax * s - a.w / 2, 6, W - a.w - 6)), y: Math.round(clampN(ay * s - a.h, top, H - a.h - 2)), w: a.w, h: a.h, alt: alts.length - 1, forced: true };
         }
-        if (!r) continue;
+        if (!r) return;
         placed[it.key] = r;
         taken.push([r.x - 10, r.y - 10, r.x + r.w + 10, r.y + r.h + 10]);
+    };
+    items.filter((it) => !it.late).forEach(put);
+    if (trees?.list.length) {
+        for (const r of placeTrees(p, trees, W, H, Object.values(placed))) {
+            placed[r.key] = r;
+            taken.push([r.x - 4, r.y - 4, r.x + r.w + 4, r.y + r.h + 4]);
+        }
     }
+    items.filter((it) => it.late).forEach(put);
     return placed;
 }
 const clampN = (v, a, b) => Math.min(Math.max(v, a), Math.max(a, b));
-/** Hình chữ nhật (px) không đè vật cản, sông, món đã đặt. */
-function freeRect(p, x, y, w, h, taken = [], m = 6, soft = false) {
+const hitR = (a, b, m = 0) => a[0] < b[2] + m && a[2] > b[0] - m && a[1] < b[3] + m && a[3] > b[1] - m;
+const union = (...rs) => [Math.min(...rs.map((r) => r[0])), Math.min(...rs.map((r) => r[1])), Math.max(...rs.map((r) => r[2])), Math.max(...rs.map((r) => r[3]))];
+
+/**
+ * Cây may mắn (px). `trees`: { list: [{ key, spot, bw }] theo id tăng dần, sizes: cỡ cây (px, lớn trước), bh: cao bảng tên }.
+ * Cả nhóm một cỡ: thử cỡ lớn trước; cây không vừa chỗ của mình (chỗ hẹp, cạnh đèn lồng, bờ sông) thì sang chỗ trồng không ai được chia,
+ * vẫn thiếu chỗ thì thử cỡ nhỏ hơn. Cùng cỡ màn hình thì luôn ra cùng chỗ. `keep` (ZooScene đã chọn chỗ trên cảnh chuẩn bề rộng máy tính):
+ * nhỏ cỡ lại trước, chỉ dời chỗ khi nhỏ nhất vẫn không vừa, để máy tính, điện thoại thấy cây ở cùng chỗ.
+ * Gốc chậu ở (fx, fy); vùng của một cây: chậu P, tán C, bảng tên B (dưới chậu). Hai cây: chậu, bảng của cây này không chạm chậu,
+ * bảng, tán của cây kia (tán chạm tán thì được). Trả về [{ key, x, y, w, h (khung bao), fx, fy, S, spot (chỗ trồng đã dùng, null nếu
+ * nằm ngoài 40 chỗ), tree: true, forced? }].
+ */
+function placeTrees(p, { list, sizes: sizeList, bh, keep = false }, W, H, others) {
+    const s = p.s;
+    const N = p.spots.tree.length;
+    const near = others.map((r) => [r.x, r.y, r.x + r.w, r.y + r.h]);
+    const at = (i) => p.spots.tree[i % N].map((v) => v * s);
+    // Chỗ trồng sát mép (bảng tên ở màn nhỏ cao hơn so với cảnh): dời vào cho cả cây, bảng tên nằm trong cảnh
+    const geo = ([x, y], S, bw) => {
+        const half = Math.max(0.37 * S, bw / 2) + 2;
+        return box(clampN(x, half, W - half), clampN(y, 0.88 * S, H - 1 - (bh - 2)), S, bw);
+    };
+    const box = (fx, fy, S, bw) => ({ fx, fy, S, P: [fx - 0.25 * S, fy - 0.45 * S, fx + 0.25 * S, fy], C: [fx - 0.37 * S, fy - 0.88 * S, fx + 0.37 * S, fy - 0.4 * S], B: [fx - bw / 2, fy - 2, fx + bw / 2, fy - 2 + bh] });
+    // `lvl` (chỉ khi hết chỗ): 1 = tán được che luống hoa, lối đi; 2 = sát đồ chơi, ổ trứng được (vẫn không đè lên)
+    const fits = (g, done, lvl = 0) => {
+        const base = union(g.P, g.B);
+        const all = union(base, g.C);
+        if (all[0] < 2 || all[2] > W - 2 || all[1] < 0 || all[3] > H - 1) return false;
+        if (!freeRect(p, base[0], base[1], base[2] - base[0], base[3] - base[1], [], 2, 'pot')) return false;
+        if (lvl < 1 && !freeRect(p, g.C[0], g.C[1], g.C[2] - g.C[0], g.C[3] - g.C[1], [], 2, 'canopy')) return false;
+        if (near.some((r) => hitR(all, r, lvl < 2 ? 4 : 0))) return false;
+        return !done.some(({ g: o }) => [g.P, g.B].some((r) => [o.P, o.B, o.C].some((q) => hitR(r, q))) || [o.P, o.B].some((r) => hitR(r, g.C)));
+    };
+    const own = list.filter((t) => t.spot != null);
+    const rest = list.filter((t) => t.spot == null);
+    /** Cây không vừa chỗ của mình: chỗ trồng không ai được chia (theo thứ tự từ chỗ của mình), rồi chỗ cỏ trống gần nhất
+     *  (chật quá thì nới dần `lvl`), cuối cùng mới đặt đè. */
+    const mine = new Set(own.map((o) => o.spot % N));
+    const fallback = (t, S, done) => {
+        const start = t.spot ?? 0;
+        for (let k = 1; k < N; k++) {
+            const i = (start + k) % N;
+            if (mine.has(i)) continue;
+            const g = geo(at(i), S, t.bw);
+            if (fits(g, done)) return { g, at: i };
+        }
+        const [ax, ay] = at(start);
+        const cand = [];
+        for (let y = p.fence * s + 10; y < H; y += 6) for (let x = 6; x < W; x += 6) cand.push([x, y, Math.hypot(x - ax, (y - ay) * 1.3)]);
+        cand.sort((u, v) => u[2] - v[2]);
+        for (const lvl of [0, 1, 2]) {
+            for (const [x, y] of cand) {
+                const g = geo([x, y], S, t.bw);
+                if (fits(g, done, lvl)) return { g };
+            }
+        }
+        return { g: { ...geo(at(start), S, t.bw), forced: true } };
+    };
+    // Thử từ cỡ lớn: cây nào không vừa chỗ của mình thì sang chỗ trồng không ai được chia; còn cây không có chỗ thì nhỏ cỡ lại
+    const spare = (t, S, done) => {
+        for (let k = 1; k < N; k++) {
+            const i = (t.spot + k) % N;
+            if (mine.has(i) || done.some((d) => d.at === i)) continue;
+            const g = geo(at(i), S, t.bw);
+            if (fits(g, done)) return { g, at: i };
+        }
+        return null;
+    };
+    /** Xếp cả nhóm với danh sách cỡ `sizes`; trả về các cây đã đặt. */
+    const run = (sizes) => {
+        let done = null;
+        let size = sizes[sizes.length - 1];
+        // `keep`: giữ đúng chỗ đã chọn (trên cảnh chuẩn), thà nhỏ cỡ lại chứ không dời chỗ; hết cỡ vẫn không vừa mới dời
+        for (const S of keep ? sizes : []) {
+            const list2 = [];
+            if (own.every((t) => {
+                const g = geo(at(t.spot), S, t.bw);
+                if (!fits(g, list2)) return false;
+                list2.push({ t, g, at: t.spot % N });
+                return true;
+            })) {
+                done = list2;
+                size = S;
+                break;
+            }
+        }
+        // `keep` mà có cây không vừa ở mọi cỡ: lấy cỡ ít cây phải dời nhất (bằng nhau thì cỡ lớn hơn)
+        if (keep && !done) {
+            const misses = sizes.map((S) => {
+                const list2 = [];
+                let n = 0;
+                for (const t of own) {
+                    const g = geo(at(t.spot), S, t.bw);
+                    if (fits(g, list2)) list2.push({ t, g });
+                    else n++;
+                }
+                return n;
+            });
+            const best = Math.min(...misses);
+            sizes = sizes.filter((S, i) => misses[i] === best).concat(sizes.filter((S, i) => misses[i] !== best));
+        }
+        for (const S of done ? [] : sizes) {
+            const list2 = [];
+            const miss = [];
+            for (const t of own) {
+                const g = geo(at(t.spot), S, t.bw);
+                if (fits(g, list2)) list2.push({ t, g, at: t.spot % N });
+                else miss.push(t);
+            }
+            if (miss.every((t) => {
+                const r = spare(t, S, list2);
+                if (r) list2.push({ t, ...r });
+                return !!r;
+            })) {
+                done = list2;
+                size = S;
+                break;
+            }
+        }
+        if (!done) {
+            done = [];
+            const miss = [];
+            for (const t of own) {
+                const g = geo(at(t.spot), size, t.bw);
+                if (fits(g, done)) done.push({ t, g, at: t.spot % N });
+                else miss.push(t);
+            }
+            for (const t of miss) done.push({ t, ...fallback(t, size, done) });
+        }
+        for (const t of rest) done.push({ t, ...fallback(t, size, done) });
+        return done;
+    };
+    let done = run(sizeList);
+    // Màn rất nhỏ mà đông người: vẫn có cây phải đặt đè thì vẽ cả nhóm nhỏ hơn nữa
+    const forced = (list2) => list2.filter((d) => d.g.forced).length;
+    for (const k of [0.85, 0.72]) {
+        if (!forced(done)) break;
+        const again = run([Math.round(sizeList[sizeList.length - 1] * k)]);
+        if (forced(again) < forced(done)) done = again;
+    }
+    return done.map(({ t, g, at: i }) => {
+        const [x0, y0, x1, y1] = union(g.P, g.B, g.C);
+        return { key: t.key, x: x0, y: y0, w: x1 - x0, h: y1 - y0, fx: g.fx, fy: g.fy, S: g.S, spot: i ?? null, tree: true, forced: !!g.forced };
+    });
+}
+
+/**
+ * Hình chữ nhật (px) không đè vật cản, sông, món đã đặt. `mode`: 'soft' được nằm trên sườn đồi, quảng trường, cạnh đèn lồng
+ * (chỉ tránh nhà, luống hoa, đài nước, ghế, chuồng); 'pot' (chậu cây, bảng tên) được nằm trên sườn đồi; 'canopy' (tán cây)
+ * được che sườn đồi, mép quảng trường, mặt sông.
+ */
+function freeRect(p, x, y, w, h, taken = [], m = 6, mode = '') {
     const s = p.s;
     const [x0, y0, x1, y1] = [(x - m) / s, (y - m) / s, (x + w + m) / s, (y + h + m) / s];
     if (taken.some((r) => x - m < r[2] && x + w + m > r[0] && y - m < r[3] && y + h + m > r[1])) return false;
     for (const b of p.blocks) {
-        if (soft && !b.walk) continue; // `soft`: được nằm trên sườn đồi, quảng trường, cạnh đèn lồng (chỉ tránh nhà, luống hoa, đài nước, ghế, chuồng)
+        if (mode === 'soft' && !b.walk) continue;
+        if ((mode === 'pot' || mode === 'canopy') && b.hill) continue;
+        if (mode === 'canopy' && b.plaza) continue;
         if (b.r ? x0 < b.r[2] && x1 > b.r[0] && y0 < b.r[3] && y1 > b.r[1] : rectHitsEll(x0, y0, x1, y1, b.e)) return false;
     }
+    if (mode === 'canopy') return true;
     const hw = p.river.hw + 6;
     for (let vx = x0; vx <= x1 + 0.1; vx += Math.min(12, x1 - x0 + 0.1)) {
         const ry = yOn(p.river.pts, vx);
@@ -386,12 +559,13 @@ function staticLayers(p, look, placed) {
     o += put(p.coop, drawCoop());
     // Trang trí đứng yên: bỏ món đè đồ chơi / ổ trứng
     const s = p.s;
-    const hits = (x0, y0, x1, y1) => Object.values(placed).some((r) => x0 * s < r.x + r.w + 6 && x1 * s > r.x - 6 && y0 * s < r.y + r.h + 6 && y1 * s > r.y - 6);
+    const hits = (x0, y0, x1, y1, list = Object.values(placed)) => list.some((r) => x0 * s < r.x + r.w + 6 && x1 * s > r.x - 6 && y0 * s < r.y + r.h + 6 && y1 * s > r.y - 6);
     const decor = p.decor.filter((d) => !hits(d.x - 18 * d.k, d.y - 36 * d.k, d.x + 18 * d.k, d.y));
+    const notTrees = Object.values(placed).filter((r) => !r.tree); // cây may mắn đã tránh đèn lồng, không làm mất đèn
     decor.sort((a, b) => a.y - b.y).forEach((d) => (o += G(`translate(${f1(d.x - 20 * d.k)} ${f1(d.y - 38 * d.k)}) scale(${d.k})`, shapes(decorArt(d.kind, { tint: d.tint })))));
     // Đèn lồng dọc lối đi (Tết: đỏ, Trung thu: đèn ông sao)
     p.lanterns.forEach(([x, y], i) => {
-        if (hits(x - 10 * p.lk, y - 56 * p.lk, x + 10 * p.lk, y)) return;
+        if (hits(x - 10 * p.lk, y - 56 * p.lk, x + 10 * p.lk, y, notTrees)) return;
         let g = P('M0 0v-36', 'none', '#4A3A2A', 3) + P('M-8 -36h16', 'none', '#4A3A2A', 3);
         if (look.fest === 'trungthu') g += P('M0 -36v4', 'none', '#8A5A30', 1.4) + P(star(0, -44, 11), i % 2 ? '#F7C948' : '#E8303A', i % 2 ? '#B8862A' : '#9E1424', 1.4) + P('M0 -33v8', 'none', '#F2C14E', 1.6);
         else {
@@ -672,14 +846,14 @@ function walker(p, W, H) {
 }
 
 /**
- * Dựng cảnh rộng W px, khung ảo cao `vh` (BASE_VH tới BASE_VH × 1,1). `items`: đồ chơi + ổ trứng cần chỗ
- * ({ key, w, h, minY, alts }, px). Trả về chiều cao, vị trí các món, lớp tĩnh, lớp chạy, thú nhỏ, hàm đi lại và diện tích cỏ còn trống.
- * `draw: false`: chỉ tính chỗ (để thử cỡ khác), không vẽ.
+ * Dựng cảnh rộng W px, khung ảo cao `vh` (BASE_VH tới BASE_VH × 1,1). `items`: đồ chơi + ổ trứng + biển cần chỗ
+ * ({ key, w, h, minY, alts, late }, px); `trees`: cây may mắn (xem placeTrees). Trả về chiều cao, vị trí các món, lớp tĩnh, lớp chạy,
+ * thú nhỏ, hàm đi lại và diện tích cỏ còn trống. `draw: false`: chỉ tính chỗ (để thử cỡ khác), không vẽ.
  */
-export function buildLand({ W, vh = BASE_VH, items, look, draw = true }) {
+export function buildLand({ W, vh = BASE_VH, items, trees = null, look, draw = true }) {
     const p = makePlan(W, vh);
     const H = Math.round(p.vh * p.s);
-    const placed = placeItems(p, items, W, H);
+    const placed = placeItems(p, items, W, H, trees);
     const walk = walker(p, W, H);
     const free = walk.freeArea(placed);
     if (!draw) return { H, plan: p, placed, walk, free };

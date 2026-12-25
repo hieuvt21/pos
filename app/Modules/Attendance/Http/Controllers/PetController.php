@@ -20,9 +20,11 @@ class PetController extends Controller
 
     public function garden(Request $request): Response
     {
-        $try = $request->boolean('sinhnhat') && $request->user()->can('attendance.settings'); // xem thử bóng bay sinh nhật
+        $admin = $request->user()->can('attendance.settings');
+        $try = $request->boolean('sinhnhat') && $admin; // xem thử bóng bay sinh nhật
+        $tryTrees = $request->boolean('cay') && $admin; // xem thử cây may mắn trong vườn (cây mẫu của mọi người)
 
-        return Inertia::render('Attendance/Garden', $this->game->garden($request->user(), $try) + [
+        return Inertia::render('Attendance/Garden', $this->game->garden($request->user(), $try, $tryTrees) + [
             'canSettings' => $request->user()->can('attendance.settings'),
             'now' => now()->toIso8601String(), // cảnh Vườn thú: ngày / đêm theo giờ máy chủ
         ]);

@@ -19,7 +19,9 @@ import './zoo.css';
  *   thì cuộn tới thú của mình (không có thì tới đài phun nước), nút "Thú của tôi", dòng "Vuốt ngang để xem cả vườn" (ẩn sau lần vuốt
  *   đầu, nhớ bằng localStorage) và thanh vị trí. Cỡ thú, đồ chơi theo tỉ lệ cảnh; đông thú thì cảnh cao thêm tối đa 10% (máy tính),
  *   hết chỗ thì vẽ thú nhỏ lại (không cao thêm nữa).
- * - Dải dưới cảnh: chậu cây may mắn của mọi người xếp 1 hàng (nhiều thì vuốt ngang, mờ hai mép), cây của mình viền xanh. Trước năm có cây: biển gỗ.
+ * - Cây may mắn (25/12/2026, quyết định #165): mỗi người một cây trồng trong cảnh, ở chỗ ngẫu nhiên cố định theo năm + người
+ *   (máy chủ chia chỗ, zooLand đặt cây). Bảng tên gỗ dưới chậu, cây của mình bảng xanh. Ít người thì cây to (gần bằng thú lớn),
+ *   đông người thì nhỏ lại, không làm cảnh cao thêm. Thú không dừng chân trên gốc cây, sau tán cây. Trước năm có cây: biển gỗ trên cỏ.
  * - Trứng nằm trong ổ rơm (mỗi ổ tối đa 2 trứng; hết chỗ thì mỗi ổ 1 trứng) ở chỗ đặt sẵn trên cỏ (thỉnh thoảng lắc). Thú khỏe / mệt đi lại (mệt đi chậm bằng nửa), ốm ngồi run, ngủ (ngày tiệm nghỉ)
  *   nằm yên có "Zzz", chết thì hồn bay chậm ở phần trên chuồng. Nhãn tên ngắn trên đầu (không lật theo hướng đi), thú của mình nhãn xanh,
  *   viền nhãn theo màu khung. Hai nhãn gần nhau thì nhãn con phía sau nâng lên (so le).
@@ -41,7 +43,6 @@ const props = defineProps({
     trees: { type: Array, default: () => [] },
     treeOn: { type: Boolean, default: true },
     treeYear: { type: Number, required: true },
-    sharedTree: { type: String, default: null },
     now: { type: String, default: null }, // giờ máy chủ lúc tải trang (ISO), để máy có đồng hồ sai vẫn đúng ngày / đêm
     canTry: { type: Boolean, default: false }, // quản trị: được thử ?gio=, ?dip=, ?mua=
 });
@@ -75,25 +76,44 @@ function artOf(p, box) {
 const TOP = { egg: 0.2, pet: 0.17 }; // đỉnh đầu hình (tỉ lệ ô tính từ trên) để đặt nhãn tên
 const tagW = (s) => Math.min(TAG_MAX, 16 + 7 * (s?.length ?? 0)); // bề rộng nhãn ước lượng (chữ 12px đậm)
 
-/* ---------- Cây may mắn ---------- */
-// Một hàng dưới cảnh; nhiều cây hơn bề ngang thì vuốt ngang trong hàng (trang không bị tràn ngang), mờ mép bên còn cây
-const treeItem = computed(() => (wide.value ? 84 : 72));
-const treeSize = computed(() => (wide.value ? 64 : 56));
-const treesEl = ref();
-const treeFade = ref({ l: false, r: false });
-function onTrees() {
-    const el = treesEl.value;
-    if (!el) return;
-    treeFade.value = { l: el.scrollLeft > 4, r: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 };
+/* ---------- Cây may mắn trong cảnh ---------- */
+// Cỡ cây (đơn vị khung ảo) theo số cây: ít thì gần bằng thú lớn, đông thì nhỏ lại. Không vừa chỗ thì zooLand thử nhỏ dần tới TREE_MIN_V
+// (cỡ đã tính khi chọn 40 chỗ trồng: mọi chỗ cùng có cây thì chậu, bảng tên không chồng nhau)
+const TREE_V = (n) => (n <= 6 ? 100 : n <= 12 ? 92 : n <= 20 ? 84 : 76);
+const TREE_MIN_V = 64;
+function treeSizes(n, s) {
+    const out = [];
+    for (let v = TREE_V(n); v > TREE_MIN_V; v -= 6) out.push(v);
+    out.push(TREE_MIN_V);
+    return [...new Set(out.map((v) => Math.round(clamp(v * s, 40, 104))))];
 }
-// Đỉnh hình cây trong khung vẽ 120 theo giai đoạn (đáy chậu ở 113): hàng chậu chỉ cao bằng cây cao nhất, nhãn đặt sát ngọn từng cây
+// Đỉnh hình cây trong khung vẽ 120 theo giai đoạn (đáy chậu ở 110): vùng chạm từ ngọn tới gốc
 const TREE_TOP = [56, 58, 38, 14, 2];
-const treeTop = (t) => TREE_TOP[t.tree ? t.stage : 0] ?? 2;
-const treeMin = computed(() => Math.min(120, ...props.trees.map(treeTop)));
-const treeBox = computed(() => Math.round((treeSize.value * (113 - treeMin.value)) / 120) + TAG + 6);
-const treeArtStyle = computed(() => ({ bottom: `${Math.round((-7 * treeSize.value) / 120)}px` }));
-const treeTagStyle = (t) => ({ top: `${2 + Math.round(((treeTop(t) - treeMin.value) * treeSize.value) / 120)}px` });
+const FOOT = 110 / 120;
+const boardFont = (s) => (s >= 0.8 ? 11 : s >= 0.6 ? 10 : 9);
+let ctx2d = null;
+let fontFamily = 'sans-serif';
+/** Bề rộng chữ đậm cỡ `fs` (px), để bảng tên vừa chữ và zooLand biết bảng chiếm bao nhiêu chỗ. */
+function textW(text, fs) {
+    if (!ctx2d && typeof document !== 'undefined') {
+        ctx2d = document.createElement('canvas').getContext('2d');
+        fontFamily = getComputedStyle(document.body).fontFamily || fontFamily;
+    }
+    if (!ctx2d) return text.length * fs * 0.62;
+    ctx2d.font = `700 ${fs}px ${fontFamily}`;
+    return ctx2d.measureText(text).width;
+}
+// Chỗ trồng chọn trên một cảnh chuẩn (dải điện thoại 390px, chật hơn máy tính): cây phải dời chỗ (chỗ hẹp) thì dời giống nhau trên mọi máy
+const TREE_REF_W = 810;
+let treeAt = {}; // key cây → số chỗ trồng dùng thật
+const plants = ref([]); // cây đã đặt: { key, item, S, fx, fy, x, y, w, h, bw, bh, fs }
+const sign = ref(null); // biển "Cây may mắn bắt đầu …": { x, y, w, h, fs }
+const upcoming = computed(() => !!props.now && Number(props.now.slice(0, 4)) < props.treeYear);
 const treeLabel = (t) => `${t.tree ? `Cây ${t.tree_name.toLowerCase()}` : 'Chưa chọn cây'} của ${t.name}: ${t.stage_name}, lộc ${t.loc}/${t.goal}`;
+/** Thú không dừng chân sau tán cây, trên gốc cây, hay ngay trước bảng tên (thân thú che mất bảng); đi ngang qua thì được. */
+function hitsTree(x, y, b) {
+    return plants.value.some((t) => x + b * 0.3 > t.fx - 0.37 * t.S && x - b * 0.3 < t.fx + 0.37 * t.S && y > t.fy - 0.8 * t.S && y < t.fy + t.bh + b * 0.55);
+}
 
 /* ---------- Chuồng: vị trí, vai trò ---------- */
 const penEl = ref();
@@ -109,7 +129,7 @@ const nests = ref([]); // ổ rơm: { x, y, w, h }
 const animals = ref([]);
 const toys = ref([]);
 const decor = ref({ movers: [] });
-const land = ref(null); // { base, top, overlays }: lớp cảnh quan
+const scene = ref(null); // { base, top, overlays }: lớp cảnh quan
 let walk = null; // chỗ đứng được, đường đi (zooLand.js)
 const els = new Map();
 const setEl = (id) => (el) => (el ? els.set(id, el) : els.delete(id));
@@ -186,8 +206,8 @@ function hitsToy(x, y, b, skip = null) {
     });
 }
 
-/** Cỡ thú, ổ trứng, đồ chơi cho cảnh rộng W px (tỉ lệ s), thú nhân `f`, mỗi ổ tối đa `per` trứng. */
-function prepare(list, s, f, per = 2) {
+/** Cỡ thú, ổ trứng, đồ chơi cho cảnh rộng W px (tỉ lệ s), thú nhân `f`, mỗi ổ tối đa `per` trứng. `nestsFirst`: ổ trứng xếp trước cây may mắn. */
+function prepare(list, s, f, per = 2, nestsFirst = false) {
     for (const a of list) {
         a.box = boxOf(a.p, s, f);
         a.art = artOf(a.p, a.box);
@@ -206,11 +226,30 @@ function prepare(list, s, f, per = 2) {
     }
     const big = ground.length ? Math.max(...ground.map((a) => a.box)) : boxOf({ stage: 1 }, s, f);
     const gear = list.length ? makeToys(big, s) : [];
-    // Ổ đầu tiên đặt trước (chỗ tốt nhất), rồi đồ chơi ở chỗ của chúng, rồi các ổ còn lại vào chỗ trống
+    // Ổ đầu tiên đặt trước (chỗ tốt nhất), rồi đồ chơi ở chỗ của chúng, (biển), rồi các ổ còn lại vào chỗ trống
     const toyItems = gear.map((t) => (t.key === 'ball' ? { key: 'ball', w: t.w + 60, h: t.h + 12 } : { key: t.key, w: t.w, h: t.h, minY: t.minY }));
-    const items = [...nestItems.slice(0, 1), ...toyItems, ...nestItems.slice(1)];
+    const fs = boardFont(s);
+    const signItems = [];
+    if (props.treeOn && !props.trees.length && upcoming.value) {
+        const sf = fs + 1;
+        const w = Math.ceil(Math.max(textW('Cây may mắn', sf), textW(`bắt đầu 1/1/${props.treeYear}`, sf))) + 20;
+        signItems.push({ key: 'sign', w, h: 2 * (sf + 4) + 10 + Math.round(sf * 0.8), fs: sf });
+    }
+    const treeList = props.treeOn
+        ? [...props.trees]
+              .sort((a, b) => a.user_id - b.user_id)
+              .map((t) => ({ key: `tree-${t.user_id}`, spot: treeAt[`tree-${t.user_id}`] ?? t.spot ?? null, item: t, fs, bh: fs + 5, bw: Math.min(Math.round(fs * 6.5), Math.ceil(textW(t.short, fs) * 1.15) + 14) })) // chừa chỗ: phông chữ có thể chưa tải xong lúc đo
+        : [];
+    const trees = treeList.length ? { list: treeList, sizes: treeSizes(treeList.length, s), bh: fs + 5, keep: Object.keys(treeAt).length > 0 } : null;
+    // Có cây: ổ trứng (đổi mỗi ngày) xếp sau cây (cố định cả năm), để cây không phải dời chỗ vì ổ trứng. Đầu tháng nhiều trứng quá,
+    // ổ không còn chỗ thì ổ xếp trước, cây dời sang chỗ trồng khác vài hôm (layout)
+    const late = (n) => ({ ...n, late: true });
+    const items =
+        trees && !nestsFirst
+            ? [...toyItems, ...signItems, ...nestItems.map(late)]
+            : [...nestItems.slice(0, 1), ...toyItems, ...signItems, ...nestItems.slice(1).map((n) => (trees ? n : late(n)))];
     const need = ground.reduce((sum, a) => sum + (a.box + 14) ** 2 * 1.15, 0) / FILL;
-    return { eggs, ground, nestItems, gear, items, need };
+    return { eggs, ground, nestItems, gear, items, trees, treeList, need };
 }
 /** Bề rộng, chiều cao cảnh (px) cho khung ảo cao `vh`. */
 function dims(vh) {
@@ -230,26 +269,41 @@ function layout() {
     const list = props.pets.map((p, i) => ({ id: p.user_id, i, p, role: roleOf(p), box: 0, art: null, x: 0, y: 0, dur: 0, flip: i % 2 === 1, walking: false, hop: false, held: false, lift: false, tagDur: 0, tagEase: 'ease', ease: 'linear', nextAt: 0, arrive: 0, play: null, act: '', z: 0 }));
 
     // Cảnh không cao thêm vì đồ chơi / ổ trứng. Đông thú: máy tính cho cao thêm tối đa 10%, còn thiếu cỏ thì vẽ thú nhỏ lại (không dưới 72%)
+    treeAt = {};
+    if (props.treeOn && props.trees.length) {
+        const ref = prepare(list, TREE_REF_W / 1200, 1);
+        const LR = buildLand({ W: TREE_REF_W, items: ref.items, trees: ref.trees, look: look.value, draw: false });
+        for (const t of ref.treeList) if (LR.placed[t.key]?.spot != null) treeAt[t.key] = LR.placed[t.key].spot;
+    }
     let vh = BASE_VH;
     let f = 1;
     let d = dims(vh);
+    const land = (prep, draw = false) => buildLand({ W: d.W, vh, items: prep.items, trees: prep.trees, look: look.value, draw });
+    // Cây may mắn không làm cảnh cao thêm: chỉ tính cỏ trống không kể cây khi quyết định cao thêm
+    const freeNoTrees = (L) => L.walk.freeArea(Object.fromEntries(Object.entries(L.placed).filter(([, r]) => !r.tree)));
     let prep = prepare(list, d.W / 1200, f);
-    let L = buildLand({ W: d.W, vh, items: prep.items, look: look.value, draw: false });
-    if (prep.need > L.free && wide.value) {
-        vh = Math.min(Math.round(BASE_VH * (1 + MAX_GROW)), BASE_VH + Math.ceil((prep.need - L.free) / (d.W * 0.8) / (d.W / 1200)));
+    let L = land(prep);
+    const free0 = prep.trees ? freeNoTrees(L) : L.free;
+    if (prep.need > free0 && wide.value) {
+        vh = Math.min(Math.round(BASE_VH * (1 + MAX_GROW)), BASE_VH + Math.ceil((prep.need - free0) / (d.W * 0.8) / (d.W / 1200)));
         d = dims(vh);
         prep = prepare(list, d.W / 1200, f);
-        L = buildLand({ W: d.W, vh, items: prep.items, look: look.value, draw: false });
+        L = land(prep);
     }
     for (let k = 0; k < 2 && prep.need > L.free; k++) {
         f = Math.max(0.72, f * Math.sqrt(L.free / prep.need));
         prep = prepare(list, d.W / 1200, f);
-        L = buildLand({ W: d.W, vh, items: prep.items, look: look.value, draw: false });
+        L = land(prep);
         if (f <= 0.72) break;
     }
-    // Ổ 2 trứng không còn chỗ trống: chia ra ổ 1 trứng (nhỏ, dễ tìm chỗ hơn)
-    if (prep.nestItems.some((n) => L.placed[n.key]?.forced)) prep = prepare(list, d.W / 1200, f, 1);
-    L = buildLand({ W: d.W, vh, items: prep.items, look: look.value });
+    // Ổ 2 trứng không còn chỗ trống: chia ra ổ 1 trứng (nhỏ, dễ tìm chỗ hơn); vẫn không có chỗ thì ổ xếp trước cây
+    const forcedNest = () => prep.nestItems.some((n) => L.placed[n.key]?.forced);
+    if (forcedNest()) {
+        prep = prepare(list, d.W / 1200, f, 1);
+        L = land(prep);
+        if (forcedNest() && prep.trees) prep = prepare(list, d.W / 1200, f, 1, true);
+    }
+    L = land(prep, true);
     const { W, H } = { W: d.W, H: L.H };
     const { ground, nestItems, gear } = prep;
     const ghosts = list.filter((a) => a.role === 'ghost');
@@ -277,7 +331,10 @@ function layout() {
         else Object.assign(t, { x: r.x, y: r.y });
     }
     toys.value = gear.filter((t) => L.placed[t.key]);
-    land.value = { base: L.base, top: L.top, overlays: L.overlays };
+    plants.value = prep.treeList.filter((t) => L.placed[t.key]).map((t) => ({ ...t, ...L.placed[t.key] }));
+    const sg = L.placed.sign;
+    sign.value = sg ? { ...sg, fs: prep.items.find((it) => it.key === 'sign').fs } : null;
+    scene.value = { base: L.base, top: L.top, overlays: L.overlays };
     decor.value = { movers: L.movers };
 
     // Thú trên cỏ: rải đều theo lưới (hàng lẻ lệch nửa ô), bỏ các ô trùng ổ trứng
@@ -297,7 +354,7 @@ function layout() {
                     const x = r.x0 + (aw * (ci + 0.5 + (cols > 1 ? shift : 0))) / cols;
                     const y = r.y0 + (ah * (ri + 0.5)) / rows;
                     const cx = clamp(x, r.x0, r.x1);
-                    if (!inNest(cx, y, big) && !hitsToy(cx, y, big) && !walk.blocked(cx, y)) cells.push({ x: cx, y });
+                    if (!inNest(cx, y, big) && !hitsToy(cx, y, big) && !hitsTree(cx, y, big) && !walk.blocked(cx, y)) cells.push({ x: cx, y });
                 }
             }
             if (cells.length < ground.length) cols++;
@@ -306,7 +363,7 @@ function layout() {
             let c = cells[i];
             for (let k = 0; !c && k < 300; k++) {
                 const q = { x: r.x0 + Math.random() * aw, y: r.y0 + Math.random() * ah };
-                if (!walk.blocked(q.x, q.y) && !inNest(q.x, q.y, a.box)) c = q;
+                if (!walk.blocked(q.x, q.y) && !inNest(q.x, q.y, a.box) && !hitsTree(q.x, q.y, a.box)) c = q;
             }
             c ??= { x: r.x0 + Math.random() * aw, y: r.y1 };
             a.x = c.x;
@@ -391,7 +448,7 @@ function move(a, t) {
         if (Math.abs(x - a.x) + Math.abs(y - a.y) < 20) continue;
         let path = [{ x, y }];
         if (a.role !== 'ghost') {
-            if (inNest(x, y, a.box) || hitsToy(x, y, a.box)) continue;
+            if (inNest(x, y, a.box) || hitsToy(x, y, a.box) || hitsTree(x, y, a.box)) continue;
             path = walk.route(a.x, a.y, x, y); // qua sông thì đi qua cầu
             if (!path || (path.length > 1 && Math.random() < 0.5)) continue;
         }
@@ -443,7 +500,7 @@ function spot(a, toy, slot) {
         const to = { x: toy.x + dir * (70 + Math.random() * W * 0.35), y: clamp(toy.y + (Math.random() - 0.5) * 90, r.y0, r.y1) };
         if (to.x < half || to.x > W - half) continue;
         if (k < 12 && (x < r.x0 || x > r.x1)) continue; // bóng sát rào: hết cách thì đứng ngay sau bóng mà đẩy ra
-        if (inNest(to.x, to.y, toy.w) || hitsToy(to.x, to.y, toy.w, 'ball')) continue;
+        if (inNest(to.x, to.y, toy.w) || hitsToy(to.x, to.y, toy.w, 'ball') || hitsTree(to.x, to.y, toy.w)) continue;
         if (walk.route(toy.x, toy.y, to.x, to.y)?.length !== 1 || walk.blocked(clamp(x, r.x0, r.x1), toy.y - 2)) continue; // bóng không lăn xuống nước, luống hoa
         best = { x: clamp(x, r.x0, r.x1), y: clamp(toy.y - 2, r.y0, r.y1), to };
         break;
@@ -686,7 +743,7 @@ function place(el) {
     if (!wrap || !el) return;
     const wr = wrap.getBoundingClientRect();
     const r = el.getBoundingClientRect();
-    const tag = el.querySelector?.('.zs-tag') ?? document.querySelector(`[data-tag="${el.dataset.id}"]`);
+    const tag = el.querySelector?.('.zs-tag, .zs-board') ?? document.querySelector(`[data-tag="${el.dataset.id}"]`);
     const top = Math.min(r.top, tag?.getBoundingClientRect().top ?? r.top) - wr.top;
     const w = Math.min(320, wr.width - 16);
     const left = clamp(r.left + r.width / 2 - wr.left - w / 2, 8, wr.width - w - 8);
@@ -838,7 +895,6 @@ onMounted(() => {
             close();
             layout();
         }
-        onTrees();
     });
     ro.observe(stageEl.value);
     io = new IntersectionObserver(([e]) => (inView.value = e.isIntersecting));
@@ -858,8 +914,7 @@ onBeforeUnmount(() => {
     document.removeEventListener('keydown', onKey);
 });
 watch(paused, start);
-watch(() => props.pets, layout);
-watch(() => props.trees, () => nextTick(onTrees));
+watch(() => [props.pets, props.trees], layout);
 
 /* ---------- Hiển thị ---------- */
 const animalStyle = (a) => ({
@@ -891,6 +946,26 @@ const tagStyle = (a) => ({
     transform: `translate3d(${tagX(a)}px, ${tagTop(a) - (a.lift ? TAG + 2 : 0)}px, 0) translateX(-50%)`,
     transition: a.tagDur ? `transform ${a.tagDur}s ${a.tagEase}` : 'none',
 });
+// Cây may mắn: khung bao (tán + chậu + bảng tên) đặt theo zooLand; lớp vẽ theo gốc chậu để thú đi trước / sau cây đều đúng
+const plantStyle = (t) => ({ left: `${t.x}px`, top: `${t.y}px`, width: `${t.w}px`, height: `${t.h}px`, zIndex: Math.round(t.fy) });
+const plantArt = (t) => ({ left: `${t.fx - t.S / 2 - t.x}px`, top: `${t.fy - FOOT * t.S - t.y}px` });
+// Vùng chạm: từ ngọn tới gốc, rộng bằng tán (cây nhỏ thì hẹp hơn); phần trống quanh cây vẫn chạm được thú phía sau
+function plantHit(t) {
+    const st = t.item.tree ? t.item.stage : 0;
+    const top = t.fy - FOOT * t.S + (TREE_TOP[st] / 120) * t.S - t.y;
+    const w = (st >= 3 ? 0.74 : 0.5) * t.S;
+    return { left: `${t.fx - w / 2 - t.x}px`, top: `${top}px`, width: `${w}px`, height: `${t.fy - t.y - top}px` };
+}
+// Bảng vừa chữ, căn giữa dưới chậu, không rộng quá chỗ zooLand đã chừa
+const plantBoard = (t) => ({ left: `${t.fx - t.x}px`, top: `${t.fy - 2 - t.y}px`, maxWidth: `${t.bw}px`, height: `${t.bh}px`, fontSize: `${t.fs}px`, lineHeight: `${t.bh - 2}px` });
+function plantQ(t) {
+    const q = Math.round(clamp(t.S * 0.24, 14, 20));
+    return { left: `${t.fx - q / 2 - t.x}px`, top: `${t.fy - 0.13 * t.S - q / 2 - t.y}px`, width: `${q}px`, height: `${q}px`, fontSize: `${Math.round(q * 0.62)}px` };
+}
+const signStyle = computed(() => {
+    const g = sign.value;
+    return g && { left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px`, zIndex: Math.round(g.y + g.h), fontSize: `${g.fs}px`, lineHeight: `${g.fs + 4}px` };
+});
 const petLabel = (p) => `${p.pet_name} của ${p.name}: ${p.stage_name}, ${p.mood_name}${p.frame ? `, khung ${p.frame.name}` : ''}`;
 const delay = (i) => `${-((i * 0.37) % 3).toFixed(2)}s`;
 const sheetOpen = computed({
@@ -906,10 +981,10 @@ const sheetOpen = computed({
             <div ref="scrollEl" class="zs-scroll" @scroll.passive="onScroll" @touchstart.passive="onTouch" @pointerdown="onTouch" @wheel.passive="onTouch">
                 <div ref="penEl" class="zs-pen" :style="{ width: `${penW}px`, height: `${penH}px` }" role="group" :aria-label="`Chuồng thú: ${pets.length} thú. Chạm vào thú để xem chi tiết, chạm vào đồ chơi để gọi thú của bạn ra chơi.`">
                     <!-- Cảnh quan: lớp tĩnh vẽ một lần (zooLand.js), các ô chuyển động bằng CSS; không bấm được, luôn dưới thú -->
-                    <div v-if="land" class="zl-layer is-base" aria-hidden="true" v-html="land.base" />
+                    <div v-if="scene" class="zl-layer is-base" aria-hidden="true" v-html="scene.base" />
                     <div v-for="(n, i) in nests" :key="`nest${i}`" class="zs-nest" :style="{ left: `${n.x}px`, top: `${n.y}px`, width: `${n.w}px`, height: `${n.h}px` }" aria-hidden="true" />
-                    <span v-for="(o, i) in land?.overlays" :key="`o${i}`" class="zl-o" :class="o.cls" :style="o.style" aria-hidden="true" v-html="o.svg" />
-                    <div v-if="land" class="zl-layer is-top" aria-hidden="true" v-html="land.top" />
+                    <span v-for="(o, i) in scene?.overlays" :key="`o${i}`" class="zl-o" :class="o.cls" :style="o.style" aria-hidden="true" v-html="o.svg" />
+                    <div v-if="scene" class="zl-layer is-top" aria-hidden="true" v-html="scene.top" />
                     <span v-for="(m, i) in decor.movers" :key="`m${i}`" class="zd-move" :class="`is-${m.kind}`" :style="m.style" aria-hidden="true">
                         <span class="zd-in" :style="m.inner"><ZooDecor :kind="m.kind" :tint="m.tint" :size="m.s" /></span>
                     </span>
@@ -933,6 +1008,25 @@ const sheetOpen = computed({
                             <ZooToy v-else :kind="t.key" :long="t.slots.length > 1" :active="!reduce && inUse(t)" />
                         </span>
                     </button>
+
+                    <!-- Cây may mắn: mỗi người một cây, bảng tên gỗ dưới chậu (của mình bảng xanh); chạm để xem chi tiết -->
+                    <button
+                        v-for="(t, i) in plants"
+                        :key="t.key"
+                        type="button"
+                        class="zs-tree"
+                        :class="{ 'is-me': t.item.me, 'is-sel': sel?.id === `tree-${t.item.user_id}` }"
+                        :style="plantStyle(t)"
+                        :aria-label="treeLabel(t.item)"
+                        aria-haspopup="dialog"
+                        @click="pick('tree', t.item, $event)"
+                    >
+                        <span class="zs-tree-hit" :style="plantHit(t)" aria-hidden="true" />
+                        <TreeArt :tree="t.item.tree || 'dao'" :stage="t.item.tree ? t.item.stage : 0" :size="t.S" :style="plantArt(t)" :delay="delay(i)" :still="reduce" decorative />
+                        <span v-if="!t.item.tree" class="zs-tree-q" :style="plantQ(t)" aria-hidden="true">?</span>
+                        <span class="zs-board" :class="{ 'is-me': t.item.me }" :style="plantBoard(t)" aria-hidden="true">{{ t.item.short }}</span>
+                    </button>
+                    <p v-if="sign" class="zs-signpost" :style="signStyle"><span>Cây may mắn<br />bắt đầu 1/1/{{ treeYear }}</span></p>
 
                     <button
                         v-for="a in animals"
@@ -990,31 +1084,6 @@ const sheetOpen = computed({
         <div v-if="!wide" class="zs-swipe">
             <p v-if="!swiped" class="zs-swipe-hint"><i class="pi pi-chevron-left" aria-hidden="true" /> Vuốt ngang để xem cả vườn <i class="pi pi-chevron-right" aria-hidden="true" /></p>
             <span class="zs-bar" aria-hidden="true"><span :style="{ width: `${bar.w}%`, left: `${bar.l}%` }" /></span>
-        </div>
-
-        <!-- Cây may mắn: một hàng dưới cảnh -->
-        <div v-if="treeOn" class="zs-grove">
-            <p v-if="trees.length" class="zs-grove-title">
-                <i class="pi pi-sun" aria-hidden="true" /> Cây may mắn {{ treeYear }} · {{ sharedTree ? `cả tiệm trồng ${sharedTree.toLowerCase()}` : 'mỗi người một cây' }}
-            </p>
-            <ul v-if="trees.length" ref="treesEl" class="zs-trees" :class="{ 'is-fade-l': treeFade.l, 'is-fade-r': treeFade.r }" aria-label="Cây may mắn của mọi người" @scroll.passive="onTrees">
-                <li v-for="(t, i) in trees" :key="t.user_id">
-                    <button
-                        type="button"
-                        class="zs-tree"
-                        :class="{ 'is-sel': sel?.id === `tree-${t.user_id}`, 'is-me': t.me }"
-                        :style="{ width: `${treeItem}px`, height: `${treeBox}px` }"
-                        :aria-label="treeLabel(t)"
-                        aria-haspopup="dialog"
-                        @click="pick('tree', t, $event)"
-                    >
-                        <span class="zs-tag" :class="{ 'is-me': t.me }" :style="treeTagStyle(t)">{{ t.short }}</span>
-                        <TreeArt :tree="t.tree || 'dao'" :stage="t.tree ? t.stage : 0" :size="treeSize" :style="treeArtStyle" :delay="delay(i)" :still="reduce" decorative />
-                        <span v-if="!t.tree" class="zs-tree-q" aria-hidden="true">?</span>
-                    </button>
-                </li>
-            </ul>
-            <p v-else class="zs-sign"><span>Cây may mắn bắt đầu 1/1/{{ treeYear }}</span></p>
         </div>
 
         <!-- Máy tính: khung nổi cạnh thú / cây -->

@@ -8,8 +8,8 @@ import './attendance.css';
 import './pet/pet.css';
 
 /**
- * Vườn thú (đợt 13, 17/12/2026): một chuồng chung có thú của mọi người đi lại, tên ngắn trên đầu, chậu cây may mắn sau hàng rào
- * (pet/ZooScene.vue). Chỉ hình, tình trạng, sức khỏe, tiến hóa; không hiện số lần muộn. Bên dưới: bộ sưu tập huy hiệu tháng của mình,
+ * Vườn thú (đợt 13, 17/12/2026): một chuồng chung có thú của mọi người đi lại, tên ngắn trên đầu, cây may mắn của mọi người trồng
+ * trong cảnh (pet/ZooScene.vue, quyết định #165). Chỉ hình, tình trạng, sức khỏe, tiến hóa; không hiện số lần muộn. Bên dưới: bộ sưu tập huy hiệu tháng của mình,
  * chú giải khung viền, link Cài đặt game.
  */
 const props = defineProps({
@@ -25,6 +25,7 @@ const props = defineProps({
     frames: { type: Array, default: () => [] },
     all: { type: Boolean, default: true },
     canSettings: { type: Boolean, default: false },
+    treeTry: { type: Boolean, default: false }, // quản trị đang xem thử cây mẫu (?cay=1)
     now: { type: String, default: null },
 });
 
@@ -46,10 +47,13 @@ const BADGE_TEXT = { missed: 'Chưa đạt', now: 'Đang nuôi', future: '?', no
                     <span v-else>Linh vật của tháng: <strong>{{ month.species_name }}</strong></span> ·
                     <span>còn {{ month.left }} ngày làm việc</span>
                 </h2>
-                <ZooScene :pets="pets" :trees="trees" :treeOn="treeOn" :treeYear="treeYear" :sharedTree="sharedTree" :now="now" :canTry="canSettings" />
+                <ZooScene :pets="pets" :trees="trees" :treeOn="treeOn" :treeYear="treeYear" :now="now" :canTry="canSettings" />
                 <p class="cc-muted vt-hint">
                     {{ pets.length }} bạn đang nuôi<template v-if="pets.length">. Chạm vào {{ trees.length ? 'thú hoặc cây' : 'thú' }} để xem chi tiết, chạm vào đồ chơi để gọi thú của bạn ra chơi</template>.
-                    <template v-if="treeOn && trees.length"> Mốc lộc của cây: {{ stepText }}.</template>
+                    <template v-if="treeOn && trees.length">
+                        Cây may mắn {{ treeYear }}{{ sharedTree ? ` (cả tiệm trồng ${sharedTree.toLowerCase()})` : '' }}, mốc lộc: {{ stepText }}.</template
+                    >
+                    <template v-if="treeTry"> Đang xem thử cây mẫu, chưa phải cây thật.</template>
                     <template v-if="!all"> Cửa hàng chỉ cho mỗi người xem thú của mình.</template>
                 </p>
             </section>
