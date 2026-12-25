@@ -171,6 +171,8 @@ Còn phải thử (theo ghi chép tới 25/12/2026):
 
 Còn mở: bước tải FTP trong workflow dùng `--insecure` (bỏ kiểm tra chứng chỉ), đổi nếu host có chứng chỉ hợp lệ.
 
+Chờ chị Ngọc quyết: bóng bay sinh nhật ở Vườn thú (đề xuất số 8, #163) chưa làm vì hồ sơ nhân viên chưa có ngày sinh; cần chị chọn có thêm ô Ngày sinh cho nhân viên hay không.
+
 ## 11. Làm việc với AI
 
 **Module mới:** trước khi code, liệt kê bảng, route, quyền, API công khai dự kiến. Lấy module Catalog làm mẫu, tài liệu theo `docs/modules/_template.md`.
