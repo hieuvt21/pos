@@ -120,7 +120,7 @@
 .pos-order, .pos-checkout { display: flex; flex-direction: column; min-width: 0; }
 .pos-order { flex: 1 0 auto; container: posorder / inline-size; }
 .pos-checkout { container: posmoney / inline-size; flex: none; gap: 0.6rem; padding: 0.7rem 0.9rem 0.5rem; border-top: 1px solid var(--app-line); }
-.pos-payline { position: sticky; bottom: 0; z-index: 3; padding: 0.35rem 0.9rem 0.8rem; background: var(--app-glass-strong); border-radius: 0 0 16px 16px; }
+.pos-payline { position: sticky; bottom: 0; z-index: 3; padding: 0.6rem 0.9rem 0.8rem; border-top: 1px solid var(--app-line); background: #fff; } /* nền đặc: thanh nằm đè lên phần đang cuộn, nền trong mờ thì chữ phía sau lộ ra quanh nút */
 
 /* Khách hàng (Partials/CustomerBox.vue): ô tìm khách, hoặc thẻ khách đã chọn. Luôn chiếm trọn dòng */
 .pos-top { flex: none; min-width: 0; padding: 0.8rem 0.9rem; border-bottom: 1px solid var(--app-line); }
@@ -332,13 +332,13 @@
     .pos-top { grid-area: top; }
     .pos-order { grid-area: order; border-right: 1px solid var(--app-line); }
     .pos-checkout { grid-area: checkout; border-top: 0; }
-    .pos-payline { grid-area: pay; position: static; background: none; }
+    .pos-payline { grid-area: pay; position: static; border-top: 0; background: none; }
 }
 /* Máy tính bảng: cả trang cuộn, nút Thanh toán bám đáy màn hình (nằm chung ô lưới với phần tiền thì mới bám được) */
 @media (max-width: 1023px) {
     @container poscart (min-width: 44rem) {
-        .pos-checkout { padding-bottom: 4.75rem; }
-        .pos-payline { grid-area: checkout; align-self: end; position: sticky; background: var(--app-glass-strong); }
+        .pos-checkout { padding-bottom: 5.25rem; }
+        .pos-payline { grid-area: checkout; align-self: end; position: sticky; border-top: 1px solid var(--app-line); background: #fff; }
     }
 }
 @media (min-width: 1024px) {
@@ -394,7 +394,7 @@
 @media (max-width: 1023px) {
     .pos, .pos[data-layout] { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
     .pos-find { height: calc(100dvh - 10.5rem); min-height: 24rem; }
-    .pos-cart { min-height: calc(100dvh - 10.5rem); overflow: visible; }
+    .pos-cart { min-height: calc(100dvh - 10.5rem); overflow: visible; overflow: clip; } /* clip: vẫn bo góc cho thanh Thanh toán mà thanh vẫn bám đáy màn hình được (hidden thì không) */
     .pos-cart-body { overflow: visible; }
     .pos-tabs button, .pos-opt-btn, .pos-link { min-height: 2.75rem; }
     .pos-cu-more { min-height: 2.75rem; margin-block: -0.55rem; } /* vùng chạm cao 44px mà thẻ khách không cao thêm */

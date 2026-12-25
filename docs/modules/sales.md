@@ -60,7 +60,7 @@ Bật ở Cài đặt bán hàng (cần bật Giao việc trước, không thì 
 - **Thanh toán:** `pos.store` nhận `task` {staff[], title, date, time, address, note}. `SaleService::checkout` kiểm tra trước khi ghi (`SaleAssignment::from`, lỗi ở khóa `task.*`), rồi tạo hóa đơn và việc trong cùng một transaction; thông báo gửi sau khi lưu xong. Mỗi hóa đơn một việc (`idempotency_key` = `sale-<id>`), gửi trùng không ra hai việc. Để trống thì không tạo việc.
 - **Phụ thuộc:** Tasks phụ thuộc Sales nên Sales chỉ biết `Contracts\AssignsTasks`; module Tasks cài đặt và bind. Mọi chỗ trong Sales gọi qua `Support\SaleAssignment`.
 - Hoa hồng không đổi: vẫn tính cho nhân viên bán. Đơn chờ nhớ phần đã chọn (mở lại thì bỏ người không còn nhận việc được, ngày đã qua thì về hôm nay). Sau mỗi đơn ô này trống lại. Hộp "Đã lập hóa đơn" ghi đã giao cho ai, vẫn còn nút giao thêm việc.
-- Máy tính bảng (hai cột, dưới 1024px): nút Thanh toán nay bám đáy màn hình, vì phần giao việc làm cột tiền dài ra.
+- Máy tính bảng (hai cột, dưới 1024px): nút Thanh toán nay bám đáy màn hình, vì phần giao việc làm cột tiền dài ra. Thanh chứa nút (`.pos-payline`) luôn nền đặc khi bám đáy; `.pos-cart` dùng `overflow: clip`, đổi thành `hidden` thì nút hết bám đáy.
 - Test: `tests/Feature/Tasks/SaleAssignTest.php`.
 
 ## Sửa giá khi bán (24/12/2026, quyết định #137)
