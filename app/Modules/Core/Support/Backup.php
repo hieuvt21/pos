@@ -11,7 +11,9 @@ use ZipArchive;
 
 /**
  * Sao lưu: một file zip gồm `database.sql` (mọi bảng của app) + `uploads/` (ảnh tải lên) + `private-uploads/`
- * (ảnh chỉ xem được khi có quyền, xem `PrivateUpload`), viết bằng PHP vì cPanel không có SSH / mysqldump. Lưu ở storage/app/private/backups (không mở được từ trình duyệt),
+ * (ảnh chỉ xem được khi có quyền, xem `PrivateUpload`), viết bằng PHP vì cPanel không có SSH / mysqldump.
+ * Kho ảnh khai ở `UploadStores` (vd ảnh công việc) chỉ kèm khi người gọi yêu cầu: giữ KEEP bản thì ảnh bị nhân lên bấy nhiêu lần (quyết định #151).
+ * Lưu ở storage/app/private/backups (không mở được từ trình duyệt),
  * giữ KEEP bản gần nhất. Khôi phục bằng tay: nhập database.sql trong phpMyAdmin, chép uploads vào public,
  * private-uploads vào storage/app/private.
  */
@@ -33,8 +35,12 @@ final class Backup
 
     private const ROWS_PER_INSERT = 200;
 
-    /** Tạo bản sao lưu, trả về tên file. Lỗi ở bất kỳ bước nào thì ném DataException và không để lại file dở. */
-    public static function create(string $kind = self::MANUAL): string
+    /**
+     * Tạo bản sao lưu, trả về tên file. Lỗi ở bất kỳ bước nào thì ném DataException và không để lại file dở.
+     *
+     * @param  list<string>  $stores  khóa các kho ảnh (`UploadStores`) cần kèm; mặc định không kèm kho nào
+     */
+    public static function create(string $kind = self::MANUAL, array $stores = []): string
     {
         if (function_exists('set_time_limit')) {
             @set_time_limit(600);
@@ -60,8 +66,9 @@ final class Backup
                 throw new DataException('Không tạo được file sao lưu.');
             }
             $zip->addFile($sql, 'database.sql');
-            $zip->addFromString('HUONG-DAN.txt', self::guide());
-            foreach (self::uploads() as $relative) {
+            [$images, $notes] = self::select($stores);
+            $zip->addFromString('HUONG-DAN.txt', self::guide($notes));
+            foreach ($images as $relative) {
                 $zip->addFile(PrivateUpload::path($relative) ?? public_path($relative), $relative);
                 $zip->setCompressionName($relative, ZipArchive::CM_STORE); // ảnh đã nén sẵn
             }
@@ -177,7 +184,62 @@ final class Backup
         return $tmp;
     }
 
-    /** Ảnh đã tải lên, dạng 'uploads/products/x.jpg' hoặc 'private-uploads/tasks/x.jpg'. @return list<string> */
+    /** Kho ảnh có trong một bản sao lưu (nhãn, vd "Ảnh công việc"). Bản hỏng thì coi như không có. @return list<string> */
+    public static function stores(string $name): array
+    {
+        $path = self::path($name);
+        $zip = new ZipArchive;
+        if ($path === null || $zip->open($path, ZipArchive::RDONLY) !== true) {
+            return [];
+        }
+        $left = app(UploadStores::class)->all();
+        $found = [];
+        for ($i = $zip->numFiles - 1; $i >= 0 && $left !== []; $i--) { // ảnh riêng tư nằm cuối file
+            foreach ($left as $key => $def) {
+                if (str_starts_with((string) $zip->getNameIndex($i), self::prefix($def))) {
+                    $found[] = $def['label'];
+                    unset($left[$key]);
+                }
+            }
+        }
+        $zip->close();
+
+        return $found;
+    }
+
+    /**
+     * Ảnh đưa vào bản sao lưu và dòng ghi chú cho file hướng dẫn: kho nào có kèm, kho nào không.
+     *
+     * @param  list<string>  $stores
+     * @return array{list<string>, list<string>}
+     */
+    private static function select(array $stores): array
+    {
+        $images = self::uploads();
+        $notes = [];
+        foreach (app(UploadStores::class)->all() as $key => $def) {
+            $mine = array_filter($images, fn (string $path) => str_starts_with($path, self::prefix($def)));
+            $count = count($mine);
+            if ($count === 0) {
+                $notes[] = "{$def['label']}: lúc sao lưu chưa có ảnh nào.";
+            } elseif (in_array($key, $stores, true)) {
+                $notes[] = "{$def['label']}: CÓ kèm ({$count} ảnh), trong thư mục ".rtrim(self::prefix($def), '/').'.';
+            } else {
+                $notes[] = "{$def['label']}: KHÔNG kèm ({$count} ảnh vẫn nằm trên máy chủ lúc sao lưu). Khôi phục sang máy chủ khác thì sẽ thiếu các ảnh này.";
+                $images = array_diff($images, $mine);
+            }
+        }
+
+        return [array_values($images), $notes];
+    }
+
+    /** @param array{folder: string} $def */
+    private static function prefix(array $def): string
+    {
+        return PrivateUpload::ROOT.'/'.$def['folder'].'/';
+    }
+
+    /** Mọi ảnh đã tải lên, dạng 'uploads/products/x.jpg' hoặc 'private-uploads/tasks/x.jpg'. @return list<string> */
     public static function uploads(): array
     {
         return [...self::publicUploads(), ...PrivateUpload::all()];
@@ -292,9 +354,15 @@ final class Backup
         $write("\n");
     }
 
-    private static function guide(): string
+    /** @param list<string> $notes các kho ảnh có kèm hay không */
+    private static function guide(array $notes): string
     {
         return implode("\r\n", [
+            'BẢN SAO LƯU NÀY GỒM',
+            '',
+            '- Toàn bộ dữ liệu (database.sql) và ảnh sản phẩm, dịch vụ, logo, ảnh đại diện (thư mục uploads).',
+            ...array_map(fn (string $note) => '- '.$note, $notes),
+            '',
             'CÁCH KHÔI PHỤC',
             '',
             '1. Giải nén file này.',

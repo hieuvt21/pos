@@ -36,6 +36,9 @@ class TaskService
 
     public const MAX_PHOTOS = 5;
 
+    /** Mỗi ảnh tối đa (KB). Trên máy đã thu nhỏ còn dưới 250 KB (`utils/shrinkImage.js`), đây là chốt chặn ở máy chủ. */
+    public const MAX_PHOTO_KB = 400;
+
     public const PHOTO_FOLDER = 'tasks';
 
     public function __construct(

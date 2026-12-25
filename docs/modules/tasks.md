@@ -13,11 +13,11 @@ app/Modules/Tasks/
   Services/TaskService.php  # mọi thao tác ghi (create, update, accept, decline, complete, cancel, reopen)
   Services/TaskQuery.php    # danh sách, chi tiết, việc của một hóa đơn; dạng mảng gửi cho giao diện
   Services/TaskJournal.php  # nhật ký theo ngày, đếm theo người
-  Support/{TaskAccess,TaskNotices,TaskCounter,TaskWipe}.php
+  Support/{TaskAccess,TaskNotices,TaskCounter,TaskWipe,TaskPhotos}.php   # TaskPhotos: dọn ảnh cũ
   Database/migrations/2026_12_25_100001_create_tasks_tables.php
   Resources/js/Pages/Tasks/{Index,Show,Journal}.vue, tasks.css
   Resources/js/Pages/Tasks/Partials/{TaskCard,TaskButtons,TaskStaffList,TaskDialogs}.vue
-tests/Feature/Tasks/{TaskTest,TaskJournalTest}.php
+tests/Feature/Tasks/{TaskTest,TaskJournalTest,TaskPhotoCleanTest}.php
 ```
 Dùng chung (ngoài module): `Components/TaskAssignDialog.vue` (hộp Giao việc / Sửa việc), `Components/SaleTasks.vue` (việc của một hóa đơn), `utils/tasks.js`, `utils/shrinkImage.js` (thu nhỏ ảnh trên máy trước khi gửi).
 
@@ -69,7 +69,7 @@ Ngoài quyền ở route, service kiểm tra lại từng việc (`TaskAccess`).
 - **Trang Công việc:** thẻ theo ngày, việc quá hẹn lên đầu; lọc trạng thái, Giao cho tôi / Tôi giao, nhân viên, tìm theo khách, địa chỉ, SĐT, mã. Lọc theo nhân viên ở "Đã xong" chỉ tính việc người đó thật sự đã làm. Số trên menu = việc đang chờ mình nhận.
 - **Nhật ký công việc:** mỗi ngày từng người có mốc được giao, nhận, từ chối, trả lại, xong, bị hủy, hẹn làm. Một việc hiện ở mọi ngày có hoạt động. Số đếm mỗi người trong kỳ: xong (thật sự làm), đang làm, hủy. 7 ngày một trang.
 - **Bán hàng:** nút Giao việc trong hộp "Đã lập hóa đơn". **Hóa đơn:** khung Công việc ở trang chi tiết và panel xem nhanh (`SaleDetail.vue`).
-- Chỉ đường mở Google Maps theo địa chỉ, Gọi khách là `tel:`. Ảnh được thu nhỏ còn tối đa 1600px, dưới 1,3 MB và mất vị trí GPS trước khi gửi.
+- Chỉ đường mở Google Maps theo địa chỉ, Gọi khách là `tel:`. Ảnh được thu nhỏ ngay trên máy còn tối đa 1280px, dưới 250 KB và mất vị trí GPS trước khi gửi (`utils/shrinkImage.js`: giảm chất lượng 0,8 → 0,5 trước, còn nặng mới giảm kích thước); máy chủ chặn trên 400 KB (`TaskService::MAX_PHOTO_KB`). Đo trên Chromium với ảnh 4000x3000 nhiều chi tiết: 120 – 237 KB một ảnh, dưới 0,5 giây trên máy tính.
 
 ## Thông báo
 | Loại | Gửi cho | Khi nào |
@@ -90,8 +90,15 @@ Chưa module nào gọi vào. Màn hình của Sales dùng component chung `Sale
 ## Phụ thuộc
 `Sales\Services\SaleService::brief()` (thông tin gọn của hóa đơn), `Customers` (tìm khách), Core (`Notifier`, `NotifyScheduler`, `StaffDirectory`, `DocumentNumber` loại `task`, `PrivateUpload`, `Period`).
 
+## Dọn ảnh cũ và sao lưu (quyết định #150, #151)
+- Khai ở `module.php` khóa `uploads` (kho `tasks`), xử lý ở `Support\TaskPhotos`; giao diện và phần chung nằm ở Core (`UploadStores`, xem `core.md`). App không tự xóa ảnh.
+- Chỉ ảnh của việc Đã xong / Đã hủy có ngày xong / hủy **trước** ngày mốc. Việc mở lại thì ảnh được giữ. Mỗi việc bị xóa ảnh có một dòng lịch sử `photos_deleted` ("Xóa ảnh cũ"), không tính vào nhật ký công việc.
+- Chi tiết việc: `photos_deleted_at` (ảnh lần làm xong gần nhất đã bị dọn lúc nào), `photos_missing` (còn dòng ghi mà mất file, vd khôi phục từ bản sao lưu không kèm ảnh).
+- Bản sao lưu mặc định không kèm ảnh công việc; xóa mục Công việc thì bản tự tạo trước đó luôn kèm.
+
 ## Xóa dữ liệu
 Mục **Công việc** xóa việc, lịch sử, ảnh. Xóa riêng Khách hàng hoặc Bán hàng thì việc còn nguyên, chỉ gỡ liên kết.
 
 ## Lịch sử
+- 25/12/2026: nén ảnh mạnh hơn, tự dọn ảnh cũ, bản sao lưu mặc định không kèm ảnh (`TaskPhotoCleanTest`, 11 test).
 - 25/12/2026: làm module. 26 test. Thử trên trình duyệt ở 390, 820, 1280px bằng 2 tài khoản với dữ liệu riêng; truy vấn thử thêm trên MySQL 8.4.

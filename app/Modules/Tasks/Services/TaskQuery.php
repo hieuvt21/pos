@@ -3,6 +3,7 @@
 namespace App\Modules\Tasks\Services;
 
 use App\Models\User;
+use App\Modules\Core\Support\PrivateUpload;
 use App\Modules\Core\Support\StaffDirectory;
 use App\Modules\Tasks\Models\Task;
 use App\Modules\Tasks\Models\TaskEvent;
@@ -90,6 +91,7 @@ class TaskQuery
         }
 
         return $this->toArray($task, $user, $this->people(collect([$task]))) + [
+            'photos_deleted_at' => $this->photosDeletedAt($task),
             'events' => $task->events->reverse()->map(fn (TaskEvent $e) => [
                 'id' => $e->id,
                 'type' => $e->type,
@@ -100,6 +102,14 @@ class TaskQuery
                 'changes' => $e->changes ?? [],
             ])->values()->all(),
         ];
+    }
+
+    /** Ảnh của lần làm xong gần nhất đã bị dọn lúc nào; null nếu chưa dọn, hoặc sau đó việc được làm xong lại. */
+    private function photosDeletedAt(Task $task): ?string
+    {
+        $last = $task->events->whereIn('type', [TaskEvent::PHOTOS_DELETED, 'completed'])->last();
+
+        return $last?->type === TaskEvent::PHOTOS_DELETED ? $last->created_at?->toIso8601String() : null;
     }
 
     /**
@@ -135,6 +145,8 @@ class TaskQuery
         $open = $t->isOpen();
         $manages = TaskAccess::manages($user, $t);
         $mine = TaskAccess::workerRow($user, $t);
+        // Khôi phục từ bản sao lưu không kèm ảnh thì còn dòng ghi mà mất file: không gửi ảnh hỏng, chỉ báo thiếu mấy ảnh
+        $photos = $t->photos->filter(fn (TaskPhoto $p) => PrivateUpload::path($p->path) !== null);
 
         return [
             'id' => $t->id,
@@ -171,7 +183,8 @@ class TaskQuery
                 'reason' => $s->reason,
                 'worked' => $s->worked,
             ])->values()->all(),
-            'photos' => $t->photos->map(fn (TaskPhoto $p) => ['id' => $p->id, 'url' => route('tasks.photo', [$t->id, $p->id], false)])->values()->all(),
+            'photos' => $photos->map(fn (TaskPhoto $p) => ['id' => $p->id, 'url' => route('tasks.photo', [$t->id, $p->id], false)])->values()->all(),
+            'photos_missing' => $t->photos->count() - $photos->count(),
             'my_status' => $mine?->status,
             'can' => [
                 'accept' => $open && $mine !== null && $mine->status !== TaskStaff::ACCEPTED,

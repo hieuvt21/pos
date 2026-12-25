@@ -60,20 +60,22 @@ Route::middleware('auth')->group(function () {
     Route::post('/apps/{app}/badge-preview', [InstallAppController::class, 'badgePreview'])
         ->where('app', '[a-z][a-z0-9-]*')->middleware('throttle:60,1,badge-preview')->name('apps.badge-preview');
 
-    // Hệ thống → Dữ liệu (Sao lưu, Dữ liệu mẫu, Xóa dữ liệu): chỉ quản trị viên (cổng data.manage ở CoreServiceProvider).
+    // Hệ thống → Dữ liệu (Sao lưu, Ảnh cũ, Dữ liệu mẫu, Xóa dữ liệu): chỉ quản trị viên (cổng data.manage ở CoreServiceProvider).
     // Xóa dữ liệu, tạo / xóa dữ liệu mẫu luôn hỏi mật khẩu trong hộp xác nhận; các việc có RequireRecentPassword hỏi lại sau 10 phút.
     Route::middleware('can:data.manage')->prefix('app-data')->name('app-data.')->group(function () {
         Route::get('/', [DataController::class, 'index'])->name('index');
-        Route::post('/wipe', [DataController::class, 'wipe'])->middleware('throttle:6,1')->name('wipe');
-        Route::post('/demo', [DataController::class, 'createDemo'])->middleware('throttle:6,1')->name('demo.store');
-        Route::delete('/demo', [DataController::class, 'wipeDemo'])->middleware('throttle:6,1')->name('demo.destroy');
-        Route::put('/drive', [DataController::class, 'connectDrive'])->middleware(['throttle:10,1', RequireRecentPassword::class])->name('drive.connect');
+        Route::post('/wipe', [DataController::class, 'wipe'])->middleware('throttle:6,1,data-wipe')->name('wipe');
+        Route::post('/demo', [DataController::class, 'createDemo'])->middleware('throttle:6,1,data-demo')->name('demo.store');
+        Route::delete('/demo', [DataController::class, 'wipeDemo'])->middleware('throttle:6,1,data-demo')->name('demo.destroy');
+        Route::delete('/uploads/{store}', [DataController::class, 'cleanUploads'])
+            ->where('store', '[a-z][a-z0-9_]*')->middleware(['throttle:10,1,data-uploads', RequireRecentPassword::class])->name('uploads.clean');
+        Route::put('/drive', [DataController::class, 'connectDrive'])->middleware(['throttle:10,1,data-drive', RequireRecentPassword::class])->name('drive.connect');
         Route::delete('/drive', [DataController::class, 'disconnectDrive'])->middleware(RequireRecentPassword::class)->name('drive.disconnect');
-        Route::post('/backups', [DataController::class, 'backup'])->middleware('throttle:6,1')->name('backups.store');
+        Route::post('/backups', [DataController::class, 'backup'])->middleware('throttle:6,1,data-backup')->name('backups.store');
         Route::where(['file' => Backup::PATTERN])->prefix('backups/{file}')->name('backups.')->group(function () {
             Route::get('/', [DataController::class, 'download'])->middleware(RequireRecentPassword::class)->name('download');
             Route::delete('/', [DataController::class, 'destroyBackup'])->middleware(RequireRecentPassword::class)->name('destroy');
-            Route::post('/drive', [DataController::class, 'sendToDrive'])->middleware('throttle:120,1')->name('drive');
+            Route::post('/drive', [DataController::class, 'sendToDrive'])->middleware('throttle:120,1,data-send')->name('drive');
         });
     });
 

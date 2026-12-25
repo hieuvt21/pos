@@ -2,10 +2,12 @@
 import { computed, ref, watch } from 'vue';
 import { router, useForm } from '@inertiajs/vue3';
 import Button from 'primevue/button';
+import Checkbox from 'primevue/checkbox';
 import InputText from 'primevue/inputtext';
 import FieldLabel from '@/Components/FieldLabel.vue';
 import HelpTip from '@/Components/HelpTip.vue';
 import { usePasswordGate } from '@/composables/usePasswordGate';
+import { fileSize } from '@/utils/fileSize';
 import { postJson } from '@/utils/postJson';
 
 /*
@@ -14,9 +16,10 @@ import { postJson } from '@/utils/postJson';
  * Tải về, xóa bản sao lưu, kết nối / ngắt Drive hỏi mật khẩu (nhớ 10 phút, quyết định #124).
  */
 const props = defineProps({
-    backups: { type: Array, default: () => [] }, // [{ name, kind, size, created_at, sent_at }]
+    backups: { type: Array, default: () => [] }, // [{ name, kind, size, created_at, sent_at, stores: ['Ảnh công việc'] }]
     keep: { type: Number, default: 5 },
     drive: { type: Object, required: true }, // { url, folder, script }
+    stores: { type: Array, default: () => [] }, // kho ảnh không kèm sẵn (quyết định #151): [{ key, label, count, bytes }]
 });
 
 const { guard, confirmImportant } = usePasswordGate();
@@ -24,8 +27,16 @@ const stay = { preserveScroll: true, preserveState: true };
 
 /* ---- Tạo, xóa ---- */
 const creating = ref(false);
+const withStores = ref([]); // mỗi lần đều phải tự tích: ảnh kèm theo bị nhân lên theo số bản giữ lại
+const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+const number = new Intl.NumberFormat('vi-VN');
 function create() {
-    router.post(route('app-data.backups.store'), {}, { ...stay, onStart: () => (creating.value = true), onFinish: () => (creating.value = false) });
+    router.post(route('app-data.backups.store'), { stores: withStores.value }, {
+        ...stay,
+        onStart: () => (creating.value = true),
+        onSuccess: () => (withStores.value = []),
+        onFinish: () => (creating.value = false),
+    });
 }
 function remove(b) {
     confirmImportant({
@@ -117,10 +128,6 @@ function when(iso) {
     const d = new Date(iso);
     return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-function size(bytes) {
-    const mb = bytes / 1024 / 1024;
-    return mb >= 1 ? `${mb.toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
 </script>
 
 <template>
@@ -129,11 +136,18 @@ function size(bytes) {
             <h2 id="dt-backup-title" class="dt-title">
                 Sao lưu
                 <HelpTip>
-                    Mỗi bản là một file zip gồm toàn bộ dữ liệu và ảnh, lưu trên máy chủ. App giữ {{ keep }} bản gần nhất, bản cũ hơn tự xóa.
+                    Mỗi bản là một file zip gồm toàn bộ dữ liệu và ảnh sản phẩm, logo, ảnh đại diện, lưu trên máy chủ. App giữ {{ keep }} bản gần nhất, bản cũ hơn tự xóa.
+                    <template v-for="s in stores" :key="s.key">{{ s.label }} chỉ có trong bản sao lưu khi bạn tích ô "Kèm {{ lower(s.label) }}", để không tốn chỗ gấp {{ keep }} lần; riêng bản tự tạo trước khi xóa các ảnh này thì luôn kèm. </template>
                     Trong file có hướng dẫn khôi phục. File chứa thông tin khách hàng nên hãy giữ riêng tư.
                 </HelpTip>
             </h2>
-            <Button label="Tạo bản sao lưu" icon="pi pi-save" :loading="creating" @click="create" />
+            <div class="dt-make">
+                <label v-for="s in stores.filter((x) => x.count)" :key="s.key" class="dt-with" :for="`dt-with-${s.key}`">
+                    <Checkbox v-model="withStores" :value="s.key" :inputId="`dt-with-${s.key}`" :disabled="creating" />
+                    <span>Kèm {{ lower(s.label) }} <small>thêm khoảng {{ fileSize(s.bytes) }}, {{ number.format(s.count) }} ảnh</small></span>
+                </label>
+                <Button label="Tạo bản sao lưu" icon="pi pi-save" :loading="creating" @click="create" />
+            </div>
         </div>
 
         <div class="ap-body dt-body">
@@ -148,7 +162,7 @@ function size(bytes) {
                     <div class="dt-row-text">
                         <strong>{{ when(b.created_at) }}</strong>
                         <span>
-                            {{ size(b.size) }}<template v-if="b.kind === 'truoc-khi-xoa'"> · Tự tạo trước khi xóa</template><template v-if="b.sent_at"> · <i class="pi pi-check" aria-hidden="true" /> Đã lên Drive</template>
+                            {{ fileSize(b.size) }}<template v-for="s in b.stores" :key="s"> · Có {{ lower(s) }}</template><template v-if="b.kind === 'truoc-khi-xoa'"> · Tự tạo trước khi xóa</template><template v-if="b.sent_at"> · <i class="pi pi-check" aria-hidden="true" /> Đã lên Drive</template>
                         </span>
                     </div>
                     <div class="dt-row-actions">
@@ -242,6 +256,11 @@ function size(bytes) {
 <style>
 .dt-panel { margin-top: 1rem; }
 .dt-title { display: flex; align-items: center; gap: 0.25rem; margin: 0; font-size: 1.02rem; font-weight: 600; }
+.dt-make { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--app-gap-btn) var(--app-gap-md); }
+.dt-make .p-button { min-height: 2.75rem; }
+.dt-with { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; font-size: 0.92rem; cursor: pointer; }
+.dt-with span { min-width: 0; }
+.dt-with small { display: block; color: var(--app-muted); font-size: 0.82rem; }
 .dt-body { display: grid; gap: 0.9rem; }
 .dt-empty { margin: 0; color: var(--app-muted); font-size: 0.9rem; }
 .dt-result { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0; padding: 0.6rem 0.8rem; border-radius: 0.7rem; font-size: 0.9rem; }
@@ -276,6 +295,8 @@ function size(bytes) {
 .dt-inline > .p-inputtext { flex: 1; min-width: 0; }
 .dt-inline > .p-button { flex: none; }
 @media (max-width: 639px) {
+    .dt-make { width: 100%; }
+    .dt-with, .dt-make .p-button { flex: 1 1 100%; }
     .dt-row-actions { width: 100%; }
     .dt-row-actions .dt-link, .dt-row-actions .p-button:not(.p-button-icon-only) { flex: 1; justify-content: center; }
     .dt-inline { flex-direction: column; }

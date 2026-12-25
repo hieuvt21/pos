@@ -49,6 +49,24 @@ final class PrivateUpload
         }
     }
 
+    /** File đang có trong một thư mục (kể cả thư mục con). @return array<string, array{size: int, mtime: int}> [đường dẫn => thông tin] */
+    public static function files(string $folder): array
+    {
+        $root = Storage::disk('local')->path(self::ROOT.'/'.$folder);
+        if (! is_dir($root)) {
+            return [];
+        }
+        $out = [];
+        foreach (File::allFiles($root) as $file) {
+            $relative = self::ROOT.'/'.$folder.'/'.str_replace('\\', '/', $file->getRelativePathname());
+            if (preg_match(self::PATTERN, $relative)) { // tên lạ là file chép tay vào, không phải của app
+                $out[$relative] = ['size' => (int) $file->getSize(), 'mtime' => (int) $file->getMTime()];
+            }
+        }
+
+        return $out;
+    }
+
     /** Mọi ảnh riêng tư đang có. @return list<string> */
     public static function all(): array
     {

@@ -457,9 +457,9 @@ it('xóa dữ liệu: xóa Công việc thì xóa cả ảnh; xóa Khách hàng,
     tkPost($this->an, 'complete', $task, ['worked' => [$this->an->id], 'photos' => [UploadedFile::fake()->image('a.jpg')]]);
     $photo = $task->photos()->value('path');
 
-    // Bản sao lưu có ảnh của việc
+    // Bản sao lưu kèm ảnh thì có ảnh của việc (mặc định không kèm, xem TaskPhotoCleanTest)
     $zip = new ZipArchive;
-    $zip->open(Backup::path(Backup::create()));
+    $zip->open(Backup::path(Backup::create(stores: ['tasks'])));
     expect($zip->getFromName($photo))->toBe(file_get_contents(PrivateUpload::path($photo)));
     $zip->close();
 

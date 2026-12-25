@@ -8,6 +8,7 @@ use App\Modules\Core\Support\Backup;
 use App\Modules\Core\Support\DataWiper;
 use App\Modules\Core\Support\DriveBackup;
 use App\Modules\Core\Support\PasswordGate;
+use App\Modules\Core\Support\UploadStores;
 use App\Support\DemoData;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -24,7 +25,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
 
 /**
- * Hệ thống → Dữ liệu: sao lưu, dữ liệu mẫu, xóa dữ liệu. Chỉ quản trị viên (cổng `data.manage`, không phải quyền gán được).
+ * Hệ thống → Dữ liệu: sao lưu, dọn ảnh cũ, dữ liệu mẫu, xóa dữ liệu. Chỉ quản trị viên (cổng `data.manage`, không phải quyền gán được).
  */
 class DataController extends Controller
 {
@@ -36,7 +37,7 @@ class DataController extends Controller
     /** Khóa mục "Tất cả". */
     public const ALL = 'all';
 
-    public function __construct(private readonly DataWiper $wiper) {}
+    public function __construct(private readonly DataWiper $wiper, private readonly UploadStores $stores) {}
 
     /** Mục không tính khi xét "web trống" để tạo dữ liệu mẫu. */
     private const NOT_DATA = ['notifications'];
@@ -44,17 +45,18 @@ class DataController extends Controller
     /** Trang Hệ thống → Dữ liệu (quyết định #126). */
     public function index(): Response
     {
-        return Inertia::render('Data/Index', ['data' => self::props($this->wiper)]);
+        return Inertia::render('Data/Index', ['data' => self::props($this->wiper, $this->stores)]);
     }
 
-    /** Dữ liệu cho phần Sao lưu, Dữ liệu mẫu, Xóa dữ liệu. */
-    public static function props(DataWiper $wiper): array
+    /** Dữ liệu cho phần Sao lưu, Ảnh cũ, Dữ liệu mẫu, Xóa dữ liệu. */
+    public static function props(DataWiper $wiper, UploadStores $stores): array
     {
         $drive = DriveBackup::config();
         $sets = $wiper->overview();
 
         return [
             'sets' => $sets,
+            'stores' => $stores->overview(),
             'demo' => [
                 'accounts' => DemoData::accounts(),
                 'blockers' => self::blockers($sets),
@@ -62,18 +64,24 @@ class DataController extends Controller
                 'defaultDays' => DemoData::DEFAULT_DAYS,
             ],
             'history' => $wiper->history(),
-            'backups' => array_map(fn (array $b) => $b + ['sent_at' => $drive['sent'][$b['name']] ?? null], Backup::all()),
+            'backups' => array_map(fn (array $b) => $b + ['sent_at' => $drive['sent'][$b['name']] ?? null, 'stores' => Backup::stores($b['name'])], Backup::all()),
             'keep' => Backup::KEEP,
             'drive' => ['url' => $drive['url'], 'folder' => $drive['folder'], 'script' => DriveBackup::script()],
             'confirm' => ['some' => self::CONFIRM, 'all' => self::CONFIRM_ALL],
         ];
     }
 
-    public function backup(): RedirectResponse
+    /** Tạo bản sao lưu. `stores` = các kho ảnh kèm theo (mặc định không kèm, quyết định #151). */
+    public function backup(Request $request): RedirectResponse
     {
-        return $this->exclusive(function () {
+        $data = $request->validate([
+            'stores' => ['nullable', 'array'],
+            'stores.*' => ['string', Rule::in(array_keys($this->stores->all()))],
+        ], ['stores*' => 'Lựa chọn không hợp lệ, tải lại trang rồi thử lại.']);
+
+        return $this->exclusive(function () use ($data) {
             try {
-                Backup::create();
+                Backup::create(Backup::MANUAL, $data['stores'] ?? []);
             } catch (Throwable $e) {
                 report($e);
 
@@ -162,6 +170,36 @@ class DataController extends Controller
         return back()->with('success', 'Đã ngắt kết nối Google Drive.');
     }
 
+    /** Xóa ảnh cũ của một kho (quyết định #150): trước ngày `before`, không tính chính ngày đó. Không tự sao lưu, giao diện đã nói rõ. */
+    public function cleanUploads(Request $request, string $store): RedirectResponse
+    {
+        abort_unless(isset($this->stores->all()[$store]), 404);
+        $data = $request->validate(['before' => ['required', 'date_format:Y-m-d', 'before_or_equal:today']], [
+            'before.required' => 'Chọn ngày.',
+            'before.date_format' => 'Ngày không hợp lệ.',
+            'before.before_or_equal' => 'Chỉ chọn được ngày từ hôm nay trở về trước.',
+        ]);
+
+        return $this->exclusive(function () use ($request, $store, $data) {
+            self::longTask();
+            try {
+                $done = $this->stores->clean($store, $data['before'], $request->user());
+            } catch (Throwable $e) {
+                report($e);
+
+                return back()->with('error', 'Chưa xóa được ảnh. Thử lại sau ít phút.');
+            }
+
+            if ($done['left'] > 0) {
+                return back()->with('error', "Đã xóa {$done['count']} ảnh, còn {$done['left']} ảnh máy chủ chưa cho xóa. Thử lại sau ít phút.");
+            }
+
+            return back()->with('success', $done['count'] > 0
+                ? "Đã xóa {$done['count']} ảnh, giải phóng ".UploadStores::sizeText($done['bytes']).'.'
+                : 'Không có ảnh nào cũ hơn mốc này.');
+        });
+    }
+
     /** Xóa dữ liệu: kiểm tra chữ xác nhận + mật khẩu, tự sao lưu (lỗi thì dừng), rồi mới xóa. */
     public function wipe(Request $request): RedirectResponse
     {
@@ -183,7 +221,7 @@ class DataController extends Controller
             $user = $request->user();
 
             try {
-                $backup = Backup::create(Backup::BEFORE_WIPE);
+                $backup = $this->backupBefore($all ? array_keys($this->wiper->sets()) : $data['items']);
             } catch (Throwable $e) {
                 report($e);
 
@@ -267,7 +305,7 @@ class DataController extends Controller
             }
             self::longTask();
             try {
-                $backup = Backup::create(Backup::BEFORE_WIPE);
+                $backup = $this->backupBefore($this->wiper->selectable());
             } catch (Throwable $e) {
                 report($e);
 
@@ -284,6 +322,12 @@ class DataController extends Controller
 
             return back()->with('success', 'Đã xóa dữ liệu mẫu. Bản sao lưu trước khi xóa nằm ở phần Sao lưu.');
         });
+    }
+
+    /** Sao lưu trước khi xóa các mục này: ảnh nào sắp mất thì phải có trong bản sao lưu. @param list<string> $items */
+    private function backupBefore(array $items): string
+    {
+        return Backup::create(Backup::BEFORE_WIPE, $this->stores->lostWith($this->wiper->expand($items)));
     }
 
     /**

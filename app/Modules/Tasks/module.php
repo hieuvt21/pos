@@ -2,6 +2,7 @@
 
 use App\Modules\Tasks\Support\TaskCounter;
 use App\Modules\Tasks\Support\TaskNotices;
+use App\Modules\Tasks\Support\TaskPhotos;
 use App\Modules\Tasks\Support\TaskWipe;
 
 return [
@@ -66,6 +67,16 @@ return [
             'label' => 'Công việc', 'icon' => 'pi pi-wrench', 'order' => 65, 'handler' => TaskWipe::class,
             'deletes' => 'Mọi việc đã giao, nhật ký công việc và ảnh chụp.',
             'keeps' => 'Hóa đơn, khách hàng, tài khoản nhân viên.',
+        ],
+    ],
+
+    // Hệ thống → Dữ liệu → Ảnh công việc: xem dung lượng, tự dọn ảnh cũ; mặc định không kèm trong bản sao lưu (xem Core\Support\UploadStores)
+    'uploads' => [
+        'tasks' => [
+            'label' => 'Ảnh công việc', 'folder' => 'tasks', /* TaskService::PHOTO_FOLDER */ 'feature' => 'tasks', 'handler' => TaskPhotos::class,
+            'scope' => 'của việc xong hoặc hủy',
+            'keeps' => 'Việc, ghi chú và nhật ký vẫn còn.',
+            'help' => 'Ảnh nhân viên chụp lúc bấm Hoàn thành. App không tự xóa. Chỉ xóa ảnh của việc đã xong hoặc đã hủy, tính theo ngày xong hoặc hủy; ảnh của việc đang mở luôn được giữ.',
         ],
     ],
 ];

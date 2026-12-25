@@ -157,7 +157,7 @@ class TaskController extends Controller
             'worked.*' => ['integer'],
             'note' => ['nullable', 'string', 'max:1000'],
             'photos' => ['nullable', 'array', 'max:'.TaskService::MAX_PHOTOS],
-            'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:'.TaskService::MAX_PHOTO_KB],
             'keep_photos' => ['nullable', 'array'],
             'keep_photos.*' => ['integer'],
             'keep_all' => ['nullable', 'boolean'],
@@ -166,7 +166,8 @@ class TaskController extends Controller
             'worked.*' => 'Danh sách người làm không hợp lệ.',
             'note.max' => 'Ghi chú tối đa 1000 ký tự.',
             'photos.max' => 'Tối đa '.TaskService::MAX_PHOTOS.' ảnh cho một việc.',
-            'photos.*.max' => 'Mỗi ảnh tối đa 2 MB.',
+            // App tự thu nhỏ còn dưới 250 KB trước khi gửi: vượt mức này thường là trang mở từ trước khi cập nhật
+            'photos.*.max' => 'Ảnh quá nặng (tối đa '.TaskService::MAX_PHOTO_KB.' KB). Hãy tải lại trang rồi chọn lại ảnh.',
             'photos.*.uploaded' => 'Không tải được ảnh lên. Hãy chọn lại ảnh nhỏ hơn.',
             'photos.*' => 'Ảnh chỉ nhận định dạng JPG, PNG hoặc WebP.',
         ]);

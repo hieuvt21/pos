@@ -22,6 +22,7 @@ const dlg = ref(null);
 const photo = ref(null); // ảnh đang xem lớn
 const done = computed(() => props.task.status === 'done');
 const stamp = (iso) => (iso ? new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
+const day = (iso) => new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const staffLabel = (s) => (done.value ? (s.worked ? 'Đã làm' : s.status === 'declined' ? s.label : 'Không tham gia') : s.label);
 const staffTone = (s) => (done.value ? (s.worked ? 'success' : 'secondary') : { pending: 'warn', accepted: 'info', declined: 'danger' }[s.status]);
 
@@ -78,13 +79,15 @@ function back() {
                 </ul>
             </section>
 
-            <section v-if="done || task.result_note || task.photos.length" aria-label="Kết quả">
+            <section v-if="done || task.result_note || task.photos.length || task.photos_deleted_at || task.photos_missing" aria-label="Kết quả">
                 <div class="app-sec-head"><h3>{{ done ? 'Kết quả' : 'Kết quả lần trước' }}</h3></div>
                 <p v-if="done" class="app-desc">Hoàn thành lúc {{ stamp(task.completed_at) }}<template v-if="task.completed_by_name">, {{ task.completed_by_name }} bấm</template>.</p>
                 <p v-if="task.result_note" class="tk-pre">{{ task.result_note }}</p>
                 <div v-if="task.photos.length" class="tk-photos">
                     <button v-for="(p, i) in task.photos" :key="p.id" type="button" class="tk-photo" :aria-label="`Xem ảnh ${i + 1}`" @click="photo = p"><img :src="p.url" alt="" loading="lazy" /></button>
                 </div>
+                <p v-if="task.photos_deleted_at" class="tk-gone"><i class="pi pi-image" aria-hidden="true" /> Ảnh đã xóa ngày {{ day(task.photos_deleted_at) }}</p>
+                <p v-if="task.photos_missing" class="tk-gone"><i class="pi pi-image" aria-hidden="true" /> {{ task.photos_missing }} ảnh không còn trên máy chủ</p>
             </section>
 
             <section aria-label="Lịch sử">
