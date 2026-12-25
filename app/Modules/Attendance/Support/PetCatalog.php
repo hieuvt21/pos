@@ -32,6 +32,12 @@ final class PetCatalog
         'khi' => ['name' => 'Khỉ con', 'pet' => 'Chuối'],
         'ech' => ['name' => 'Ếch', 'pet' => 'Cốm'],
         'hamster' => ['name' => 'Chuột hamster', 'pet' => 'Bơ'],
+        'cuu' => ['name' => 'Cừu non', 'pet' => 'Mây'],
+        'bo' => ['name' => 'Bò sữa', 'pet' => 'Đốm'],
+        'ngua' => ['name' => 'Ngựa con', 'pet' => 'Gió'],
+        'huou' => ['name' => 'Hươu cao cổ', 'pet' => 'Nắng'],
+        'sutu' => ['name' => 'Sư tử con', 'pet' => 'Bờm'],
+        'koala' => ['name' => 'Koala', 'pet' => 'Ú'],
     ];
 
     /** Tháng đầu của vòng gợi ý (loài đầu danh sách), tính bằng năm × 12 + tháng − 1. */
@@ -59,7 +65,7 @@ final class PetCatalog
     ];
 
     /**
-     * Cây may mắn cả năm (trước gọi là cây Tết). Thứ tự = vòng xoay khi cả tiệm trồng chung một cây (2027 Đào, 2028 Mai ... 2036 Sung ... 2040 Lựu),
+     * Cây may mắn cả năm (trước gọi là cây Tết). Thứ tự = vòng xoay khi cả tiệm trồng chung một cây (2027 Đào, 2028 Mai ... 2040 Lựu, 2041 Kim ngân ... 2044 Xương rồng, 2045 lại Đào),
      * nên cây mới luôn thêm vào cuối. `type`: flower (ra hoa), fruit (ra quả), leaf (chơi lá) quyết định tên hai mốc cuối (TREE_STAGES).
      */
     public const TREES = [
@@ -77,6 +83,11 @@ final class PetCatalog
         'maudon' => ['name' => 'Mẫu đơn', 'type' => 'flower'],
         'tung' => ['name' => 'Tùng', 'type' => 'leaf'],
         'luu' => ['name' => 'Lựu', 'type' => 'fruit'],
+        // Thêm 25/12/2026 (đợt 2)
+        'kimngan' => ['name' => 'Kim ngân', 'type' => 'leaf'],
+        'hoahong' => ['name' => 'Hoa hồng', 'type' => 'flower'],
+        'cam' => ['name' => 'Cam', 'type' => 'fruit'],
+        'xuongrong' => ['name' => 'Xương rồng', 'type' => 'flower'],
     ];
 
     /** Tên 5 mốc của cây: ba mốc đầu giống nhau, hai mốc cuối theo kiểu cây. */

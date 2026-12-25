@@ -7,22 +7,26 @@ import TreeArt from './TreeArt.vue';
 import ZooDecor from './ZooDecor.vue';
 import ZooInfo from './ZooInfo.vue';
 import ZooToy from './ZooToy.vue';
-import { placeDecor } from './zooDecorLayout';
+import { buildLand } from './zooLand';
+import { zooNow } from './zooTime';
 import './zoo.css';
 
 /**
- * Cảnh Vườn thú (17/12/2026, đợt 13): một chuồng chung, hàng rào gỗ, nền cỏ, lối đi đất. Mọi người nuôi cùng linh vật của tháng,
+ * Cảnh Vườn thú (17/12/2026, đợt 13): một chuồng chung (cảnh quan ở zooLand.js). Mọi người nuôi cùng linh vật của tháng,
  *   hoặc mỗi người một loài khi cài đặt "Nhân viên tự chọn".
  * - Dải trên cùng (sau hàng rào): chậu cây may mắn của mọi người, nhãn tên ngắn trên mỗi chậu. Trước năm có cây: biển gỗ.
- * - Trứng nằm trong ổ rơm ở góc chuồng (thỉnh thoảng lắc). Thú khỏe / mệt đi lại (mệt đi chậm bằng nửa), ốm ngồi run, ngủ (ngày tiệm nghỉ)
+ * - Trứng nằm trong ổ rơm trên bãi cỏ trống (thỉnh thoảng lắc). Thú khỏe / mệt đi lại (mệt đi chậm bằng nửa), ốm ngồi run, ngủ (ngày tiệm nghỉ)
  *   nằm yên có "Zzz", chết thì hồn bay chậm ở phần trên chuồng. Nhãn tên ngắn trên đầu (không lật theo hướng đi), thú của mình nhãn xanh,
  *   viền nhãn theo màu khung. Hai nhãn gần nhau thì nhãn con phía sau nâng lên (so le).
- * - Đồ chơi (quyết định #103): cầu trượt góc trên phải, máng nước góc trên trái, máng ăn góc dưới phải, quả bóng ở giữa. Thú khỏe / mệt
+ * - Đồ chơi (quyết định #103): cầu trượt, máng nước, máng ăn, quả bóng, đặt trên bãi cỏ trống (zooLand tìm chỗ). Thú khỏe / mệt
  *   thỉnh thoảng tự ra chơi (leo thang rồi trượt, cúi ăn, uống nước, đẩy bóng lăn). Chạm đồ chơi: thú của mình chạy ra chơi ngay,
  *   không có thú chơi được thì đồ chơi nảy nhẹ. Mỗi đồ chơi 1 thú (máng ở màn rộng 2 thú).
  * - Chạm / bấm thú hoặc cây: máy tính có chuột hiện khung nổi, điện thoại / máy tính bảng hiện khung trượt từ dưới lên. Thú đang xem thì đứng lại.
- * - Trang trí (25/12/2026): cây xanh, hoa, ao có cá, bướm, chim sẻ, gà con, ốc sên (`zooDecorLayout.js`, hình ở `zooDecor.js`);
- *   không bấm được, không che đồ chơi / ổ trứng, luôn nằm dưới thú; chạy bằng CSS animation, giảm chuyển động thì đứng yên.
+ * - Cảnh quan (25/12/2026, đợt 2; `zooLand.js`): đồi có cối xay gió, chòi, xích đu; luống hoa; quảng trường có đài phun nước;
+ *   sông có 2 cầu (điện thoại 1), thuyền giấy, cá nhảy; hồ koi, vườn rau có bù nhìn, chuồng bồ câu; đèn lồng; bướm, chim sẻ, gà con, ốc sên.
+ *   Thú chỉ đi trên cỏ, lối, quảng trường, qua sông bằng cầu; hay tụ quanh đài phun nước. Không bấm được, luôn nằm dưới thú.
+ * - Ngày / đêm theo giờ Việt Nam, Tết, Trung thu, ngày mưa (`zooTime.js`). Đêm: trời tối, đèn sáng, đom đóm, thú ngủ tại chỗ (chỉ là hình,
+ *   không đổi trạng thái game). Quản trị thử được bằng ?gio=21:00, ?dip=tet / trungthu, ?mua=1 / cauvong.
  * - Cả cảnh là một lớp xếp chồng riêng (`.zs` isolation trong zoo.css) nên không đè lên menu, thanh trên.
  * - Hiệu năng: chỉ đổi transform (CSS transition), một bộ đếm chung cho cả chuồng; dừng khi tab ẩn hoặc chuồng ra khỏi màn hình;
  *   máy bật "giảm chuyển động" thì thú đứng yên ở vị trí rải đều.
@@ -33,11 +37,11 @@ const props = defineProps({
     treeOn: { type: Boolean, default: true },
     treeYear: { type: Number, required: true },
     sharedTree: { type: String, default: null },
+    now: { type: String, default: null }, // giờ máy chủ lúc tải trang (ISO), để máy có đồng hồ sai vẫn đúng ngày / đêm
+    canTry: { type: Boolean, default: false }, // quản trị: được thử ?gio=, ?dip=, ?mua=
 });
 
 /* ---------- Kích thước ---------- */
-const FENCE_TOP = 20; // hàng rào phía sau (trên cùng chuồng)
-const FENCE_FRONT = 24; // hàng rào phía trước (dưới cùng)
 const EDGE = 4; // cách cột rào hai bên
 const TAG = 20; // cao nhãn tên
 const TAG_MAX = 84;
@@ -90,11 +94,33 @@ const penH = ref(440);
 const nest = ref(null);
 const animals = ref([]);
 const toys = ref([]);
-const decor = ref({ pond: null, statics: [], movers: [] });
+const decor = ref({ movers: [] });
+const land = ref(null); // { base, top, overlays }: lớp cảnh quan
+let walk = null; // chỗ đứng được, đường đi (zooLand.js)
 const els = new Map();
 const setEl = (id) => (el) => (el ? els.set(id, el) : els.delete(id));
 
-const roleOf = (p) => (p.mood === 'chet' ? 'ghost' : p.stage === 0 ? 'egg' : p.mood === 'om' || p.mood === 'ngu' ? 'still' : 'walk');
+/* ---------- Giờ, dịp ---------- */
+const loadedAt = Date.now();
+const look = ref({ phase: 'day', fest: null, rain: false, rainDelay: 0 });
+const night = computed(() => look.value.phase === 'night');
+function tryParams() {
+    if (!props.canTry || typeof window === 'undefined') return {};
+    const q = new URLSearchParams(window.location.search);
+    return { gio: q.get('gio') ?? undefined, dip: q.get('dip') ?? undefined, mua: q.get('mua') ?? undefined };
+}
+/** Đọc lại giờ; đổi buổi / dịp / mưa thì trả true (vẽ lại cảnh). */
+function readLook() {
+    const v = zooNow(props.now, loadedAt, tryParams());
+    const o = look.value;
+    if (o.phase === v.phase && o.fest === v.fest && o.rain === v.rain) return false;
+    look.value = v;
+    return true;
+}
+
+// Ban đêm thú ngủ tại chỗ (chỉ là hình, game không đổi)
+const roleOf = (p) => (p.mood === 'chet' ? 'ghost' : p.stage === 0 ? 'egg' : night.value || p.mood === 'om' || p.mood === 'ngu' ? 'still' : 'walk');
+const moodOf = (a) => (night.value && a.role === 'still' ? 'ngu' : a.p.mood);
 const moves = (a) => a.role === 'walk' || a.role === 'ghost';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -102,9 +128,9 @@ function region(a) {
     const W = penW.value;
     const H = penH.value;
     const b = a.box;
-    const y0 = FENCE_TOP + TAG + b * 0.85;
-    if (a.role === 'ghost') return { x0: EDGE + b / 2, x1: W - EDGE - b / 2, y0, y1: Math.max(y0 + 8, H * 0.42) };
-    return { x0: EDGE + b / 2, x1: W - EDGE - b / 2, y0, y1: H - FENCE_FRONT - 2 };
+    const head = TAG + b * 0.85 + 4; // đầu và nhãn tên không ra khỏi mép trên
+    if (a.role === 'ghost') return { x0: EDGE + b / 2, x1: W - EDGE - b / 2, y0: head, y1: Math.max(head + 8, H * 0.42) };
+    return { x0: EDGE + b / 2, x1: W - EDGE - b / 2, y0: Math.max(head, (walk?.top ?? 20) + 8), y1: H - 4 };
 }
 function inNest(x, y, b) {
     const n = nest.value;
@@ -122,20 +148,18 @@ const SLIDE = { ladder: [134, 133], top: [114, 50], end: [20, 125] }; // chân t
 const toyOf = (key) => toys.value.find((t) => t.key === key);
 const onSlide = (toy, [px, py]) => ({ x: toy.x + (px * toy.w) / 160, y: toy.y + (py * toy.h) / 136 });
 
-/** Đặt đồ chơi vào chuồng rộng W; `big` = ô thú lớn nhất (chừa chỗ cho đầu và nhãn tên khi thú đứng trên cầu trượt, sau máng nước). */
-function makeToys(W, big) {
-    const s = wide.value ? { slide: 176, trough: 156, troughH: 58, ball: 42 } : { slide: 128, trough: 88, troughH: 49, ball: 34 };
+/** Đồ chơi theo cỡ màn hình; chỗ đặt do zooLand tìm (bãi cỏ trống). `big` = ô thú lớn nhất (chừa chỗ cho đầu và nhãn tên khi thú đứng trên cầu trượt, sau máng nước). */
+function makeToys(big) {
+    const s = wide.value ? { slide: 150, trough: 132, troughH: 50, ball: 38 } : { slide: 112, trough: 84, troughH: 46, ball: 32 };
     const headroom = Math.round(big * (1 - TOP.pet)) + TAG + 4; // chân thú phải thấp hơn mức này
-    const toy = (key, o) => ({ key, ...TOY[key], slots: Array(o.cap ?? 1).fill(null), dur: 0, rot: 0, bounce: false, ...o });
+    const toy = (key, o) => ({ key, ...TOY[key], slots: Array(o.cap ?? 1).fill(null), dur: 0, rot: 0, bounce: false, x: 0, y: 0, ...o });
     const slideH = Math.round((s.slide * 136) / 160);
-    const slideY = Math.max(FENCE_TOP + 2, headroom - Math.round((slideH * SLIDE.top[1]) / 136));
-    const waterY = Math.max(FENCE_TOP + 6, headroom - Math.round(s.troughH * 0.58));
     const cap = wide.value ? 2 : 1;
     return [
-        toy('slide', { x: W - EDGE - s.slide - 2, y: slideY, w: s.slide, h: slideH }),
-        toy('water', { x: EDGE + 6, y: waterY, w: s.trough, h: s.troughH, cap }),
-        toy('food', { x: W - EDGE - s.trough - 6, y: 0, w: s.trough, h: s.troughH, cap }), // y đặt sau khi biết chiều cao chuồng
-        toy('ball', { x: 0, y: 0, w: s.ball, h: s.ball }),
+        toy('slide', { w: s.slide, h: slideH, minY: headroom - Math.round((slideH * SLIDE.top[1]) / 136) }),
+        toy('water', { w: s.trough, h: s.troughH, cap, minY: headroom - Math.round(s.troughH * 0.58) }),
+        toy('food', { w: s.trough, h: s.troughH, cap }),
+        toy('ball', { w: s.ball, h: s.ball }),
     ];
 }
 const toyBase = (toy) => (toy.key === 'ball' ? toy.y : toy.y + toy.h); // bóng: (x, y) là điểm chạm đất
@@ -160,7 +184,7 @@ function layout() {
     const ground = list.filter((a) => a.role === 'walk' || a.role === 'still');
     const ghosts = list.filter((a) => a.role === 'ghost');
 
-    // Ổ rơm cho trứng: góc dưới bên trái (chỉ toàn trứng thì ở giữa), nhiều trứng thì ổ rộng ra
+    // Ổ rơm cho trứng (chỗ đặt do zooLand tìm), nhiều trứng thì ổ rộng ra
     let n = null;
     if (eggs.length) {
         const eb = eggs[0].box;
@@ -173,37 +197,31 @@ function layout() {
         n = { cols, rows, cellW, cellH, w: cols * cellW + 16, h: rows * cellH + 10 };
     }
 
-    // Chiều cao chuồng: điện thoại cao 440 cho tới 8 con, đông hơn thì cao thêm; máy tính bảng / máy tính ngang 16:9 (420–600).
-    // Cao thêm khi diện tích cỏ không đủ cho mỗi con một khoảng thoáng
+    // Chiều cao chuồng: cảnh quan có cỡ tối thiểu (zooLand), đông thú thì cao thêm cho đủ chỗ cỏ (khoảng 55% chuồng đi được)
     const count = list.length;
     const big = ground.length ? Math.max(...ground.map((a) => a.box)) : 0;
-    const gear = count ? makeToys(W, big || boxOf({ stage: 1 })) : [];
-    const [slide, , food, ball] = gear;
+    const gear = count ? makeToys(big || boxOf({ stage: 1 })) : [];
     const area = ground.reduce((s, a) => s + (a.box + 14) ** 2 * 1.15, 0) + (n ? n.w * n.h : 0) + gear.reduce((s, t) => s + (t.w + 10) * (t.h + 14), 0);
-    const need = Math.round(FENCE_TOP + TAG + big * 0.85 + FENCE_FRONT + area / Math.max(1, W - 2 * EDGE));
-    let H = wide.value ? clamp(Math.max(Math.round((W * 9) / 16), need), 420, 600) : Math.max(440 + Math.max(0, count - 8) * 28, need);
-    if (!count) H = wide.value ? 260 : 220;
-    // Máng ăn nằm góc dưới phải; ổ trứng rộng tới đó thì máng ăn nằm ngay trên ổ
-    const foodUp = !!n && (ground.length ? EDGE + 6 : (W - n.w) / 2) + n.w + 10 > food.x;
-    if (n) {
-        const top = slide.y + slide.h + (foodUp ? food.h + 20 : 0);
-        H = Math.max(H, FENCE_TOP + FENCE_FRONT + n.h + (ground.length ? 200 : 40), top + (ground.length ? big : 0) + n.h + FENCE_FRONT + 12);
-    }
+    const need = Math.round(TAG + big * 0.85 + 90 + area / 0.55 / Math.max(1, W - 2 * EDGE));
+    const items = [
+        ...(n ? [{ key: 'nest', w: n.w, h: n.h }] : []),
+        ...gear.map((t) => (t.key === 'ball' ? { key: 'ball', w: t.w + 60, h: t.h + 12 } : { key: t.key, w: t.w, h: t.h, minY: t.minY })),
+    ];
+    const L = buildLand({ W, minH: need, wide: wide.value, items, look: look.value });
+    const H = L.H;
+    walk = L.walk;
     penH.value = H;
-    if (n) {
-        n.x = ground.length ? EDGE + 6 : (W - n.w) / 2;
-        n.y = H - FENCE_FRONT - n.h - 2;
-    }
+    if (n) Object.assign(n, { x: L.placed.nest?.x ?? (W - n.w) / 2, y: L.placed.nest?.y ?? H - n.h - 8 });
     nest.value = n;
-    if (gear.length) {
-        food.y = (foodUp ? n.y - 8 : H - FENCE_FRONT - 4) - food.h;
-        ball.x = W * (n && ground.length ? 0.62 : 0.42);
-        ball.y = H - FENCE_FRONT - (wide.value ? 46 : 22);
-        if (inNest(ball.x, ball.y, ball.w) || ball.x + ball.w > food.x) ball.x = n ? (n.x + n.w + food.x) / 2 : ball.x;
-        if (inNest(ball.x, ball.y, ball.w) || (n && ball.x + ball.w / 2 + 4 > food.x)) Object.assign(ball, { x: W * 0.4, y: n.y - 10 });
+    for (const t of gear) {
+        const r = L.placed[t.key];
+        if (!r) continue;
+        if (t.key === 'ball') Object.assign(t, { x: r.x + r.w / 2, y: r.y + r.h - 6 });
+        else Object.assign(t, { x: r.x, y: r.y });
     }
-    toys.value = gear;
-    decor.value = placeDecor({ W, H, wide: wide.value, toys: gear, nest: n, top: FENCE_TOP, bottom: FENCE_FRONT, edge: EDGE });
+    toys.value = gear.filter((t) => L.placed[t.key]);
+    land.value = { base: L.base, top: L.top, overlays: L.overlays };
+    decor.value = { movers: L.movers };
 
     eggs.forEach((a, i) => {
         const c = i % n.cols;
@@ -228,15 +246,21 @@ function layout() {
                     const shift = rows > 1 && ri % 2 ? 0.25 : -0.25;
                     const x = r.x0 + (aw * (ci + 0.5 + (cols > 1 ? shift : 0))) / cols;
                     const y = r.y0 + (ah * (ri + 0.5)) / rows;
-                    if (!inNest(x, y, big) && !hitsToy(clamp(x, r.x0, r.x1), y, big)) cells.push({ x: clamp(x, r.x0, r.x1), y });
+                    const cx = clamp(x, r.x0, r.x1);
+                    if (!inNest(cx, y, big) && !hitsToy(cx, y, big) && !walk.blocked(cx, y)) cells.push({ x: cx, y });
                 }
             }
             if (cells.length < ground.length) cols++;
         }
         ground.forEach((a, i) => {
-            const c = cells[i] ?? { x: r.x0 + Math.random() * aw, y: r.y0 + Math.random() * ah };
+            let c = cells[i];
+            for (let k = 0; !c && k < 300; k++) {
+                const q = { x: r.x0 + Math.random() * aw, y: r.y0 + Math.random() * ah };
+                if (!walk.blocked(q.x, q.y) && !inNest(q.x, q.y, a.box)) c = q;
+            }
+            c ??= { x: r.x0 + Math.random() * aw, y: r.y1 };
             a.x = c.x;
-            a.y = clamp(c.y + a.box * 0.15, r.y0, r.y1);
+            a.y = walk.blocked(c.x, c.y + a.box * 0.15) ? c.y : clamp(c.y + a.box * 0.15, r.y0, r.y1);
         });
     }
     ghosts.forEach((a, i) => {
@@ -301,21 +325,33 @@ function move(a, t) {
     let best = null;
     let bestScore = -Infinity;
     const ok = [];
-    for (let k = 0; k < 14; k++) {
-        const ang = Math.random() * Math.PI * 2;
-        const d = 30 + Math.random() * (maxR - 30);
-        const x = clamp(a.x + Math.cos(ang) * d, r.x0, r.x1);
-        const y = clamp(a.y + Math.sin(ang) * d * 0.6, r.y0, r.y1);
+    for (let k = 0; k < 16; k++) {
+        let x;
+        let y;
+        if (a.role !== 'ghost' && k < 4 && Math.random() < 0.2) ({ x, y } = walk.nearFountain(Math.random)); // hay tụ quanh đài phun nước
+        else {
+            const ang = Math.random() * Math.PI * 2;
+            const d = 30 + Math.random() * (maxR - 30);
+            x = a.x + Math.cos(ang) * d;
+            y = a.y + Math.sin(ang) * d * 0.6;
+        }
+        x = clamp(x, r.x0, r.x1);
+        y = clamp(y, r.y0, r.y1);
         if (Math.abs(x - a.x) + Math.abs(y - a.y) < 20) continue;
-        if (a.role !== 'ghost' && (inNest(x, y, a.box) || hitsToy(x, y, a.box))) continue;
+        let path = [{ x, y }];
+        if (a.role !== 'ghost') {
+            if (inNest(x, y, a.box) || hitsToy(x, y, a.box)) continue;
+            path = walk.route(a.x, a.y, x, y); // qua sông thì đi qua cầu
+            if (!path || (path.length > 1 && Math.random() < 0.5)) continue;
+        }
         let score = Infinity;
         for (const b of animals.value) {
             if (b !== a) score = Math.min(score, Math.hypot(b.x - x, (b.y - y) * 1.3) - ((a.box + b.box) / 2) * 0.95);
         }
-        if (score >= 0) ok.push({ x, y }); // đủ xa các con khác (tính theo đích đang đi tới của chúng)
+        if (score >= 0) ok.push({ x, y, path }); // đủ xa các con khác (tính theo đích đang đi tới của chúng)
         if (score > bestScore) {
             bestScore = score;
-            best = { x, y };
+            best = { x, y, path };
         }
     }
     if (ok.length) best = ok[Math.floor(Math.random() * ok.length)];
@@ -325,8 +361,10 @@ function move(a, t) {
         return;
     }
     a.z = 0;
-    go(a, best.x, best.y, t, { min: 0.8, walking: a.role === 'walk' });
-    a.nextAt = a.arrive + 2000 + Math.random() * 3000; // tới nơi nghỉ 2–5 giây rồi đi tiếp
+    const [first, ...rest] = best.path;
+    go(a, first.x, first.y, t, { min: rest.length ? 0.3 : 0.8, walking: a.role === 'walk' });
+    a.route = rest;
+    a.nextAt = rest.length ? a.arrive : a.arrive + 2000 + Math.random() * 3000; // tới nơi nghỉ 2–5 giây rồi đi tiếp
 }
 
 /* ---------- Chơi đồ chơi ----------
@@ -355,6 +393,7 @@ function spot(a, toy, slot) {
         if (to.x < half || to.x > W - half) continue;
         if (k < 12 && (x < r.x0 || x > r.x1)) continue; // bóng sát rào: hết cách thì đứng ngay sau bóng mà đẩy ra
         if (inNest(to.x, to.y, toy.w) || hitsToy(to.x, to.y, toy.w, 'ball')) continue;
+        if (walk.route(toy.x, toy.y, to.x, to.y)?.length !== 1 || walk.blocked(clamp(x, r.x0, r.x1), toy.y - 2)) continue; // bóng không lăn xuống nước, luống hoa
         best = { x: clamp(x, r.x0, r.x1), y: clamp(toy.y - 2, r.y0, r.y1), to };
         break;
     }
@@ -365,11 +404,15 @@ function startPlay(a, toy, t, { fast = false, left = 0 } = {}) {
     if (slot < 0) return false;
     const at = spot(a, toy, slot);
     if (!at) return false;
+    const path = walk.route(a.x, a.y, at.x, at.y, fast); // được gọi thì được vòng qua luống hoa, nhà
+    if (!path) return false;
     toy.slots[slot] = a.id;
     a.act = fast ? 'run' : '';
     a.z = 0;
-    go(a, at.x, at.y, t, { speed: speedOf(a) * (fast ? 3.4 : 1.2), max: fast ? 2.5 : 12 }); // được gọi thì tới nơi trong 2,5 giây
-    a.play = { key: toy.key, slot, step: 'go', until: a.arrive, to: at.to, left, fast };
+    a.route = null;
+    const [first, ...via] = path;
+    go(a, first.x, first.y, t, { speed: speedOf(a) * (fast ? 3.4 : 1.2), max: fast ? 2.5 : 12 }); // được gọi thì tới nơi trong 2,5 giây
+    a.play = { key: toy.key, slot, step: 'go', until: a.arrive, to: at.to, left, fast, via };
     return true;
 }
 /** Thôi chơi, trả chỗ. Giữ lớp vẽ (a.z) tới lần đi kế tiếp để thú đang trên cầu trượt không chui ra sau. */
@@ -398,6 +441,13 @@ function step(a, t) {
         pl.until = t + ms;
     };
     if (!toy) return stopPlay(a);
+    if (pl.step === 'go' && pl.via?.length) {
+        // Đang đi qua cầu tới đồ chơi
+        const q = pl.via.shift();
+        go(a, q.x, q.y, t, { speed: speedOf(a) * (pl.fast ? 3.4 : 1.2), max: pl.fast ? 2.5 : 12 });
+        pl.until = a.arrive;
+        return;
+    }
     if (toy.key === 'slide') {
         const z = Math.round(toyBase(toy)) + 2;
         if (pl.step === 'go') {
@@ -467,7 +517,7 @@ function playToy(key) {
     });
     const me = animals.value.find((a) => a.p.me);
     if (!me) return tell(`${toy.label} của cả vườn thú.`, toy);
-    if (me.role !== 'walk') return tell(`${me.p.pet_name} của bạn ${me.p.stage === 0 ? 'còn trong trứng' : WHY[me.p.mood]}, chưa ra chơi được.`, toy);
+    if (me.role !== 'walk') return tell(`${me.p.pet_name} của bạn ${me.p.stage === 0 ? 'còn trong trứng' : WHY[me.p.mood] ?? 'đang ngủ'}, chưa ra chơi được.`, toy);
     if (me.play?.key === key && (me.play.step !== 'go' || me.play.fast)) return; // đang chơi rồi; đang thong thả đi tới thì cho chạy
     const t = performance.now();
     stopPlay(me);
@@ -514,7 +564,15 @@ function tick() {
             a.walking = false;
             if (walked && !a.play && a.p.mood === 'khoe' && Math.random() < 0.3) hop(a);
         }
-        if (a.play) {
+        if (a.route?.length && !a.play) {
+            // Đi tiếp chặng sau (qua cầu)
+            if (!a.held && t >= a.arrive) {
+                const q = a.route.shift();
+                go(a, q.x, q.y, t, { min: 0.3, walking: a.role === 'walk' });
+                a.nextAt = a.route.length ? a.arrive : a.arrive + 2000 + Math.random() * 3000;
+                moved = true;
+            }
+        } else if (a.play) {
             if (!a.held && t >= a.play.until) {
                 step(a, t);
                 moved = true;
@@ -557,6 +615,7 @@ function syncPos(a) {
 function freeze(a) {
     syncPos(a);
     stopPlay(a);
+    a.route = null;
     a.dur = 0;
     a.tagDur = 0;
     a.walking = false;
@@ -632,7 +691,10 @@ function watchMq(query, target, after) {
 const onVis = () => {
     visible.value = !document.hidden;
 };
+let clock = null;
 onMounted(() => {
+    readLook();
+    clock = setInterval(() => readLook() && layout(), 60000); // sang buổi khác (ngày / đêm), dịp khác thì vẽ lại
     watchMq('(min-width: 768px)', wide, layout);
     watchMq('(hover: hover) and (pointer: fine)', fine, () => close());
     watchMq('(prefers-reduced-motion: reduce)', reduce, layout);
@@ -654,6 +716,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
     clearInterval(timer);
+    clearInterval(clock);
     clearTimeout(sayTimer);
     timer = null;
     ro?.disconnect();
@@ -698,23 +761,6 @@ const tagStyle = (a) => ({
 });
 const petLabel = (p) => `${p.pet_name} của ${p.name}: ${p.stage_name}, ${p.mood_name}${p.frame ? `, khung ${p.frame.name}` : ''}`;
 const delay = (i) => `${-((i * 0.37) % 3).toFixed(2)}s`;
-const TUFTS = [
-    [8, 30],
-    [26, 62],
-    [47, 38],
-    [71, 74],
-    [88, 44],
-    [60, 90],
-    [16, 82],
-    [36, 18],
-    [82, 20],
-];
-const FLOWERS = [
-    [20, 44, '#f6a3be'],
-    [66, 30, '#f8d36a'],
-    [90, 66, '#f6a3be'],
-    [40, 80, '#ffffff'],
-];
 const sheetOpen = computed({
     get: () => !!sel.value && !fine.value,
     set: (v) => !v && close(),
@@ -722,7 +768,7 @@ const sheetOpen = computed({
 </script>
 
 <template>
-    <div ref="wrapEl" class="zs" :class="{ 'is-paused': paused, 'is-wide': wide, 'is-still': reduce }">
+    <div ref="wrapEl" class="zs" :class="[`is-${look.phase}`, { 'is-paused': paused, 'is-wide': wide, 'is-still': reduce }]">
         <!-- Dải cây may mắn phía sau hàng rào -->
         <div v-if="treeOn" class="zs-back">
             <p v-if="trees.length" class="zs-back-title">
@@ -750,30 +796,11 @@ const sheetOpen = computed({
         </div>
 
         <div ref="penEl" class="zs-pen" :style="{ height: `${penH}px` }" role="group" :aria-label="`Chuồng thú: ${pets.length} thú. Chạm vào thú để xem chi tiết, chạm vào đồ chơi để gọi thú của bạn ra chơi.`">
-            <svg class="zs-ground" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                <path d="M0 62C18 54 30 70 48 66S78 48 100 54L100 66C80 60 66 78 48 80S16 66 0 76Z" fill="#e6cfa0" />
-                <path d="M0 64C18 57 30 72 48 68S78 51 100 56" fill="none" stroke="#d7bb85" stroke-width="0.5" vector-effect="non-scaling-stroke" />
-            </svg>
-            <span v-for="(t, i) in TUFTS" :key="`t${i}`" class="zs-tuft" :style="{ left: `${t[0]}%`, top: `${t[1]}%` }" aria-hidden="true" />
-            <span v-for="(f, i) in FLOWERS" :key="`f${i}`" class="zs-flower" :style="{ left: `${f[0]}%`, top: `${f[1]}%`, '--c': f[2] }" aria-hidden="true" />
-            <svg class="zs-fence is-back" width="100%" :height="FENCE_TOP" aria-hidden="true">
-                <defs>
-                    <pattern id="zs-picket" width="14" height="24" patternUnits="userSpaceOnUse">
-                        <path d="M2.5 24V6.5L7 2l4.5 4.5V24Z" fill="#dcaa72" stroke="#a8713f" stroke-width="1" />
-                    </pattern>
-                </defs>
-                <rect y="7" width="100%" height="3" fill="#b9824c" />
-                <rect y="14" width="100%" height="3" fill="#b9824c" />
-                <rect width="100%" height="100%" fill="url(#zs-picket)" />
-            </svg>
+            <!-- Cảnh quan: lớp tĩnh vẽ một lần (zooLand.js), các ô chuyển động bằng CSS; không bấm được, luôn dưới thú -->
+            <div v-if="land" class="zl-layer is-base" aria-hidden="true" v-html="land.base" />
             <div v-if="nest" class="zs-nest" :style="{ left: `${nest.x}px`, top: `${nest.y}px`, width: `${nest.w}px`, height: `${nest.h}px` }" aria-hidden="true" />
-
-            <!-- Trang trí: cây, hoa, ao có cá, thú nhỏ (không bấm được; lớp vẽ theo chân hình như thú) -->
-            <div v-if="decor.pond" class="zd-pond" :style="decor.pond.style" aria-hidden="true">
-                <ZooDecor kind="ao" :size="decor.pond.s" />
-                <span v-for="(f, i) in decor.pond.fish" :key="`ca${i}`" class="zd-fish" :style="f.style"><ZooDecor kind="ca" :tint="f.tint" :size="f.s" /></span>
-            </div>
-            <span v-for="(d, i) in decor.statics" :key="`d${i}`" class="zd-item" :style="d.style" aria-hidden="true"><ZooDecor :kind="d.kind" :tint="d.tint" :size="d.s" /></span>
+            <span v-for="(o, i) in land?.overlays" :key="`o${i}`" class="zl-o" :class="o.cls" :style="o.style" aria-hidden="true" v-html="o.svg" />
+            <div v-if="land" class="zl-layer is-top" aria-hidden="true" v-html="land.top" />
             <span v-for="(m, i) in decor.movers" :key="`m${i}`" class="zd-move" :class="`is-${m.kind}`" :style="m.style" aria-hidden="true">
                 <span class="zd-in" :style="m.inner"><ZooDecor :kind="m.kind" :tint="m.tint" :size="m.s" /></span>
             </span>
@@ -816,7 +843,7 @@ const sheetOpen = computed({
                         <PetArt
                             :species="a.p.species"
                             :stage="a.p.stage"
-                            :mood="a.p.mood"
+                            :mood="moodOf(a)"
                             :size="a.art.size"
                             :style="a.art.style"
                             :jump="a.hop"
@@ -826,7 +853,7 @@ const sheetOpen = computed({
                         />
                     </span>
                 </span>
-                <span v-if="a.p.mood === 'ngu'" class="zs-zzz" aria-hidden="true">z<b>z</b><i>Z</i></span>
+                <span v-if="moodOf(a) === 'ngu'" class="zs-zzz" aria-hidden="true">z<b>z</b><i>Z</i></span>
             </button>
 
             <!-- Nhãn tên: lớp riêng trên cùng (không bị thú phía trước che, không lật theo hướng đi) -->
@@ -841,11 +868,7 @@ const sheetOpen = computed({
                 >{{ a.p.short }}</span
             >
 
-            <svg class="zs-fence is-front" width="100%" :height="FENCE_FRONT" aria-hidden="true">
-                <rect y="9" width="100%" height="3" fill="#b9824c" />
-                <rect y="17" width="100%" height="3" fill="#b9824c" />
-                <rect width="100%" height="100%" fill="url(#zs-picket)" />
-            </svg>
+            <div v-if="look.phase !== 'day'" class="zl-tint" :class="`is-${look.phase}`" aria-hidden="true" />
             <p class="zs-say" :style="{ top: `${sayTop}px` }" role="status">{{ say }}</p>
             <p v-if="!pets.length" class="zs-empty">Chưa có ai nuôi thú tháng này.</p>
         </div>

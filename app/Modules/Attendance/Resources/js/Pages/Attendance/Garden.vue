@@ -25,6 +25,7 @@ const props = defineProps({
     frames: { type: Array, default: () => [] },
     all: { type: Boolean, default: true },
     canSettings: { type: Boolean, default: false },
+    now: { type: String, default: null },
 });
 
 const frameList = computed(() => [...props.frames].reverse());
@@ -45,7 +46,7 @@ const BADGE_TEXT = { missed: 'Chưa đạt', now: 'Đang nuôi', future: '?', no
                     <span v-else>Linh vật của tháng: <strong>{{ month.species_name }}</strong></span> ·
                     <span>còn {{ month.left }} ngày làm việc</span>
                 </h2>
-                <ZooScene :pets="pets" :trees="trees" :treeOn="treeOn" :treeYear="treeYear" :sharedTree="sharedTree" />
+                <ZooScene :pets="pets" :trees="trees" :treeOn="treeOn" :treeYear="treeYear" :sharedTree="sharedTree" :now="now" :canTry="canSettings" />
                 <p class="cc-muted vt-hint">
                     {{ pets.length }} bạn đang nuôi<template v-if="pets.length">. Chạm vào {{ trees.length ? 'thú hoặc cây' : 'thú' }} để xem chi tiết, chạm vào đồ chơi để gọi thú của bạn ra chơi</template>.
                     <template v-if="treeOn && trees.length"> Mốc lộc của cây: {{ stepText }}.</template>
