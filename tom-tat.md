@@ -148,7 +148,7 @@ Tasks (Giao việc) -> Sales (`SaleService::brief`, `SellerJournal`; cài đặt
 
 **Đã xong, đã deploy lên cả 2 web:** Core, Catalog (gồm Sản phẩm ghép), Customers, Inventory, ServiceCatalog (dịch vụ, combo, liệu trình), Packages, Sales, Appointments, Reports (trang Cửa hàng), Attendance, Portal, Tasks (Giao việc, deploy 25/12/2026).
 
-**Push để deploy lên cả 2 web ngày 25/12/2026:** nén ảnh công việc, quản trị viên bấm xóa ảnh cũ; chỉ định nhân viên thực hiện khi bán hàng (mặc định tắt); nhật ký công việc từng nhân viên kèm hóa đơn tự bán, nút cho xem của nhau (mặc định tắt); vai trò mặc định Kỹ thuật. Vườn thú thêm 6 linh vật (18 loài), 4 cây may mắn (14 cây), cây, hoa, ao có cá và thú nhỏ trang trí.
+**Push để deploy lên cả 2 web ngày 25/12/2026:** nén ảnh công việc, quản trị viên bấm xóa ảnh cũ; chỉ định nhân viên thực hiện khi bán hàng (mặc định tắt); nhật ký công việc từng nhân viên kèm hóa đơn tự bán, nút cho xem của nhau (mặc định tắt); vai trò mặc định Kỹ thuật. Vườn thú thêm 6 linh vật (18 loài), 4 cây may mắn (14 cây), cây, hoa, ao có cá và thú nhỏ trang trí; cùng ngày sửa lỗi cảnh Vườn thú đè lên menu bên trái, trang trí che thú.
 
 **Chưa làm, theo thứ tự dự kiến:** Purchasing, Ca làm việc, Báo cáo chi tiết (xuất Excel), tự sao lưu theo lịch, nhật ký hoạt động (`activitylog` đã cài, chưa dùng).
 
@@ -163,7 +163,7 @@ Nhật ký những việc đã xong: `docs/nhat-ky.md`.
 Còn phải thử (theo ghi chép tới 25/12/2026):
 - Trên 2 web thật (sau lần deploy 25/12/2026): kiểm tra vai trò Kỹ thuật đã có và các vai trò tự tạo còn nguyên quyền.
 - Bán hàng có nhân viên thực hiện trên máy tính bảng thật: nút Thanh toán bám đáy, ô chọn người khi bàn phím mở.
-- Vườn thú trên điện thoại, máy tính bảng thật: bướm, chim, gà con, cá chạy mượt, không nóng máy khi để lâu.
+- Vườn thú trên điện thoại, máy tính bảng thật: bướm, chim, gà con, cá chạy mượt, không nóng máy khi để lâu; mở menu thì menu nằm trên cảnh.
 - Giao việc trên điện thoại thật: chụp ảnh bằng camera (nhất là iPhone), nút Gọi khách và Chỉ đường, thông báo đẩy và Telegram.
 - Điện thoại, máy tính bảng thật: các màn mới của Bán hàng, thanh bên tự ẩn, trang khách hàng; cài 2 app cạnh nhau trên Android, tên và biểu tượng thông báo, chấm công GPS.
 - Tài khoản thật: bot Telegram (nhóm và riêng), gửi Gmail từ cPanel (host có thể chặn cổng SMTP), sao lưu lên Google Drive.

@@ -22,7 +22,8 @@ import './zoo.css';
  *   không có thú chơi được thì đồ chơi nảy nhẹ. Mỗi đồ chơi 1 thú (máng ở màn rộng 2 thú).
  * - Chạm / bấm thú hoặc cây: máy tính có chuột hiện khung nổi, điện thoại / máy tính bảng hiện khung trượt từ dưới lên. Thú đang xem thì đứng lại.
  * - Trang trí (25/12/2026): cây xanh, hoa, ao có cá, bướm, chim sẻ, gà con, ốc sên (`zooDecorLayout.js`, hình ở `zooDecor.js`);
- *   không bấm được, không che đồ chơi / ổ trứng, chạy bằng CSS animation, giảm chuyển động thì đứng yên.
+ *   không bấm được, không che đồ chơi / ổ trứng, luôn nằm dưới thú; chạy bằng CSS animation, giảm chuyển động thì đứng yên.
+ * - Cả cảnh là một lớp xếp chồng riêng (`.zs` isolation trong zoo.css) nên không đè lên menu, thanh trên.
  * - Hiệu năng: chỉ đổi transform (CSS transition), một bộ đếm chung cho cả chuồng; dừng khi tab ẩn hoặc chuồng ra khỏi màn hình;
  *   máy bật "giảm chuyển động" thì thú đứng yên ở vị trí rải đều.
  */

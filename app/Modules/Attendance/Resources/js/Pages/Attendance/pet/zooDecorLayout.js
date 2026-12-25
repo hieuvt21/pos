@@ -1,7 +1,8 @@
 /**
  * Bố trí cây, hoa, ao và thú nhỏ trang trí trong chuồng Vườn thú (25/12/2026). Không thuộc game, không lưu dữ liệu, không bấm được.
- * - Đứng yên: cây xanh dọc hàng rào sau và hai bên, hướng dương sau rào, ao nhỏ (có cá bơi) giữa hàng rào sau,
- *   bụi hoa / cỏ / nấm dọc hàng rào trước (nửa dưới khuất sau rào). Lớp vẽ theo chân hình (z = y) như thú.
+ * - Đứng yên, chỉ ở dải sát hàng rào (không đặt giữa chỗ thú đi lại): cây xanh, hướng dương, ao nhỏ (có cá bơi) dọc hàng rào sau;
+ *   bụi hoa / cỏ / nấm dọc hàng rào trước (chân khuất sau rào). Hình nằm trọn trong chuồng.
+ * - Lớp vẽ: trang trí luôn dưới thú, đồ chơi và nhãn tên (z 2–3; ổ trứng z 1), nên không bao giờ che thú (sửa 25/12/2026).
  * - Chạy (CSS animation, không dùng JS mỗi khung hình): bướm bay lượn, chim sẻ bay vào đáp xuống mổ rồi bay đi,
  *   gà con đi lại mổ thóc, ốc sên bò rất chậm, cá bơi trong ao. Màn rộng 10 con, điện thoại 7 con.
  * - Không đặt đè lên đồ chơi, ổ trứng; số giả ngẫu nhiên có hạt giống cố định nên mở lại vẫn cùng bố cục.
@@ -32,9 +33,10 @@ export function placeDecor({ W, H, wide, toys = [], nest = null, top, bottom, ed
     /** Đặt một món đứng yên, chân ở (x, y). `near`: chỉ tránh đồ chơi / ổ / ao (được đứng sát cây). */
     function put(kind, x, y, s, tint = 0, near = false) {
         const r = box(x, y, s);
-        if (x < -s * 0.3 || x > W + s * 0.3 || overlap(r, hard) || (!near && overlap(r, soft))) return false;
+        const inside = r.x >= edge + 2 && r.x + r.w <= W - edge - 2 && r.y >= 2; // phần có hình nằm trọn trong chuồng
+        if (!inside || overlap(r, hard) || (!near && overlap(r, soft))) return false;
         soft.push(r);
-        statics.push({ kind, s, tint, style: { left: px(x - s / 2), top: px(y - s), zIndex: Math.round(y) } });
+        statics.push({ kind, s, tint, y, style: { left: px(x - s / 2), top: px(y - s), zIndex: 2 } });
         return true;
     }
 
@@ -56,15 +58,15 @@ export function placeDecor({ W, H, wide, toys = [], nest = null, top, bottom, ed
                 style: { left: px(P * 0.19), top: px(P * (i ? 0.66 : 0.56) - F / 2), '--d': px(d), animationDuration: `${(8 + i * 3.5).toFixed(1)}s`, animationDelay: `${(-i * 4.3).toFixed(1)}s` },
             };
         });
-        pond = { s: P, fish, style: { left: px(x - P / 2), top: px(py - P), zIndex: Math.round(py) } };
+        pond = { s: P, fish, style: { left: px(x - P / 2), top: px(py - P), zIndex: 2 } };
         break;
     }
 
     // Cây xanh dọc hàng rào sau (tán che một phần rào), xen hướng dương
     const T = S.tree;
-    const backY = top + T * 0.7;
+    const backY = Math.max(top + T * 0.7, T * 0.9 + 3); // ngọn cây không ra ngoài mép trên chuồng
     let n = 0;
-    for (const f of [0.22, 0.78, 0.36, 0.64, 0.1, 0.9, 0.5]) {
+    for (const f of [0.22, 0.78, 0.36, 0.64, 0.09, 0.91, 0.5]) {
         if (n >= (wide ? 3 : 2)) break;
         if (put('cay', W * f + between(-8, 8), backY + between(-3, 3), T, n % 3)) n++;
     }
@@ -72,23 +74,6 @@ export function placeDecor({ W, H, wide, toys = [], nest = null, top, bottom, ed
     for (const f of [0.3, 0.7, 0.16, 0.84]) {
         if (n >= (wide ? 2 : 1)) break;
         if (put('huongduong', W * f, top + S.sun * 0.78, S.sun)) n++;
-    }
-
-    // Cây hai bên (lấn ra ngoài một chút như cây ngoài chuồng nghiêng vào), cạnh gốc có nấm / cỏ
-    if (H >= 360) {
-        const ts = Math.round(T * (wide ? 1 : 0.9));
-        [
-            [edge + ts * 0.22, 1],
-            [W - edge - ts * 0.22, 2],
-        ].forEach(([x, tint], side) => {
-            for (const f of [0.5, 0.42, 0.6, 0.34, 0.68]) {
-                const y = top + (H - top - bottom) * f;
-                if (put('cay', x, y, ts, tint)) {
-                    put(side ? 'co' : 'nam', x + (side ? -1 : 1) * ts * 0.42, y + 4, side ? S.grass : S.mush, 0, true);
-                    break;
-                }
-            }
-        });
     }
 
     // Dọc hàng rào trước: bụi hoa, cỏ, nấm, hướng dương (chân khuất sau rào)
@@ -107,8 +92,9 @@ export function placeDecor({ W, H, wide, toys = [], nest = null, top, bottom, ed
     const groundY1 = H - bottom - 14;
     const freeAt = (x, y, s) => !overlap(box(x, y, s), hard);
     const corner = (x, y, s) => [px(x - s / 2), px(y - s)];
-    const mover = (kind, s, z, vars, dur, extra = {}) => {
-        const style = { zIndex: z, animationDuration: `${dur.toFixed(1)}s`, animationDelay: `${(-rnd() * dur).toFixed(1)}s` };
+    // Thú nhỏ ở lớp 3: trên cây / hoa, dưới thú nuôi, đồ chơi, nhãn tên (bướm bay ngang thú thì đi sau thú)
+    const mover = (kind, s, vars, dur, extra = {}) => {
+        const style = { zIndex: 3, animationDuration: `${dur.toFixed(1)}s`, animationDelay: `${(-rnd() * dur).toFixed(1)}s` };
         Object.entries(vars).forEach(([k, v]) => (style[`--${k}`] = v));
         const [rx, ry] = extra.rest ?? [vars.x0, vars.y0];
         style.transform = `translate(${rx}, ${ry})`; // giảm chuyển động: đứng yên ở điểm này
@@ -129,7 +115,7 @@ export function placeDecor({ W, H, wide, toys = [], nest = null, top, bottom, ed
             const y = Math.min(H - bottom - 40, Math.max(top + 14, cy + Math.sin(a) * ry * between(0.6, 1.3)));
             [vars[`x${k}`], vars[`y${k}`]] = corner(x, y, s);
         }
-        mover('buom', s, 1850, vars, between(16, 24), { tint: i % 3 });
+        mover('buom', s, vars, between(16, 24), { tint: i % 3 });
     }
 
     // Chim sẻ: bay vào từ bên trái, đáp xuống mổ, bay ra bên phải; phần lớn thời gian ở ngoài chuồng
@@ -141,7 +127,7 @@ export function placeDecor({ W, H, wide, toys = [], nest = null, top, bottom, ed
         const [x1, y1] = corner(x, y, s);
         const [x0, y0] = corner(-s * 2, y - between(70, 120), s);
         const [x2, y2] = corner(W + s * 2, y - between(80, 140), s);
-        mover('chim', s, Math.round(y), { x0, y0, x1, y1, x2, y2 }, between(24, 34), { tint: i, rest: [x1, y1] });
+        mover('chim', s, { x0, y0, x1, y1, x2, y2 }, between(24, 34), { tint: i, rest: [x1, y1] });
         i++;
     }
 
@@ -156,7 +142,7 @@ export function placeDecor({ W, H, wide, toys = [], nest = null, top, bottom, ed
         if (b > W - edge - s || ![a, b, m].every((x, k) => freeAt(x, ys[k], s))) continue;
         const vars = {};
         [a, b, m].forEach((x, k) => ([vars[`x${k}`], vars[`y${k}`]] = corner(x, ys[k], s)));
-        mover('ga', s, Math.round(y), vars, between(26, 36));
+        mover('ga', s, vars, between(26, 36));
         i++;
     }
 
@@ -170,10 +156,11 @@ export function placeDecor({ W, H, wide, toys = [], nest = null, top, bottom, ed
             if (overlap(r, hard)) continue;
             const [x0, y0] = corner(x, y, s);
             const [x1] = corner(x + L, y, s);
-            mover('oc', s, Math.round(y), { x0, y0, x1 }, wide ? 140 : 100);
+            mover('oc', s, { x0, y0, x1 }, wide ? 140 : 100);
             break;
         }
     }
 
+    statics.sort((a, b) => a.y - b.y); // cùng lớp 2: món phía sau (y nhỏ) vẽ trước
     return { pond, statics, movers };
 }

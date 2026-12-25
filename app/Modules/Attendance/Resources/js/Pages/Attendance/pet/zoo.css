@@ -1,5 +1,7 @@
 /* Cảnh Vườn thú (zs-): chuồng chung có thú đi lại, dải cây may mắn sau hàng rào, thẻ chi tiết. Vẽ toàn bằng CSS / SVG trong code. */
-.zs { position: relative; display: flex; flex-direction: column; }
+/* Lớp xếp chồng riêng (isolation): z-index của thú, đồ chơi, nhãn bên trong không vượt ra ngoài cảnh,
+   nên cảnh luôn nằm dưới menu bên trái (z 30), thanh trên (z 20) và các hộp thoại (sửa 25/12/2026) */
+.zs { position: relative; z-index: 0; isolation: isolate; display: flex; flex-direction: column; }
 
 /* ---- Dải cây may mắn phía sau hàng rào ---- */
 .zs-back { position: relative; padding: 0.5rem 0.5rem 0.25rem; border-radius: 1.25rem 1.25rem 0 0; background: linear-gradient(#f6faef, #e3eed3); }
