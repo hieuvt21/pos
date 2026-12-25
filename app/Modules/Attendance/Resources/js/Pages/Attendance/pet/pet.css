@@ -141,6 +141,9 @@
 @media (max-width: 767px) {
     .vt-scene { padding: 0.75rem 0.5rem; }
     .vt-line, .vt-hint { padding-inline: 0.25rem; }
+    /* Chú thích dưới cảnh 1 dòng, dài thì vuốt ngang (thu gọn, #164) */
+    .vt-hint { overflow-x: auto; white-space: nowrap; scrollbar-width: none; overscroll-behavior-x: contain; }
+    .vt-hint::-webkit-scrollbar { display: none; }
 }
 .vt-status { padding: 0.05rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: #dcefe3; color: #1f5c3d; }
 .vt-status.is-met { background: #fbe8c8; color: #7a4e06; }

@@ -1,14 +1,16 @@
 import { decorArt } from './zooDecor';
 
 /**
- * Cảnh quan Vườn thú (25/12/2026, đợt 2; theo ảnh minh hoạ chị Ngọc duyệt). Chỉ để nhìn: không lưu dữ liệu, không bấm được.
- * - Màn rộng (≥ 768px) vẽ trong khung ảo rộng 1200 (cao từ 780), điện thoại trong khung ảo rộng 400 (cao từ 960, xếp dọc:
- *   đồi + luống hoa → quảng trường có đài phun nước → sông + cầu → vườn rau, hồ koi, chuồng bồ câu). Chuồng cao hơn thì
- *   phần giữa giãn ra, các khu dưới cùng bám đáy.
- * - Lớp tĩnh là một chuỗi SVG vẽ một lần mỗi lần bố trí (`base` dưới cùng, `top` = hai cây cầu, nằm trên thuyền giấy).
- *   Phần chuyển động (cánh quạt, xích đu, tia nước, thuyền, cá, koi, đom đóm, cánh đào, mưa) là các ô nhỏ chạy CSS transform.
- * - `walk`: chỗ thú đứng được (cỏ, lối, quảng trường, trên cầu; không xuống nước, luống hoa, nhà, vườn rau, hồ koi),
- *   bên nào của sông, đường qua cầu.
+ * Cảnh quan Vườn thú (25/12/2026, đợt 2; thu gọn 25/12/2026 theo chị Ngọc, quyết định #164). Chỉ để nhìn: không lưu dữ liệu, không bấm được.
+ * - Một bố cục chung cho mọi cỡ màn: khung ảo rộng 1200, cao BASE_VH (đông thú thì cao thêm tối đa 10%, phần giữa giãn ra,
+ *   dải cỏ dưới sông bám đáy). Điện thoại hiện cả khung thành dải vuốt ngang (ZooScene.vue).
+ *   Từ trên xuống: trời + rào → đồi (cối xay, chòi, xích đu), quảng trường có đài phun nước, luống hoa → sông có 2 cầu,
+ *   cá koi bơi dưới sông → dải cỏ dưới bờ (đèn lồng, gà con, chuồng bồ câu góc phải).
+ * - Lớp tĩnh là một chuỗi SVG vẽ một lần mỗi lần bố trí (`base` dưới cùng, `top` = hai cây cầu, nằm trên thuyền giấy, cá koi).
+ *   Phần chuyển động (cánh quạt, xích đu, tia nước, thuyền, cá koi, cá nhảy, đom đóm, cánh đào, mưa) là các ô nhỏ chạy CSS transform.
+ * - Đồ chơi, ổ trứng có chỗ đặt sẵn trên cỏ (SPOTS); chỗ đặt sẵn bị chiếm thì lấy chỗ trống gần nhất. Không bao giờ làm khung cao thêm.
+ * - `walk`: chỗ thú đứng được (cỏ, lối, quảng trường, trên cầu; không xuống nước, luống hoa, nhà), bên nào của sông,
+ *   đường qua cầu, diện tích cỏ còn trống (để ZooScene biết khi nào phải vẽ thú nhỏ lại).
  */
 
 const f1 = (n) => Math.round(n * 10) / 10;
@@ -48,8 +50,8 @@ function palette(look) {
               ? ['#F5C2BE', '#FDEBDD']
               : ['#BFE6FA', '#EAF7FD'];
     return night
-        ? { night, sky, grass: '#3E6B48', grass2: '#30573A', hill: '#46774F', hillK: '#2F5A3A', bank: '#2E5A3A', w0: '#3B5C86', w1: '#2A4468', stone: '#8C8A86', stoneK: '#6A6862', stoneL: '#77756F', basin: '#7A7872', soil: '#5A4636', soilK: '#3E2E22', picket: '#8A7660', picketK: '#5E4E3E', koiK: '#5E7E9E', window: '#FFE07A' }
-        : { night, sky, grass: '#A8DC8C', grass2: '#88C46C', hill: '#B9E59A', hillK: '#86C46A', bank: '#7FC46A', w0: '#8FD3EE', w1: '#5DB6DE', stone: '#E8DFCF', stoneK: '#C9BBA2', stoneL: '#D6C9B0', basin: '#CFC4B2', soil: '#9A6A44', soilK: '#6A4428', picket: '#E9C79A', picketK: '#B88A5A', koiK: '#7FB8D2', window: '#BFE6FA' };
+        ? { night, sky, grass: '#3E6B48', grass2: '#30573A', hill: '#46774F', hillK: '#2F5A3A', bank: '#2E5A3A', w0: '#3B5C86', w1: '#2A4468', stone: '#8C8A86', stoneK: '#6A6862', stoneL: '#77756F', basin: '#7A7872', soil: '#5A4636', soilK: '#3E2E22', picket: '#8A7660', picketK: '#5E4E3E', window: '#FFE07A' }
+        : { night, sky, grass: '#A8DC8C', grass2: '#88C46C', hill: '#B9E59A', hillK: '#86C46A', bank: '#7FC46A', w0: '#8FD3EE', w1: '#5DB6DE', stone: '#E8DFCF', stoneK: '#C9BBA2', stoneL: '#D6C9B0', basin: '#CFC4B2', soil: '#9A6A44', soilK: '#6A4428', picket: '#E9C79A', picketK: '#B88A5A', window: '#BFE6FA' };
 }
 
 /* ---------- Các khu (toạ độ riêng của từng khu, đặt bằng translate + scale) ---------- */
@@ -124,46 +126,6 @@ function drawPlaza(C, tet) {
 }
 const PLAZA = { ring: [150, 78], basin: [0, -2, 68, 36], benches: [[-166, 46, -114, 66], [104, 48, 156, 68]], box: [-152, -80, 152, 80] };
 
-function drawKoi(C) {
-    let o = P('M0 54C0 14 70 0 140 8C210 16 250 44 244 84C238 126 170 146 100 142C30 138 0 104 0 54Z', 'url(#zl-water)', C.koiK, 3);
-    [
-        [80, 14],
-        [110, 104],
-        [210, 104],
-    ].forEach(([x, y]) => (o += P(E(x, y, 9, 6), '#6DB050', '#3F7A2C', 1) + P(E(x + 3, y - 2, 3, 2), '#FFB8CF')));
-    [
-        [260, 94],
-        [286, 108],
-        [312, 118],
-    ].forEach(([x, y]) => (o += P(E(x, y, 12, 6), '#C9C2B6', '#9A9282', 1.4)));
-    return o;
-}
-const KOI = { pond: [122, 73, 126, 74], fish: [[60, 46, '#FF8A3C', 56], [118, 90, '#FFFFFF', 64], [150, 60, '#F2556A', 46]], stones: [312, 118], box: [-4, -4, 326, 148] };
-
-function drawGarden(C) {
-    let o = P('M0 4h200v110h-200Z', C.soil, C.soilK, 2);
-    for (let r = 0; r < 4; r++) {
-        for (let c = 0; c < 7; c++) {
-            const x = 20 + c * 27;
-            const y = 24 + r * 26;
-            o += r % 2
-                ? P(`M${x} ${y + 6}l-5 -10M${x} ${y + 6}l0 -12M${x} ${y + 6}l5 -10`, 'none', '#6DB050', 2.2) + P(E(x, y + 8, 4, 2.6), '#FF8A1E')
-                : P(E(x, y + 2, 9, 7), '#7CC46A', '#3F7A2C', 1.2) + P(E(x, y + 2, 4, 3.4), '#B9E59A');
-        }
-    }
-    // Bù nhìn
-    return (
-        o +
-        P('M230 114v-80M206 54h48', 'none', '#8A5A30', 4) +
-        P('M212 56h36l-4 34h-28Z', '#4E7AB8', '#2F5288', 1.4) +
-        P(E(230, 24, 13, 13), '#F3D9A8', '#A8763E', 1.6) +
-        P('M212 18h36l-8 -16h-20Z', '#D9A066', '#8A5A30', 1.6) +
-        P('M224 22v3M236 22v3M225 30q5 3 10 0', 'none', '#5A3A22', 1.6) +
-        P('M206 54l-8 8M254 54l8 8', 'none', '#D9C27A', 2.4)
-    );
-}
-const GARDEN_BOX = [-2, 0, 266, 118];
-
 function drawCoop() {
     let o = P('M70 194v-130', 'none', '#8A5A30', 6) + P('M70 81h68', 'none', '#8A5A30', 3) + P('M34 34h72v34h-72Z', '#FFF3E0', '#A8763E', 2) + P('M28 36l42 -32l42 32Z', '#4E7AB8', '#2F5288', 2);
     [50, 70, 90].forEach((x) => (o += P(`M${x - 6} 60v-6a6 6 0 0 1 12 0v6Z`, '#5A3A22')));
@@ -224,61 +186,57 @@ function yOn(pts, x) {
     return pts[pts.length - 1][1];
 }
 
-/** Khung ảo của cảnh; `vh` cao hơn mức gốc thì phần giữa giãn ra, các khu dưới cùng bám đáy. */
-function makePlan(W, vhWant, wide) {
-    const vw = wide ? 1200 : 400;
-    const base = wide ? 780 : 960;
-    const vh = Math.max(base, Math.round(vhWant));
-    const ex = vh - base;
-    const p = { wide, vw, vh, ex, s: W / vw };
-    if (wide) {
-        Object.assign(p, {
-            fence: 112,
-            hill: [0, 0, 1],
-            beds: [880, 150, 1],
-            plaza: [640, 330 + ex * 0.3, 1],
-            koi: [40, 596 + ex, 1],
-            garden: [800, 606 + ex, 1],
-            coop: [1050, 566 + ex, 1],
-            river: { segs: [[0, 520], [160, 490, 300, 560, 460, 535], [620, 510, 760, 470, 920, 500], [1040, 522, 1120, 500, 1200, 488]], dy: ex * 0.6, hw: 46, ww: 37 },
-            bridgeX: [300, 880],
-            deck: 26,
-            lanterns: [[430, 420, 0.3], [500, 440, 0.3], [780, 430, 0.3], [850, 410, 0.3], [420, 616, 0.8], [560, 626, 0.8], [700, 616, 0.8]],
-            lk: 1,
-            decor: [['cay', 452, 160, 1.7, 0, 0], ['cay', 818, 150, 1.6, 2, 0], ['huongduong', 404, 298, 1.2, 0, 0.3], ['huongduong', 852, 372, 1.1, 0, 0.3], ['nam', 300, 466, 1, 0, 0.6], ['buihoa', 560, 468, 1.4, 0, 0.6], ['buihoa', 740, 462, 1.4, 2, 0.6], ['co', 120, 330, 1, 0, 0.3], ['co', 1010, 432, 1, 0, 0.3], ['huongduong', 760, 748, 1.1, 0, 1], ['buihoa', 420, 760, 1.2, 1, 1], ['co', 600, 750, 1, 0, 1]],
-            sun: [1090, 50, 30],
-            clouds: [[180, 40], [520, 30], [800, 56]],
-            banner: [490, 4, 300, 36, 19],
-            string: { d: 'M0 50Q150 80 300 50Q450 80 600 50Q750 80 900 50Q1050 80 1200 50', xs: [75, 225, 375, 525, 675, 825, 975, 1125], y: 50, dip: 30, period: 300 },
-            fly: [[1010, 230, 110, 46], [640, 250, 130, 50], [190, 210, 90, 40]],
-            jump: 1010,
-        });
-    } else {
-        Object.assign(p, {
-            fence: 92,
-            hill: [-6, 36, 0.62],
-            beds: [244, 112, 0.54],
-            plaza: [200, 330 + ex * 0.3, 0.78],
-            koi: [4, vh - 190, 0.6],
-            garden: [212, vh - 262, 0.66],
-            coop: [318, vh - 152, 0.58],
-            river: { segs: [[0, 516], [90, 496, 150, 550, 220, 532], [290, 514, 340, 504, 400, 512]], dy: ex * 0.6, hw: 40, ww: 32 },
-            bridgeX: [208],
-            deck: 22,
-            lanterns: [[40, 330, 0.3], [362, 336, 0.3], [70, 620, 0.8], [330, 626, 0.8]],
-            lk: 0.8,
-            decor: [['huongduong', 26, 262, 1, 0, 0.3], ['buihoa', 376, 250, 1, 2, 0.3], ['nam', 40, 470, 0.9, 0, 0.6], ['co', 360, 468, 0.9, 0, 0.6], ['huongduong', 380, 650, 0.95, 0, 0.8], ['buihoa', 120, 652, 1, 1, 0.8], ['co', 250, 720, 0.9, 0, 1]],
-            sun: [352, 38, 22],
-            clouds: [[60, 30], [200, 44]],
-            banner: [80, 6, 240, 30, 16],
-            string: { d: 'M0 42Q100 64 200 42Q300 64 400 42', xs: [50, 150, 250, 350], y: 42, dip: 22, period: 200 },
-            fly: [[318, 150, 60, 34], [200, 300, 80, 36]],
-            jump: 96,
-        });
-    }
+/** Chiều cao gốc của khung ảo (rộng 1200). */
+export const BASE_VH = 650;
+/** Đông thú được cao thêm tối đa bao nhiêu (tỉ lệ BASE_VH). */
+export const MAX_GROW = 0.1;
+/** Cá koi dưới sông: [x bắt đầu, x kết thúc, lệch khỏi giữa dòng, màu, chấm đỏ, giây một vòng]. */
+const KOI = [
+    [40, 420, -9, '#FF8A3C', false, 46],
+    [500, 860, 8, '#FFFFFF', true, 58],
+    [930, 1180, -5, '#F2556A', false, 40],
+];
+/**
+ * Chỗ đặt sẵn (khung ảo, điểm giữa đáy), thử theo thứ tự. Các khoảng cỏ đủ rộng: dưới đồi bên trái (~200, 410), dưới luống hoa
+ * bên phải (~1040, 396), trên quảng trường (460–820, ~212), dải cỏ dưới sông bên trái (~200, 646) và giữa đèn lồng với cầu (~824, 648).
+ */
+const SPOTS = {
+    nest: [[824, 648], [560, 214], [200, 410], [204, 648], [1040, 398], [760, 212]],
+    slide: [[196, 410], [640, 214], [1040, 398]],
+    water: [[1040, 396], [204, 646], [560, 212]],
+    food: [[210, 646], [824, 646], [1040, 396]],
+    ball: [[760, 212], [960, 644], [196, 408]],
+};
+
+/** Khung ảo của cảnh; `vh` cao hơn BASE_VH thì phần giữa giãn ra, dải cỏ dưới sông bám đáy. */
+function makePlan(W, vhWant) {
+    const vw = 1200;
+    const vh = Math.max(BASE_VH, Math.min(Math.round(BASE_VH * (1 + MAX_GROW)), Math.round(vhWant)));
+    const ex = vh - BASE_VH;
+    const p = { vw, vh, ex, s: W / vw };
+    Object.assign(p, {
+        fence: 80,
+        hill: [0, -16, 1],
+        beds: [880, 134, 1],
+        plaza: [640, 300 + ex * 0.3, 1],
+        coop: [1074, 536 + ex, 0.58],
+        river: { segs: [[0, 480], [160, 450, 300, 520, 460, 495], [620, 470, 760, 430, 920, 460], [1040, 482, 1120, 460, 1200, 448]], dy: ex * 0.6, hw: 46, ww: 37 },
+        bridgeX: [300, 880],
+        deck: 26,
+        lanterns: [[430, 392, 0.3], [500, 412, 0.3], [780, 402, 0.3], [850, 382, 0.3], [420, 620, 1], [560, 624, 1], [700, 618, 1]],
+        lk: 1,
+        decor: [['cay', 452, 146, 1.7, 0, 0], ['cay', 818, 136, 1.6, 2, 0], ['huongduong', 404, 280, 1.2, 0, 0.3], ['huongduong', 852, 348, 1.1, 0, 0.3], ['nam', 330, 410, 1, 0, 0.6], ['buihoa', 560, 412, 1.3, 0, 0.6], ['buihoa', 730, 400, 1.3, 2, 0.6], ['co', 120, 300, 1, 0, 0.3], ['co', 1010, 396, 1, 0, 0.3], ['buihoa', 300, 642, 1, 1, 1], ['co', 980, 640, 0.9, 0, 1]],
+        sun: [1090, 40, 26],
+        clouds: [[180, 26], [520, 18], [800, 36]],
+        banner: [490, 4, 300, 34, 18],
+        string: { d: 'M0 40Q150 62 300 40Q450 62 600 40Q750 62 900 40Q1050 62 1200 40', xs: [75, 225, 375, 525, 675, 825, 975, 1125], y: 40, dip: 22, period: 300 },
+        fly: [[1010, 214, 110, 46], [640, 226, 130, 50], [190, 196, 90, 40]],
+        jump: 1010,
+    });
     p.river.pts = riverPts(p.river.segs, p.river.dy);
     p.lanterns = p.lanterns.map(([x, y, f]) => [x, y + ex * f]);
     p.decor = p.decor.map(([kind, x, y, k, tint, f]) => ({ kind, x, y: y + ex * f, k, tint }));
+    p.spots = Object.fromEntries(Object.entries(SPOTS).map(([k, list]) => [k, list.map(([x, y]) => [x, y + (y > 560 ? ex : ex * 0.3)])]));
     p.bridges = p.bridgeX.map((x) => {
         const cy = yOn(p.river.pts, x);
         return { x, y0: cy - p.river.hw - 10, y1: cy + p.river.hw + 10 };
@@ -292,9 +250,6 @@ function makePlan(W, vhWant, wide) {
         { e: [pz[0] + PLAZA.basin[0] * pz[2], pz[1] + PLAZA.basin[1] * pz[2], PLAZA.basin[2] * pz[2], PLAZA.basin[3] * pz[2]], walk: true },
         ...PLAZA.benches.map((r) => ({ r: at(pz, r), walk: true })),
         { e: [pz[0], pz[1], PLAZA.ring[0] * pz[2] + 4, PLAZA.ring[1] * pz[2] + 4] }, // không đặt đồ chơi trên quảng trường
-        { e: [p.koi[0] + KOI.pond[0] * p.koi[2], p.koi[1] + KOI.pond[1] * p.koi[2], KOI.pond[2] * p.koi[2], KOI.pond[3] * p.koi[2]], walk: true },
-        { r: at(p.koi, KOI.box) },
-        { r: at(p.garden, GARDEN_BOX), walk: true },
         { r: at(p.coop, COOP_BOX), walk: true },
         { r: at(p.hill, HILL.box) },
         ...p.bridges.map((b) => ({ r: [b.x - p.deck - 14, b.y0 - 12, b.x + p.deck + 14, b.y1 + 6] })),
@@ -307,37 +262,69 @@ const inRect = (x, y, [x0, y0, x1, y1], m = 0) => x > x0 - m && x < x1 + m && y 
 const inEll = (x, y, [cx, cy, rx, ry], m = 0) => ((x - cx) / (rx + m)) ** 2 + ((y - cy) / (ry + m)) ** 2 < 1;
 const rectHitsEll = (x0, y0, x1, y1, e) => inEll(Math.min(Math.max(e[0], x0), x1), Math.min(Math.max(e[1], y0), y1), e);
 
-/** Vị trí đồ chơi / ổ trứng (px): chỗ trống gần điểm mong muốn nhất; không có chỗ thì trả null (chuồng phải cao thêm). */
+/**
+ * Vị trí đồ chơi / ổ trứng (px). Mỗi món thử các chỗ đặt sẵn, rồi chỗ trống gần chỗ đặt sẵn nhất. Ổ trứng có thể có nhiều cỡ
+ * (`alts`: xếp sát hơn, trứng nhỏ hơn): cỡ đầu không có chỗ thì thử cỡ sau, rồi cho nằm cả trên sườn đồi, quảng trường; hết cách
+ * thì đặt ở chỗ đặt sẵn (`forced`, có thể đè món khác: ZooScene thấy vậy thì chia trứng ra ổ nhỏ 1 trứng rồi xếp lại).
+ * Đồ chơi không có chỗ thì bỏ. Không bao giờ làm khung cao thêm.
+ */
 function placeItems(p, items, W, H) {
     const s = p.s;
     const top = p.fence * s + 4;
     const placed = {};
     const taken = [];
-    for (const it of items) {
-        const [ax, ay] = it.anchor;
+    const find = (it, w, h, soft = false) => {
+        const yMin = Math.max(top, it.minY ?? 0);
+        const spots = (p.spots[it.spot ?? it.key] ?? [[600, 500]]).map(([x, y]) => [x * s, y * s]);
+        const fits = (x, y) => x >= 6 && x + w <= W - 6 && y >= yMin && y + h <= H - 2 && freeRect(p, x, y, w, h, taken, 6, soft);
+        for (const [ax, ay] of spots) {
+            const x = Math.round(ax - w / 2);
+            const y = Math.round(ay - h);
+            if (fits(x, y)) return { x, y, w, h };
+        }
         let best = null;
         let bestD = Infinity;
-        const yMin = Math.max(top, it.minY ?? 0);
-        for (let y = yMin; y + it.h <= H - 4; y += 8) {
-            for (let x = 8; x + it.w <= W - 8; x += 8) {
-                const d = Math.hypot(x + it.w / 2 - ax * W, (y + it.h - ay * H) * 1.2);
-                if (d >= bestD || !freeRect(p, x, y, it.w, it.h, taken)) continue;
-                best = { x, y, w: it.w, h: it.h };
+        for (let y = yMin; y + h <= H - 2; y += 6) {
+            for (let x = 6; x + w <= W - 6; x += 6) {
+                const d = Math.min(...spots.map(([ax, ay]) => Math.hypot(x + w / 2 - ax, (y + h - ay) * 1.2)));
+                if (d >= bestD || !fits(x, y)) continue;
+                best = { x, y, w, h };
                 bestD = d;
             }
         }
-        if (!best) return null;
-        placed[it.key] = best;
-        taken.push([best.x - 10, best.y - 10, best.x + best.w + 10, best.y + best.h + 10]);
+        return best;
+    };
+    for (const it of items) {
+        let r = null;
+        const alts = it.alts ?? [{ w: it.w, h: it.h }];
+        for (let i = 0; i < alts.length && !r; i++) {
+            r = find(it, alts[i].w, alts[i].h);
+            if (r) r.alt = i;
+        }
+        if (!r && it.spot === 'nest') {
+            const a = alts[alts.length - 1];
+            r = find(it, a.w, a.h, true);
+            if (r) r.alt = alts.length - 1;
+        }
+        if (!r && it.spot === 'nest') {
+            const a = alts[alts.length - 1];
+            const [ax, ay] = p.spots.nest[(it.n ?? 0) % p.spots.nest.length];
+            r = { x: Math.round(clampN(ax * s - a.w / 2, 6, W - a.w - 6)), y: Math.round(clampN(ay * s - a.h, top, H - a.h - 2)), w: a.w, h: a.h, alt: alts.length - 1, forced: true };
+        }
+        if (!r) continue;
+        placed[it.key] = r;
+        taken.push([r.x - 10, r.y - 10, r.x + r.w + 10, r.y + r.h + 10]);
     }
     return placed;
 }
+const clampN = (v, a, b) => Math.min(Math.max(v, a), Math.max(a, b));
 /** Hình chữ nhật (px) không đè vật cản, sông, món đã đặt. */
-function freeRect(p, x, y, w, h, taken = [], m = 6) {
+function freeRect(p, x, y, w, h, taken = [], m = 6, soft = false) {
     const s = p.s;
     const [x0, y0, x1, y1] = [(x - m) / s, (y - m) / s, (x + w + m) / s, (y + h + m) / s];
     if (taken.some((r) => x - m < r[2] && x + w + m > r[0] && y - m < r[3] && y + h + m > r[1])) return false;
     for (const b of p.blocks) {
+        if (soft && !b.walk) continue; // `soft`: được nằm trên sườn đồi, quảng trường, cạnh đèn lồng (chỉ tránh nhà, luống hoa, đài nước, ghế, chuồng)
         if (b.r ? x0 < b.r[2] && x1 > b.r[0] && y0 < b.r[3] && y1 > b.r[1] : rectHitsEll(x0, y0, x1, y1, b.e)) return false;
     }
     const hw = p.river.hw + 6;
@@ -360,7 +347,7 @@ function staticLayers(p, look, placed) {
     o += `<rect width="${vw}" height="${fence}" fill="url(#zl-sky)"/>`;
     const [sx, sy, sr] = p.sun;
     if (night) {
-        for (let i = 0; i < (p.wide ? 40 : 16); i++) o += P(E(R() * vw, R() * (fence - 24), 1.2, 1.2), '#FFFFFF', 'none', 0, 0.5 + R() * 0.5);
+        for (let i = 0; i < 40; i++) o += P(E(R() * vw, R() * (fence - 24), 1.2, 1.2), '#FFFFFF', 'none', 0, 0.5 + R() * 0.5);
         if (look.fest === 'trungthu') o += P(E(sx - sr * 2, sy + 4, sr * 1.8, sr * 1.8), '#FFF0B8') + P(E(sx - sr * 2.4, sy, sr * 0.4, sr * 0.3), '#F2DE96', 'none', 0, 0.7);
         else o += P(E(sx, sy, sr * 0.9, sr * 0.9), '#FFF4C8') + P(E(sx + sr * 0.4, sy - sr * 0.27, sr * 0.8, sr * 0.8), C.sky[0]);
     } else {
@@ -381,8 +368,8 @@ function staticLayers(p, look, placed) {
     }
     // Cỏ, hàng rào sau
     o += `<rect y="${fence - 16}" width="${vw}" height="${vh - fence + 16}" fill="${C.grass}"/>`;
-    o += P(E(vw * 0.25, fence + 150, vw * 0.2, 60), '#FFFFFF', 'none', 0, 0.07) + P(E(vw * 0.72, vh * 0.7, vw * 0.22, 70), '#FFFFFF', 'none', 0, 0.06);
-    for (let i = 0; i < (p.wide ? 80 : 40); i++) {
+    o += P(E(vw * 0.25, fence + 130, vw * 0.2, 56), '#FFFFFF', 'none', 0, 0.07) + P(E(vw * 0.72, vh * 0.72, vw * 0.22, 60), '#FFFFFF', 'none', 0, 0.06);
+    for (let i = 0; i < 70; i++) {
         const x = f1(R() * vw);
         const y = f1(fence + 8 + R() * (vh - fence - 12));
         o += P(`M${x} ${y}l2 -6l2 6M${f1(x + 5)} ${y}l1.6 -5l1.6 5`, 'none', C.grass2, 1.4, 0.8);
@@ -396,8 +383,6 @@ function staticLayers(p, look, placed) {
     o += put(p.plaza, drawPlaza(C, look.fest === 'tet'));
     const rd = `M${p.river.pts.map(([x, y]) => `${f1(x)} ${f1(y)}`).join('L')}`;
     o += P(rd, 'none', C.bank, p.river.hw * 2) + P(rd, 'none', 'url(#zl-water)', p.river.ww * 2) + P(rd, 'none', '#FFFFFF', 2, 0.35, ' stroke-dasharray="10 26"');
-    o += put(p.koi, drawKoi(C));
-    o += put(p.garden, drawGarden(C));
     o += put(p.coop, drawCoop());
     // Trang trí đứng yên: bỏ món đè đồ chơi / ổ trứng
     const s = p.s;
@@ -471,11 +456,17 @@ function overlays(p, look, placed, W, H, walk) {
         const drops = [-30, -12, 8, 28, 40].map((dx, i) => P(E(dx, 40 + (i % 2) * 10, 1.8, 2.2), '#FFFFFF', 'none', 0, 0.9)).join('');
         add('zl-drops', x - 50 * k, y - 64 * k, 100 * k, 68 * k, svgOf('-50 0 100 68', drops));
     }
-    // Koi bơi qua lại trong hồ
-    KOI.fish.forEach(([lx, ly, col, d], i) => {
-        const [x, y, k] = mod(p.koi, [lx, ly]);
-        const fish = P('M-14 0C-6 -7 8 -6 14 0C8 6 -6 7 -14 0Z', col, '#00000033', 1) + P('M12 0l8 -6v12Z', col, '#00000033', 1) + (col === '#FFFFFF' ? P(E(-2, -1, 4, 2.6), '#F2556A') : '');
-        add('zl-koi', x - 20 * k, y - 8 * k, 40 * k, 16 * k, svgOf('-20 -8 40 16', fish), { vars: { d: d * k }, dur: 10 + i * 3.4, delay: -i * 4.1 });
+    // Cá koi bơi chậm qua lại dọc sông (đi dưới cầu): 5 điểm theo dòng, quay đầu ở hai đầu
+    const koiFish = (col, dot) => P('M-14 0C-6 -7 8 -6 14 0C8 6 -6 7 -14 0Z', col, '#00000033', 1) + P('M12 0l8 -6v12Z', col, '#00000033', 1) + (dot ? P(E(-2, -1, 4, 2.6), '#F2556A') : '');
+    KOI.forEach(([a, b, dy, col, dot, dur], i) => {
+        const k = 1.15 * s;
+        const vars = {};
+        for (let j = 0; j < 5; j++) {
+            const vx = a + ((b - a) * j) / 4;
+            vars[`x${j}`] = vx * s - 20 * k;
+            vars[`y${j}`] = (yOn(p.river.pts, vx) + dy) * s - 8 * k;
+        }
+        add('zl-koi', 0, 0, 40 * k, 16 * k, svgOf('-20 -8 40 16', koiFish(col, dot)), { vars, dur, delay: -i * 13.7 });
     });
     // Thuyền giấy trôi dọc sông (đi dưới cầu), cá thỉnh thoảng nhảy lên
     {
@@ -487,10 +478,10 @@ function overlays(p, look, placed, W, H, walk) {
             vars[`y${i}`] = (yOn(p.river.pts, Math.min(p.vw, Math.max(0, vx))) - 14) * s;
         }
         const boat = P('M2 14l26 0l-6 8h-14Z', '#FFFFFF', '#9AB6C8', 1.2) + P('M15 14v-14l10 12Z', '#FFF3E0', '#9AB6C8', 1);
-        add('zl-boat', 0, 0, bw, 24 * s, svgOf('0 -2 30 26', boat), { vars, dur: p.wide ? 80 : 55, delay: -R() * 40 });
+        add('zl-boat', 0, 0, bw, 24 * s, svgOf('0 -2 30 26', boat), { vars, dur: 80, delay: -R() * 40 });
         const jx = p.jump * s;
         const jy = yOn(p.river.pts, p.jump) * s;
-        const fish = G('rotate(-30 20 20)', shapes(decorArt('ca', { tint: 0 })));
+        const fish = G('translate(20 20) rotate(150) scale(1.2)', koiFish('#FF8A3C', false));
         const jd = -R() * 11; // cá nhảy và vòng nước cùng nhịp
         add('zl-jump', jx - 16 * s, jy - 30 * s, 32 * s, 32 * s, svgOf('0 0 40 40', fish), { dur: 11, delay: jd });
         add('zl-splash', jx - 20 * s, jy - 6 * s, 40 * s, 12 * s, svgOf('-20 -6 40 12', P(E(0, 0, 16, 4), 'none', '#FFFFFF', 1.6, 0.8)), { dur: 11, delay: jd });
@@ -501,7 +492,7 @@ function overlays(p, look, placed, W, H, walk) {
             const g = 70 * s * p.lk;
             add('zl-glow', lx * s - g / 2, (ly - 44 * p.lk) * s - g / 2, g, g, '', { z: 1960, dur: 3 + R() * 2, delay: -R() * 3 });
         });
-        for (let i = 0; i < (p.wide ? 12 : 7); i++) {
+        for (let i = 0; i < 12; i++) {
             const x = 20 + R() * (W - 40);
             const y = p.fence * s + 30 + R() * (H - p.fence * s - 50);
             const vars = {};
@@ -513,7 +504,7 @@ function overlays(p, look, placed, W, H, walk) {
     }
     // Tết: cánh đào rơi
     if (look.fest === 'tet') {
-        for (let i = 0; i < (p.wide ? 12 : 7); i++) {
+        for (let i = 0; i < 12; i++) {
             const x = R() * W;
             const petal = P('M0 5q5 -6 10 0q-5 6 -10 0Z', '#F7A6BC', '#D9668A', 0.6);
             add('zl-petal', x, 0, 12, 10, svgOf('0 0 10 10', petal), { z: 1965, vars: { fx: (R() - 0.5) * 120, fy: H - 10, gy: p.fence * s + R() * (H - p.fence * s - 20) }, dur: 10 + R() * 8, delay: -R() * 16 });
@@ -531,7 +522,8 @@ function decorMovers(p, look, placed, W, H, walk) {
     const R = rng(2512);
     const between = (a, b) => a + R() * (b - a);
     const px = (n) => `${Math.round(n)}px`;
-    const S = p.wide ? { chick: 32, bird: 30, fly: 28, snail: 28 } : { chick: 26, bird: 24, fly: 22, snail: 22 };
+    const k = clampN(s / 0.9, 0.75, 1.1); // cỡ theo khung, điện thoại nhỏ hơn
+    const S = { chick: 32 * k, bird: 30 * k, fly: 28 * k, snail: 28 * k };
     const free = (x, y, sz) => !walk.blocked(x, y) && !Object.values(placed).some((r) => x + sz / 2 > r.x - 4 && x - sz / 2 < r.x + r.w + 4 && y > r.y - 4 && y - sz < r.y + r.h + 4);
     const corner = (x, y, sz) => [px(x - sz / 2), px(y - sz)];
     const movers = [];
@@ -555,7 +547,7 @@ function decorMovers(p, look, placed, W, H, walk) {
         mover('buom', sz, vars, between(16, 24), { tint: i % 3 });
     });
     // Chim sẻ bay vào đáp xuống bãi cỏ, mổ, bay đi
-    for (let i = 0, tries = 0; i < (p.wide ? 2 : 1) && tries < 60; tries++) {
+    for (let i = 0, tries = 0; i < 2 && tries < 60; tries++) {
         const sz = S.bird;
         const x = W * between(0.15, 0.85);
         const y = between(p.fence * s + 60, H - 20);
@@ -566,30 +558,26 @@ function decorMovers(p, look, placed, W, H, walk) {
         mover('chim', sz, { x0, y0, x1, y1, x2, y2 }, between(24, 34), { tint: i, rest: [x1, y1] });
         i++;
     }
-    // Gà con đi lại trước vườn rau
-    {
-        const [gx, gy, gk] = p.garden;
-        for (let i = 0, tries = 0; i < (p.wide ? 2 : 1) && tries < 40; tries++) {
-            const sz = S.chick;
-            const y = (gy + 124 * gk) * s + between(10, 30);
-            const a = (gx + between(0, 60) * gk) * s;
-            const b = a + between(70, 130) * gk * s;
-            const m = (a + b) / 2 + between(-10, 10);
-            const ys = [y, y + between(-6, 6), y + between(-6, 6)];
-            if (b > W - sz || ys[0] > H - 6 || ![a, b, m].every((x, k) => free(x, ys[k], sz))) continue;
-            const vars = {};
-            [a, b, m].forEach((x, k) => ([vars[`x${k}`], vars[`y${k}`]] = corner(x, ys[k], sz)));
-            mover('ga', sz, vars, between(26, 36));
-            i++;
-        }
+    // Gà con đi lại trên dải cỏ dưới sông (gần chuồng bồ câu)
+    for (let i = 0, tries = 0; i < 2 && tries < 60; tries++) {
+        const sz = S.chick;
+        const y = (p.vh - between(10, 22)) * s;
+        const a = between(760, 1010) * s;
+        const b = a + between(50, 110) * s;
+        const m = (a + b) / 2 + between(-10, 10);
+        const ys = [y, y + between(-4, 4), y + between(-4, 4)];
+        if (b > W - sz || ![a, b, m].every((x, j) => free(x, ys[j], sz))) continue;
+        const vars = {};
+        [a, b, m].forEach((x, j) => ([vars[`x${j}`], vars[`y${j}`]] = corner(x, ys[j], sz)));
+        mover('ga', sz, vars, between(26, 36));
+        i++;
     }
-    // Ốc sên bò chậm cạnh đá bước của hồ koi (màn rộng)
-    if (p.wide) {
-        const [kx, ky, kk] = p.koi;
+    // Ốc sên bò chậm trên dải cỏ dưới sông, bên trái
+    {
         const sz = S.snail;
-        const x0 = (kx + KOI.stones[0] * kk + 24) * s;
-        const y = (ky + KOI.stones[1] * kk + 22) * s;
-        if (y < H - 4 && free(x0, y, sz) && free(x0 + 70 * s, y, sz)) {
+        const x0 = 60 * s;
+        const y = (p.vh - 8) * s;
+        if (free(x0, y, sz) && free(x0 + 70 * s, y, sz)) {
             const [a, b] = corner(x0, y, sz);
             const [c] = corner(x0 + 70 * s, y, sz);
             mover('oc', sz, { x0: a, y0: b, x1: c }, 140);
@@ -673,41 +661,28 @@ function walker(p, W, H) {
         const r = 0.62 + rnd() * 0.3;
         return { x: (cx + Math.cos(a) * PLAZA.ring[0] * k * r) * s, y: (cy + Math.sin(a) * PLAZA.ring[1] * k * r) * s };
     }
-    return { top, blocked, side, route, nearFountain };
+    /** Diện tích (px²) chỗ đứng được còn trống, trừ các món đã đặt (lấy mẫu mỗi 10px). */
+    function freeArea(placed) {
+        const rs = Object.values(placed);
+        let n = 0;
+        for (let y = top + 5; y < H; y += 10) for (let x = 5; x < W; x += 10) if (!blocked(x, y) && !rs.some((r) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h)) n++;
+        return n * 100;
+    }
+    return { top, blocked, side, route, nearFountain, freeArea };
 }
 
 /**
- * Dựng cảnh cho chuồng rộng W px, cao ít nhất minH px. `items`: đồ chơi + ổ trứng cần chỗ ({ key, w, h, minY }, px).
- * Không đủ chỗ thì chuồng cao thêm. Trả về chiều cao, vị trí các món, lớp tĩnh, lớp chạy, thú nhỏ và hàm đi lại.
+ * Dựng cảnh rộng W px, khung ảo cao `vh` (BASE_VH tới BASE_VH × 1,1). `items`: đồ chơi + ổ trứng cần chỗ
+ * ({ key, w, h, minY, alts }, px). Trả về chiều cao, vị trí các món, lớp tĩnh, lớp chạy, thú nhỏ, hàm đi lại và diện tích cỏ còn trống.
+ * `draw: false`: chỉ tính chỗ (để thử cỡ khác), không vẽ.
  */
-export function buildLand({ W, minH, wide, items, look }) {
-    const vw = wide ? 1200 : 400;
-    const anchors = wide
-        ? { slide: [0.4, 0], water: [0.08, 0.5], food: [0.86, 0.56], ball: [0.44, 0.86], nest: [0.56, 0.97] }
-        : { slide: [0.82, 0.5], water: [0.1, 0.5], food: [0.86, 0.66], ball: [0.4, 0.68], nest: [0.5, 0.97] };
-    let vh = (minH * vw) / W;
-    for (let tries = 0; tries < 16; tries++) {
-        const p = makePlan(W, vh, wide);
-        const H = Math.round(p.vh * p.s);
-        const placed = placeItems(
-            p,
-            items.map((it) => ({ ...it, anchor: anchors[it.key] ?? [0.5, 0.5] })),
-            W,
-            H,
-        );
-        if (placed) {
-            const walk = walker(p, W, H);
-            const { base, top } = staticLayers(p, look, placed);
-            return { H, plan: p, placed, base, top, walk, overlays: overlays(p, look, placed, W, H, walk), movers: decorMovers(p, look, placed, W, H, walk) };
-        }
-        vh = p.vh + (wide ? 50 : 70);
-    }
-    // Không xếp được (rất hiếm): bỏ đồ chơi, giữ ổ trứng ở giữa
-    const p = makePlan(W, vh, wide);
+export function buildLand({ W, vh = BASE_VH, items, look, draw = true }) {
+    const p = makePlan(W, vh);
     const H = Math.round(p.vh * p.s);
+    const placed = placeItems(p, items, W, H);
     const walk = walker(p, W, H);
-    const nest = items.find((it) => it.key === 'nest');
-    const placed = nest ? { nest: { x: (W - nest.w) / 2, y: H - nest.h - 8, w: nest.w, h: nest.h } } : {};
+    const free = walk.freeArea(placed);
+    if (!draw) return { H, plan: p, placed, walk, free };
     const { base, top } = staticLayers(p, look, placed);
-    return { H, plan: p, placed, base, top, walk, overlays: overlays(p, look, placed, W, H, walk), movers: decorMovers(p, look, placed, W, H, walk) };
+    return { H, plan: p, placed, base, top, walk, free, overlays: overlays(p, look, placed, W, H, walk), movers: decorMovers(p, look, placed, W, H, walk) };
 }
