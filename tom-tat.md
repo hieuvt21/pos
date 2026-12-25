@@ -146,9 +146,7 @@ Attendance (Chấm công) -> chỉ Core (Setting, StaffDirectory, Notifier, Xlsx
 Tasks (Giao việc) -> Sales (`SaleService::brief`), Customers
 ```
 
-**Đã xong, đã deploy lên cả 2 web:** Core, Catalog (gồm Sản phẩm ghép), Customers, Inventory, ServiceCatalog (dịch vụ, combo, liệu trình), Packages, Sales, Appointments, Reports (trang Cửa hàng), Attendance, Portal.
-
-**Xong trên nhánh `giao-viec`, chờ Ngọc duyệt để merge vào `main`:** Tasks (Giao việc, `docs/modules/tasks.md`).
+**Đã xong, đã deploy lên cả 2 web:** Core, Catalog (gồm Sản phẩm ghép), Customers, Inventory, ServiceCatalog (dịch vụ, combo, liệu trình), Packages, Sales, Appointments, Reports (trang Cửa hàng), Attendance, Portal, Tasks (Giao việc, deploy 25/12/2026).
 
 **Chưa làm, theo thứ tự dự kiến:** Purchasing, Ca làm việc, Báo cáo chi tiết (xuất Excel), tự sao lưu theo lịch, nhật ký hoạt động (`activitylog` đã cài, chưa dùng).
 
