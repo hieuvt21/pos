@@ -145,7 +145,7 @@ const treeNote = computed(() => {
                             :aria-label="frameText ? `Chạm để chào ${p.pet_name}. ${frameText}` : `Chạm để chào ${p.pet_name}`"
                             @click="poke"
                         >
-                            <PetArt :species="p.species" :stage="p.stage" :mood="p.mood" :size="148" :jump="jumping" decorative />
+                            <PetArt :species="p.species" :stage="p.stage" :mood="p.mood" :size="148" :jump="jumping" :balloons="!!p.birthday && p.mood !== 'chet'" balloonsFit decorative />
                             <span v-for="(f, i) in floats" :key="i" class="pc-float" :class="f.cls" aria-hidden="true">{{ f.text }}</span>
                         </button>
                         <div class="pc-info">
@@ -166,6 +166,7 @@ const treeNote = computed(() => {
                         </div>
                     </div>
 
+                    <p v-if="p.birthday" class="pc-bday"><i class="pi pi-gift" aria-hidden="true" /> Chúc mừng sinh nhật!</p>
                     <p class="pc-say" role="status">{{ p.say }}</p>
 
                     <div v-if="p.pick" class="pc-choose">

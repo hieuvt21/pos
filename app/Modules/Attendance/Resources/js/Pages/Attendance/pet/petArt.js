@@ -420,3 +420,33 @@ export function petArt(props) {
     over: over
   };
 }
+
+/**
+ * Hai quả bóng bay sinh nhật (25/12/2026, #163) trong khung 120×120, vẽ sau thân thú; phần bóng nằm trên mép khung (y âm) nên svg cần overflow visible.
+ * Thu nhỏ theo giai đoạn giống thân thú (quanh điểm chân 60, 104) để dây luôn buộc vào thân; trứng (giai đoạn 0) thì dây buộc xuống tổ.
+ * `fit` (thẻ thú trang Chấm công): bóng thu nhỏ quanh chỗ buộc dây để đỉnh bóng không vượt quá mép trên khung (y ≥ -4), không đè thẻ phía trên.
+ * Trả về { shapes, origin }: origin là chỗ buộc dây (tâm đung đưa).
+ */
+export function balloonShapes(stage, fit) {
+  var egg = stage === 0;
+  var s = [1, 0.64, 0.82, 1][stage] || 1;
+  var oy = egg ? 100 : 50;
+  var tx = 60 + 17 * s, ty = 104 - (104 - oy) * s; // chỗ buộc dây sau khi thu theo giai đoạn
+  var top = 104 - 146 * s; // đỉnh bóng sau khi thu theo giai đoạn
+  var k = fit && top < -4 ? (ty + 4) / (ty - top) : 1;
+  var tf = s === 1 ? '' : 'translate(' + (60 - 60 * s).toFixed(2) + ' ' + (104 - 104 * s).toFixed(2) + ') scale(' + s + ')';
+  if (k < 1) tf = 'translate(' + (tx - tx * k).toFixed(2) + ' ' + (ty - ty * k).toFixed(2) + ') scale(' + k.toFixed(3) + ') ' + tf;
+  tf = tf.trim() || undefined;
+  var oval = function (cx, cy, rx, ry) { return 'M' + (cx - rx) + ' ' + cy + 'a' + rx + ' ' + ry + ' 0 1 0 ' + 2 * rx + ' 0a' + rx + ' ' + ry + ' 0 1 0 ' + -2 * rx + ' 0Z'; };
+  var list = [
+    { d: egg ? 'M70 100 Q70 30 66 -14' : 'M70 48 Q70 16 66 -14', f: 'none', k: '#8A8A8A', w: 1.2, o: 1 },
+    { d: oval(66, -28, 11, 14), f: '#FFC83D', k: '#C99A1E', w: 1.6, o: 1 },
+    { d: 'M63 -14h6l-3 4Z', f: '#C99A1E', k: 'none', w: 0, o: 1 },
+    { d: egg ? 'M84 100 Q92 40 96 -6' : 'M84 52 Q92 20 96 -6', f: 'none', k: '#8A8A8A', w: 1.2, o: 1 },
+    { d: oval(96, -22, 13, 16), f: '#FF5C7A', k: '#C23A55', w: 1.6, o: 1 },
+    { d: oval(91, -28, 3.6, 5), f: '#FFF', k: 'none', w: 0, o: 0.6 },
+    { d: 'M93 -6h6l-3 4Z', f: '#C23A55', k: 'none', w: 0, o: 1 }
+  ];
+  list.forEach(function (b) { b.t = tf; });
+  return { shapes: list, origin: tx.toFixed(1) + 'px ' + ty.toFixed(1) + 'px' };
+}

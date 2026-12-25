@@ -79,6 +79,20 @@ final class StaffDirectory
     }
 
     /**
+     * Những người hôm nay sinh nhật (giờ Việt Nam, 29/2 tính là 28/2 năm không nhuận). Không trả ngày sinh.
+     *
+     * @param  array<int>  $ids
+     * @return list<int>
+     */
+    public static function birthdaysToday(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids)));
+
+        return $ids === [] ? [] : User::whereIn('id', $ids)->whereNotNull('birth_date')->get(['id', 'birth_date'])
+            ->filter(fn (User $u) => Birthday::isToday($u->birth_date))->map(fn (User $u) => (int) $u->id)->values()->all();
+    }
+
+    /**
      * Như `profiles` cho ô chọn người thực hiện: người vai trò Kỹ thuật đứng đầu, rồi tới tên.
      *
      * @param  array<int>  $ids

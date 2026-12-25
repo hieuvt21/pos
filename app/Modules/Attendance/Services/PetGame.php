@@ -690,7 +690,8 @@ class PetGame
      *
      * @return array<string, mixed>|null
      */
-    public function card(User $user): ?array
+    /** `$tryBirthday`: quản trị xem thử bóng bay sinh nhật (?sinhnhat=1). */
+    public function card(User $user, bool $tryBirthday = false): ?array
     {
         $s = PetSettings::get();
         if (! $s['enabled'] || ! $this->plays($user)) {
@@ -716,13 +717,14 @@ class PetGame
             'flex' => $m['flex'], // chấm theo ca / theo giờ: ngày không đi làm không bị trừ
             'auto' => $m['auto'], // tắt "Cần chấm công": thú tự lớn mỗi ngày tiệm mở, không ốm, không chết
             'pick' => $this->pickOffer($user->id, $ym, $s), // nhân viên tự chọn thú, tháng này chưa chọn
+            'birthday' => $tryBirthday || StaffDirectory::birthdaysToday([$user->id]) !== [], // chỉ cờ, không gửi ngày sinh
             'tree' => $tree,
             'trees' => PetCatalog::treeOptions(),
         ];
     }
 
-    /** Vườn thú: thú tháng này và cây may mắn của mọi người, bộ sưu tập huy hiệu của mình. */
-    public function garden(User $viewer): array
+    /** Vườn thú: thú tháng này và cây may mắn của mọi người, bộ sưu tập huy hiệu của mình. `$tryBirthday`: quản trị xem thử bóng bay (?sinhnhat=1). */
+    public function garden(User $viewer, bool $tryBirthday = false): array
     {
         $s = PetSettings::get();
         $ym = now()->format('Y-m');
@@ -754,6 +756,10 @@ class PetGame
         // Tên ngắn trên đầu thú / chậu cây (tính trên những người đang hiện)
         $short = self::shortNames(array_column([...$pets, ...$trees], 'name', 'user_id'));
         $pets = array_map(fn ($p) => $p + ['short' => $short[$p['user_id']]], $pets);
+        // Sinh nhật hôm nay (giờ Việt Nam): chỉ gửi cờ, không gửi ngày sinh. Xem thử: thú của mình, không có thì thú đầu tiên
+        $born = array_flip(StaffDirectory::birthdaysToday(array_column($pets, 'user_id')));
+        $try = $tryBirthday && $pets !== [] ? (array_search(true, array_column($pets, 'me'), true) ?: 0) : -1;
+        $pets = array_map(fn ($p, $i) => $p + ['birthday' => isset($born[$p['user_id']]) || $i === $try], $pets, array_keys($pets));
         $trees = array_map(fn ($t) => $t + ['short' => $short[$t['user_id']]], $trees);
 
         // Bộ sưu tập năm nay của người xem

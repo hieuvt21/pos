@@ -10,14 +10,16 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Spatie\Permission\Traits\HasRoles;
 
 /**
  * @property ?string $telegram_chat_id mã chat Telegram riêng (Hồ sơ > Thông báo)
  * @property ?array<string, array<string, bool>> $notify_prefs kênh riêng theo loại thông báo
+ * @property ?Carbon $birth_date ngày sinh (không bắt buộc, chỉ trang Người dùng thấy; nơi khác chỉ dùng cờ sinh nhật)
  */
-#[Fillable(['name', 'username', 'email', 'phone', 'password'])]
-#[Hidden(['password', 'remember_token', 'login_stamp', 'telegram_chat_id', 'notify_prefs'])]
+#[Fillable(['name', 'username', 'email', 'phone', 'password', 'birth_date'])]
+#[Hidden(['password', 'remember_token', 'login_stamp', 'telegram_chat_id', 'notify_prefs', 'birth_date'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -42,6 +44,7 @@ class User extends Authenticatable
             'must_change_password' => 'boolean',
             'temp_password_expires_at' => 'datetime',
             'notify_prefs' => 'array',
+            'birth_date' => 'date:Y-m-d',
         ];
     }
 

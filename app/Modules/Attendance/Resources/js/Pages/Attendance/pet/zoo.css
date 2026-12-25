@@ -94,6 +94,7 @@
 .zs-info-text { display: flex; flex-direction: column; gap: 0.375rem; min-width: 0; }
 .zs-info-title { font-size: 1rem; font-weight: 700; }
 .zs-info-chips { display: flex; flex-wrap: wrap; gap: 0.25rem 0.375rem; }
+.zs-info-bday { display: flex; align-items: center; gap: 0.375rem; margin: 0; color: #c23a55; font-weight: 700; font-size: 0.9375rem; }
 .zs-chip { padding: 0.0625rem 0.5rem; border-radius: 999px; background: #f3efe6; font-size: 0.75rem; font-weight: 700; }
 .zs-chip-frame { border: 2px solid var(--frame); background: #fff; }
 .zs-sheet .p-drawer-content { padding-bottom: 1.25rem; }

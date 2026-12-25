@@ -24,7 +24,7 @@ resources/css/{app.css,ui.css}
 ```
 
 ## Bảng
-- `users`: thêm `username` (unique), `phone` (10 số, unique), `avatar`, `must_change_password`; `email` cho phép rỗng.
+- `users`: thêm `username` (unique), `phone` (10 số, unique), `avatar`, `must_change_password`; `email` cho phép rỗng. `birth_date` (date, không bắt buộc, 25/12/2026, #163): ô "Ngày sinh (không bắt buộc)" ở hộp Thêm / Sửa người dùng (quyền `users.create` / `users.update`); kiểm tra: ngày hợp lệ, trước hôm nay, từ 1900; form không gửi ô này thì giữ nguyên. Ẩn khỏi JSON của model; chỉ trang Người dùng nhận ngày sinh, nơi khác chỉ nhận cờ sinh nhật.
 - `settings` (key, value): `Setting::read/write/json/putJson`, có cache. Khóa dùng: `shop_name`, `theme`, `logo_*`, `store_info`, `finance`, `numbering`.
 - `document_sequences` (type, period, last_number): bộ đếm mã chứng từ.
 - Bảng Spatie (permissions, roles, ...) do `vendor:publish` của gói tạo.
@@ -51,7 +51,7 @@ resources/css/{app.css,ui.css}
 - `NotifyScheduler::maybeRun()` (middleware `RunNotifySchedule`, GET của người đã đăng nhập, tối đa 5 phút / lần, chạy sau khi trả trang), `run($now)`, `lastRun()`. Chạy tay: `php artisan pos:notify`; dịch vụ ngoài: `GET /cron/notify/{khóa 32 ký tự}` (route `notify.cron`, giới hạn 30 lần/phút, sai khóa 404).
 - `NotifyChannels` (`Support/NotifyChannels.php`): `config()`, `route($type)`, `ready($channel)`, `queue(...)` (ghi nhật ký chờ gửi), `deliver($ids)`, `attempt($delivery)`, `sendTo($channel, $title, $body, $url, $config)` (ném `RuntimeException` tiếng Việt), `MAX_ATTEMPTS` = 5. `TelegramBot` (`send` tự đổi sang mã siêu nhóm khi Telegram báo `migrate_to_chat_id`, `me`, `chats` qua `getUpdates`, không cần webhook). `MailSender::send` dựng SMTP tại chỗ bằng `Mail::build` (không sửa .env); test thay bằng `MailSender::$fake`.
 - `WebPush` (`Support/WebPush.php`): Web Push viết tay bằng OpenSSL của PHP (VAPID ES256 + mã hóa aes128gcm RFC 8291), không cần thư viện; `publicKey()`, `send(...)` trả `ok|gone|error`. Trên Windows cần `Support/openssl.cnf` khi tạo khóa EC.
-- `StaffDirectory::idsCan($permission)` (id người có quyền + admin), `StaffDirectory::profiles($ids)` (`{id,name,avatar_url}`, sắp theo tên), `StaffDirectory::performers($ids)` (thêm `technician`, vai trò Kỹ thuật đứng đầu), `technicianIds()`.
+- `StaffDirectory::idsCan($permission)` (id người có quyền + admin), `StaffDirectory::profiles($ids)` (`{id,name,avatar_url}`, sắp theo tên), `StaffDirectory::performers($ids)` (thêm `technician`, vai trò Kỹ thuật đứng đầu), `technicianIds()`, `birthdaysToday($ids)` (id người hôm nay sinh nhật, không trả ngày sinh; dùng `Support\Birthday::isToday`: theo giờ Việt Nam, sinh 29/2 thì năm không nhuận tính là 28/2).
 - `Xlsx::write(..., $sheetName = 'Khách hàng')`: thêm tham số tên sheet (tối đa 31 ký tự, bỏ ký tự cấm).
 - Trait `ManagesIdentity` (chuẩn hóa username/email/phone, ảnh đại diện) cho controller liên quan người dùng.
 
@@ -173,6 +173,7 @@ Dùng chung cho nhân viên (`users`) và khách (`customers`):
 - 24/12/2026 (theo Ngọc, quyết định #143): **thanh bên tự ẩn**: `composables/useAutoHideAside.js` quyết định lúc mở / thu (lớp `is-open` trong `AppShell.vue`), thay `:hover` / `:focus-within`; số thông báo lúc thu gọn là huy hiệu ở góc biểu tượng. Máy tính bảng ngang: chạm logo để mở thanh.
 - 24/12/2026 (theo Ngọc, quyết định #143): thanh bên mở / thu thì các mục **giữ nguyên vị trí dọc**: `.app-group-label` lúc gọn vẫn giữ chiều cao (chữ trong suốt, vẽ vạch kẻ ở giữa), trước đây co còn 1px làm mục cuối lệch tới 73px.
 
+- 25/12/2026 (theo Ngọc, #163): **ngày sinh nhân viên** không bắt buộc (`users.birth_date`, migration `2026_12_25_100001_add_birth_date_to_users_table`), ô Ngày sinh ở trang Người dùng, `StaffDirectory::birthdaysToday`, `Support\Birthday`. Dùng cho bóng bay sinh nhật ở Vườn thú (module Attendance). Test: `tests/Feature/Attendance/PetBirthdayTest.php`.
 ## Loại cửa hàng và công tắc tính năng (18/12/2026, đợt 18)
 Tab **Loại cửa hàng** trong Thiết lập cửa hàng, chỉ vai trò `admin` (Gate `features.manage`, route `PUT /store/features` = `store.features`).
 

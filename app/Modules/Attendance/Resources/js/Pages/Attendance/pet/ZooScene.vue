@@ -844,6 +844,7 @@ const sheetOpen = computed({
                             :species="a.p.species"
                             :stage="a.p.stage"
                             :mood="moodOf(a)"
+                            :balloons="!!a.p.birthday && a.p.mood !== 'chet'"
                             :size="a.art.size"
                             :style="a.art.style"
                             :jump="a.hop"

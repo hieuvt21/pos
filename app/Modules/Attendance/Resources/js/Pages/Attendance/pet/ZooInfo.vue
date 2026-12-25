@@ -35,6 +35,7 @@ const locPct = computed(() => Math.min(100, Math.round(((props.item.loc ?? 0) * 
                         <span class="zs-chip vt-status" :class="`is-${item.mood}`">{{ item.mood_name }}</span>
                         <span v-if="item.frame" class="zs-chip zs-chip-frame" :class="`is-frame-${item.frame.key}`">Khung {{ item.frame.name }}</span>
                     </p>
+                    <p v-if="item.birthday" class="zs-info-bday"><i class="pi pi-gift" aria-hidden="true" /> Hôm nay sinh nhật</p>
                 </div>
             </div>
             <div class="pc-stat">

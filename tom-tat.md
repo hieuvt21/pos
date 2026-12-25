@@ -148,7 +148,7 @@ Tasks (Giao việc) -> Sales (`SaleService::brief`, `SellerJournal`; cài đặt
 
 **Đã xong, đã deploy lên cả 2 web:** Core, Catalog (gồm Sản phẩm ghép), Customers, Inventory, ServiceCatalog (dịch vụ, combo, liệu trình), Packages, Sales, Appointments, Reports (trang Cửa hàng), Attendance, Portal, Tasks (Giao việc, deploy 25/12/2026).
 
-**Push để deploy lên cả 2 web ngày 25/12/2026:** nén ảnh công việc, quản trị viên bấm xóa ảnh cũ; chỉ định nhân viên thực hiện khi bán hàng (mặc định tắt); nhật ký công việc từng nhân viên kèm hóa đơn tự bán, nút cho xem của nhau (mặc định tắt); vai trò mặc định Kỹ thuật. Vườn thú thêm 6 linh vật (18 loài), 4 cây may mắn (14 cây), cây, hoa, ao có cá và thú nhỏ trang trí; cùng ngày sửa lỗi cảnh Vườn thú đè lên menu bên trái, trang trí che thú. Tối 25/12/2026 (đợt 2, #159 – #163): cảnh quan Vườn thú mới (đồi, luống hoa, đài phun nước, sông có cầu, hồ koi, vườn rau, chuồng bồ câu; ngày / đêm theo giờ Việt Nam, Tết, Trung thu, mưa), 24 linh vật, 18 cây.
+**Push để deploy lên cả 2 web ngày 25/12/2026:** nén ảnh công việc, quản trị viên bấm xóa ảnh cũ; chỉ định nhân viên thực hiện khi bán hàng (mặc định tắt); nhật ký công việc từng nhân viên kèm hóa đơn tự bán, nút cho xem của nhau (mặc định tắt); vai trò mặc định Kỹ thuật. Vườn thú thêm 6 linh vật (18 loài), 4 cây may mắn (14 cây), cây, hoa, ao có cá và thú nhỏ trang trí; cùng ngày sửa lỗi cảnh Vườn thú đè lên menu bên trái, trang trí che thú. Tối 25/12/2026 (đợt 2, #159 – #163): cảnh quan Vườn thú mới (đồi, luống hoa, đài phun nước, sông có cầu, hồ koi, vườn rau, chuồng bồ câu; ngày / đêm theo giờ Việt Nam, Tết, Trung thu, mưa), 24 linh vật, 18 cây. Sau đó: bóng bay sinh nhật ở Vườn thú, ô Ngày sinh không bắt buộc ở trang Người dùng (#163, có migration).
 
 **Chưa làm, theo thứ tự dự kiến:** Purchasing, Ca làm việc, Báo cáo chi tiết (xuất Excel), tự sao lưu theo lịch, nhật ký hoạt động (`activitylog` đã cài, chưa dùng).
 
@@ -163,15 +163,13 @@ Nhật ký những việc đã xong: `docs/nhat-ky.md`.
 Còn phải thử (theo ghi chép tới 25/12/2026):
 - Trên 2 web thật (sau lần deploy 25/12/2026): kiểm tra vai trò Kỹ thuật đã có và các vai trò tự tạo còn nguyên quyền.
 - Bán hàng có nhân viên thực hiện trên máy tính bảng thật: nút Thanh toán bám đáy, ô chọn người khi bàn phím mở.
-- Vườn thú trên điện thoại, máy tính bảng thật: cảnh quan mới chạy mượt (cối xay, đài phun nước, thuyền, koi, bướm), không nóng máy khi để lâu; thú qua cầu; đêm, Tết, Trung thu, mưa (thử `?gio=21:00`, `?dip=tet`, `?mua=1`); mở menu thì menu nằm trên cảnh.
+- Vườn thú trên điện thoại, máy tính bảng thật: cảnh quan mới chạy mượt (cối xay, đài phun nước, thuyền, koi, bướm), không nóng máy khi để lâu; thú qua cầu; đêm, Tết, Trung thu, mưa, bóng bay sinh nhật (thử `?gio=21:00`, `?dip=tet`, `?mua=1`, `?sinhnhat=1`); mở menu thì menu nằm trên cảnh.
 - Giao việc trên điện thoại thật: chụp ảnh bằng camera (nhất là iPhone), nút Gọi khách và Chỉ đường, thông báo đẩy và Telegram.
 - Điện thoại, máy tính bảng thật: các màn mới của Bán hàng, thanh bên tự ẩn, trang khách hàng; cài 2 app cạnh nhau trên Android, tên và biểu tượng thông báo, chấm công GPS.
 - Tài khoản thật: bot Telegram (nhóm và riêng), gửi Gmail từ cPanel (host có thể chặn cổng SMTP), sao lưu lên Google Drive.
 - cPanel: cài Cron Jobs cho thông báo theo giờ (mục 12).
 
 Còn mở: bước tải FTP trong workflow dùng `--insecure` (bỏ kiểm tra chứng chỉ), đổi nếu host có chứng chỉ hợp lệ.
-
-Chờ chị Ngọc quyết: bóng bay sinh nhật ở Vườn thú (đề xuất số 8, #163) chưa làm vì hồ sơ nhân viên chưa có ngày sinh; cần chị chọn có thêm ô Ngày sinh cho nhân viên hay không.
 
 ## 11. Làm việc với AI
 

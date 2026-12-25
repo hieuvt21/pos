@@ -125,7 +125,7 @@ class AttendanceController extends Controller
             ] : null,
             'requests' => $tracked ? $this->report->requests($user->id, limit: 10) : [],
             'requestFrom' => now()->subDays(AttendanceService::REQUEST_DAYS)->toDateString(), // nhân viên chỉ xin sửa trong khoảng này
-            'pet' => $this->pet->card($user), // game nuôi thú (null = tắt / không cần chấm công)
+            'pet' => $this->pet->card($user, $request->boolean('sinhnhat') && $user->can('attendance.settings')), // game nuôi thú (null = tắt / không cần chấm công); ?sinhnhat=1: quản trị xem thử bóng bay
             'serverTime' => now()->toIso8601String(),
             'canBoard' => $canBoard,
             'board' => $canBoard ? Inertia::defer(fn () => $this->report->board($date, $user->can('attendance.manage'))) : null,

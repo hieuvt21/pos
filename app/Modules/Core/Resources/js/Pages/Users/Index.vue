@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import Button from 'primevue/button';
 import Column from 'primevue/column';
+import DatePicker from 'primevue/datepicker';
 import DataTable from 'primevue/datatable';
 import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
@@ -24,6 +25,7 @@ import { usePasswordGate } from '@/composables/usePasswordGate';
 import { usePermission } from '@/composables/usePermission';
 import { useUniqueCheck } from '@/composables/useUniqueCheck';
 import { formatPhone } from '@/utils/phone';
+import { parseYmd, toYmd } from '@/utils/date';
 import { roleLabel, roleSeverity } from '@/utils/labels';
 import FieldLabel from '@/Components/FieldLabel.vue';
 
@@ -67,6 +69,7 @@ const form = useForm({
     username: '',
     phone: '',
     email: '',
+    birth: null, // Date; gửi lên là birth_date (Y-m-d), không bắt buộc
     password: '',
     role: null,
     avatar_file: null,
@@ -81,6 +84,14 @@ const phoneCheck = useUniqueCheck('phone', () => form.phone, { ignoreId, origina
 const emailCheck = useUniqueCheck('email', () => form.email, { ignoreId, original: () => editing.value?.email });
 
 // Sửa lại ô nào thì xóa lỗi cũ của ô đó (lỗi từ lần bấm lưu trước)
+// Ngày sinh: trước hôm nay, từ năm 1900 (máy chủ kiểm tra lại)
+const birthMin = new Date(1900, 0, 1);
+const birthMax = (() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return d;
+})();
+watch(() => form.birth, () => form.clearErrors('birth_date'));
 ['username', 'phone', 'email', 'name', 'password', 'role'].forEach((f) =>
     watch(() => form[f], () => form.clearErrors(f)),
 );
@@ -117,6 +128,7 @@ function openEdit(u) {
     form.username = u.username ?? '';
     form.phone = u.phone ?? '';
     form.email = u.email ?? '';
+    form.birth = u.birth_date ? parseYmd(u.birth_date) : null;
     form.password = '';
     form.role = u.role;
     form.avatar_file = null;
@@ -140,7 +152,7 @@ function submit() {
     const target = editing.value;
     const send = () => {
         // Sửa người dùng gửi dạng multipart nên dùng _method=put
-        form.transform((data) => (target ? { ...data, _method: 'put' } : data));
+        form.transform(({ birth, ...data }) => ({ ...data, birth_date: birth ? toYmd(birth) : '', ...(target ? { _method: 'put' } : {}) }));
         form.post(target ? route('users.update', target.id) : route('users.store'), options);
     };
 
@@ -406,6 +418,25 @@ function remove(u) {
                     />
                     <small v-if="form.errors.email" class="field-error">{{ form.errors.email }}</small>
                     <FieldStatus v-else :status="emailCheck.status" :message="emailCheck.message" />
+                </div>
+
+                <div class="field">
+                    <FieldLabel for="u-birth">Ngày sinh (không bắt buộc)
+                        <template #help>Đúng ngày sinh nhật, thú nuôi của người này mang bóng bay ở Vườn thú. Ngày sinh chỉ hiện ở trang này.</template>
+                    </FieldLabel>
+                    <DatePicker
+                        v-model="form.birth"
+                        inputId="u-birth"
+                        dateFormat="dd/mm/yy"
+                        placeholder="dd/mm/yyyy"
+                        :minDate="birthMin"
+                        :maxDate="birthMax"
+                        showIcon
+                        showButtonBar
+                        fluid
+                        :invalid="!!form.errors.birth_date"
+                    />
+                    <small v-if="form.errors.birth_date" class="field-error">{{ form.errors.birth_date }}</small>
                 </div>
 
                 <div class="field">

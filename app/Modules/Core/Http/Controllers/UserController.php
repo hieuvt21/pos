@@ -37,6 +37,7 @@ class UserController extends Controller
                 'username' => $u->username,
                 'phone' => $u->phone,
                 'email' => $u->email,
+                'birth_date' => $u->birth_date?->format('Y-m-d'), // chỉ trang Người dùng có ngày sinh
                 'avatar_url' => $u->avatar_url,
                 'role' => $u->roles->first()?->name,
                 'created_at' => $u->created_at?->format('d/m/Y'),
@@ -62,8 +63,9 @@ class UserController extends Controller
             'email' => $this->emailRules(),
             'password' => ['required', 'string', 'min:6'],
             'role' => ['required', Rule::exists('roles', 'name')],
+            ...$this->birthRules(),
             ...$this->avatarRules(),
-        ], $this->identityMessages());
+        ], $this->identityMessages() + $this->birthMessages());
 
         $this->guardAdmin($request, $data['role']);
         if ($data['role'] === 'admin') {
@@ -75,6 +77,7 @@ class UserController extends Controller
             'username' => $data['username'],
             'phone' => $data['phone'] ?? null,
             'email' => $data['email'] ?? null,
+            'birth_date' => $data['birth_date'] ?? null,
             'password' => $data['password'],
         ]);
         // Mật khẩu do quản trị viên đặt: người dùng phải đổi ở lần đăng nhập đầu
@@ -96,8 +99,9 @@ class UserController extends Controller
             'email' => $this->emailRules($user->id),
             'password' => ['nullable', 'string', 'min:6'],
             'role' => ['required', Rule::exists('roles', 'name')],
+            ...$this->birthRules(),
             ...$this->avatarRules(),
-        ], $this->identityMessages());
+        ], $this->identityMessages() + $this->birthMessages());
 
         $this->guardAdmin($request, $data['role'], $user);
 
@@ -116,6 +120,9 @@ class UserController extends Controller
             'phone' => $data['phone'] ?? null,
             'email' => $data['email'] ?? null,
         ]);
+        if (array_key_exists('birth_date', $data)) { // form cũ không gửi ô này thì giữ nguyên
+            $user->birth_date = $data['birth_date'];
+        }
         if (! empty($data['password'])) {
             $user->password = $data['password'];
             TempPassword::clear($user);
@@ -130,6 +137,21 @@ class UserController extends Controller
         $user->syncRoles([$data['role']]);
 
         return redirect()->route('users.index')->with('success', 'Đã cập nhật người dùng.');
+    }
+
+    /** Ngày sinh không bắt buộc: ngày hợp lệ, trước hôm nay, từ năm 1900 (bóng bay sinh nhật ở Vườn thú). */
+    private function birthRules(): array
+    {
+        return ['birth_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:1900-01-01', 'before:today']];
+    }
+
+    private function birthMessages(): array
+    {
+        return [
+            'birth_date.date_format' => 'Ngày sinh chưa đúng (ngày/tháng/năm).',
+            'birth_date.after_or_equal' => 'Ngày sinh phải từ năm 1900.',
+            'birth_date.before' => 'Ngày sinh phải trước hôm nay.',
+        ];
     }
 
     /** Đặt lại mật khẩu về 123456 (dùng được 24 giờ, đăng nhập xong phải đổi), mọi máy của người này bị thoát. Route hỏi mật khẩu trước. */
