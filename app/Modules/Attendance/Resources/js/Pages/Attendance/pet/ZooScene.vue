@@ -16,8 +16,8 @@ import './zoo.css';
  *   hoặc mỗi người một loài khi cài đặt "Nhân viên tự chọn".
  * - Thu gọn (25/12/2026, quyết định #164): cảnh một bố cục chung khung ảo 1200 × BASE_VH. Máy tính, máy tính bảng (≥ 768px) hiện cả cảnh,
  *   không cao quá cửa sổ (màn rất rộng thì thu lại, căn giữa). Điện thoại: cảnh là dải vuốt ngang cao 52% màn (320–460px), mở trang
- *   thì cuộn tới thú của mình (không có thì tới đài phun nước), nút "Thú của tôi", dòng "Vuốt ngang để xem cả vườn" (ẩn sau lần vuốt
- *   đầu, nhớ bằng localStorage) và thanh vị trí. Cỡ thú, đồ chơi theo tỉ lệ cảnh; đông thú thì cảnh cao thêm tối đa 10% (máy tính),
+ *   thì cuộn tới thú của mình (không có thì tới đài phun nước). Dưới dải: dòng "Vuốt ngang để xem cả vườn" (ẩn sau lần vuốt
+ *   đầu, nhớ bằng localStorage) và thanh vị trí bên trái, nút "Thú của tôi" bên phải (từ 26/12/2026 ra ngoài cảnh). Cỡ thú, đồ chơi theo tỉ lệ cảnh; đông thú thì cảnh cao thêm tối đa 10% (máy tính),
  *   hết chỗ thì vẽ thú nhỏ lại (không cao thêm nữa).
  * - Cây may mắn (25/12/2026, quyết định #165): mỗi người một cây trồng trong cảnh, ở chỗ ngẫu nhiên cố định theo năm + người
  *   (máy chủ chia chỗ, zooLand đặt cây). Bảng tên gỗ dưới chậu, cây của mình bảng xanh. Ít người thì cây to (gần bằng thú lớn),
@@ -1184,14 +1184,16 @@ const sheetOpen = computed({
                     <p v-if="!pets.length" class="zs-empty">Chưa có ai nuôi thú tháng này.</p>
                 </div>
             </div>
-            <button v-if="!wide && mine" type="button" class="zs-mine" @click="toMine()"><i class="pi pi-map-marker" aria-hidden="true" /> Thú của tôi</button>
             <p class="zs-say" :style="{ top: `${sayTop}px` }" role="status">{{ say }}</p>
         </div>
 
-        <!-- Điện thoại: hướng dẫn vuốt (ẩn sau lần vuốt đầu tiên), thanh vị trí -->
-        <div v-if="!wide" class="zs-swipe">
-            <p v-if="!swiped" class="zs-swipe-hint"><i class="pi pi-chevron-left" aria-hidden="true" /> Vuốt ngang để xem cả vườn <i class="pi pi-chevron-right" aria-hidden="true" /></p>
-            <span class="zs-bar" aria-hidden="true"><span :style="{ width: `${bar.w}%`, left: `${bar.l}%` }" /></span>
+        <!-- Điện thoại, dưới dải: hướng dẫn vuốt (ẩn sau lần vuốt đầu tiên) và thanh vị trí bên trái, nút "Thú của tôi" bên phải (ngoài cảnh) -->
+        <div v-if="!wide" class="zs-swipe" :class="{ 'has-mine': mine }">
+            <div class="zs-swipe-info">
+                <p v-if="!swiped" class="zs-swipe-hint"><i class="pi pi-chevron-left" aria-hidden="true" /> Vuốt ngang để xem cả vườn <i class="pi pi-chevron-right" aria-hidden="true" /></p>
+                <span class="zs-bar" aria-hidden="true"><span :style="{ width: `${bar.w}%`, left: `${bar.l}%` }" /></span>
+            </div>
+            <button v-if="mine" type="button" class="zs-mine" @click="toMine()"><i class="pi pi-map-marker" aria-hidden="true" /> Thú của tôi</button>
         </div>
 
         <!-- Máy tính: khung nổi cạnh thú / cây -->

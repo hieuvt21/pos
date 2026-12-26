@@ -40,3 +40,12 @@ it('không còn máng nước: thú uống ở bờ sông và đài phun nước
         ->toContain("fountain: { label: 'Đài phun nước'")->toContain("river: { label: 'Sông'")
         ->toContain('class="zs-drink is-river"')->toContain('class="zs-drink is-fountain"');
 });
+
+it('điện thoại: nút "Thú của tôi" nằm ở hàng dưới dải vườn, ngoài cảnh, cao ít nhất 40px', function () {
+    $vue = zooSrc('ZooScene.vue');
+    expect(substr_count($vue, 'class="zs-mine"'))->toBe(1)
+        ->and(strpos($vue, 'class="zs-mine"'))->toBeGreaterThan(strpos($vue, '<div v-if="!wide" class="zs-swipe"'));
+
+    preg_match('/\n\.zs-mine \{(.*?)\n\}/s', zooSrc('zoo.css'), $rule);
+    expect($rule[1])->not->toContain('position: absolute')->toContain('min-height: 2.5rem');
+});
