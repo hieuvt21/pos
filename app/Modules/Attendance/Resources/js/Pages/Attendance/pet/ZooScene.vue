@@ -25,9 +25,12 @@ import './zoo.css';
  * - Trứng nằm trong ổ rơm (mỗi ổ tối đa 2 trứng; hết chỗ thì mỗi ổ 1 trứng) ở chỗ đặt sẵn trên cỏ (thỉnh thoảng lắc). Thú khỏe / mệt đi lại (mệt đi chậm bằng nửa), ốm ngồi run, ngủ (ngày tiệm nghỉ)
  *   nằm yên có "Zzz", chết thì hồn bay chậm ở phần trên chuồng. Nhãn tên ngắn trên đầu (không lật theo hướng đi), thú của mình nhãn xanh,
  *   viền nhãn theo màu khung. Hai nhãn gần nhau thì nhãn con phía sau nâng lên (so le).
- * - Đồ chơi (quyết định #103): cầu trượt, máng nước, máng ăn, quả bóng, có chỗ đặt sẵn trên cỏ (zooLand). Thú khỏe / mệt
- *   thỉnh thoảng tự ra chơi (leo thang rồi trượt, cúi ăn, uống nước, đẩy bóng lăn). Chạm đồ chơi: thú của mình chạy ra chơi ngay,
- *   không có thú chơi được thì đồ chơi nảy nhẹ. Mỗi đồ chơi 1 thú (máng ở màn rộng 2 thú).
+ * - Đồ chơi (quyết định #103): cầu trượt, máng ăn, quả bóng, có chỗ đặt sẵn trên cỏ (zooLand). Thú khỏe / mệt
+ *   thỉnh thoảng tự ra chơi (leo thang rồi trượt, cúi ăn, đẩy bóng lăn). Chạm đồ chơi: thú của mình chạy ra chơi ngay,
+ *   không có thú chơi được thì đồ chơi nảy nhẹ. Mỗi đồ chơi 1 thú (máng ăn ở màn rộng 2 thú).
+ * - Uống nước (26/12/2026, quyết định #166, thay máng nước): thú thỉnh thoảng ra bờ trên sông (đứng trên mép cỏ, nước trước chân)
+ *   hoặc sau thành đài phun nước, cúi đầu uống, mặt nước trước mặt gợn. Chạm sông / đài phun nước: thú của mình chạy ra chỗ uống
+ *   gần chỗ chạm nhất. Thú vẽ nhìn thẳng nên chỉ đứng phía trên mặt nước (bờ trên, sau bồn).
  * - Chạm / bấm thú hoặc cây: máy tính có chuột hiện khung nổi, điện thoại / máy tính bảng hiện khung trượt từ dưới lên. Thú đang xem thì đứng lại.
  * - Cảnh quan (25/12/2026, đợt 2; `zooLand.js`): đồi có cối xay gió, chòi, xích đu; luống hoa; quảng trường có đài phun nước;
  *   sông có 2 cầu, thuyền giấy, cá koi bơi, cá nhảy; dải cỏ dưới sông có đèn lồng, chuồng bồ câu; bướm, chim sẻ, gà con, ốc sên.
@@ -128,6 +131,9 @@ const penH = ref(440);
 const nests = ref([]); // ổ rơm: { x, y, w, h }
 const animals = ref([]);
 const toys = ref([]);
+const drinks = ref([]); // chỗ uống nước: { key, label, say, none, drink: true, at: [{ x, y, via, flip, rx, ry }], slots } (zooLand walk.bank / fountain)
+const water = ref(null); // vùng chạm chỗ uống nước: { river: { d, w }, basin: { x, y, w, h } } (zooLand)
+const ripple = ref(null); // gợn nước chỗ vừa chạm: { x, y, n }
 const decor = ref({ movers: [] });
 const scene = ref(null); // { base, top, overlays }: lớp cảnh quan
 let walk = null; // chỗ đứng được, đường đi (zooLand.js)
@@ -173,15 +179,19 @@ function inNest(x, y, b) {
 /* Đồ chơi: cỡ theo màn hình; slide vẽ trên khung 160 x 136, máng trên khung 100 (dài: 150) x 56 */
 const TOY = {
     slide: { label: 'Cầu trượt', say: 'chơi cầu trượt' },
-    water: { label: 'Máng nước', say: 'uống nước' },
     food: { label: 'Máng ăn', say: 'ăn' },
     ball: { label: 'Quả bóng', say: 'đá bóng' },
 };
+/* Chỗ uống nước: mỗi chỗ đứng (at) 1 thú, `flip` = quay mặt sang trái */
+const DRINK = {
+    fountain: { label: 'Đài phun nước', say: 'uống nước ở đài phun nước', none: 'Thú trong vườn hay ra đài phun nước uống nước.' },
+    river: { label: 'Sông', say: 'uống nước bên sông', none: 'Thú trong vườn hay ra bờ sông uống nước.' },
+};
 const SLIDE = { ladder: [134, 133], top: [114, 50], end: [20, 125] }; // chân thú ở chân thang / trên sàn / cuối máng trượt
-const toyOf = (key) => toys.value.find((t) => t.key === key);
+const toyOf = (key) => toys.value.find((t) => t.key === key) ?? drinks.value.find((t) => t.key === key);
 const onSlide = (toy, [px, py]) => ({ x: toy.x + (px * toy.w) / 160, y: toy.y + (py * toy.h) / 136 });
 
-/** Đồ chơi theo tỉ lệ cảnh; chỗ đặt sẵn ở zooLand. `big` = ô thú lớn nhất (chừa chỗ cho đầu và nhãn tên khi thú đứng trên cầu trượt, sau máng nước). */
+/** Đồ chơi theo tỉ lệ cảnh; chỗ đặt sẵn ở zooLand. `big` = ô thú lớn nhất (chừa chỗ cho đầu và nhãn tên khi thú đứng trên cầu trượt). */
 function makeToys(big, k) {
     const s = { slide: Math.round(clamp(124 * k, 64, 140)), trough: Math.round(clamp(112 * k, 60, 124)), troughH: Math.round(clamp(43 * k, 26, 46)), ball: Math.round(clamp(38 * k, 28, 38)) };
     const headroom = Math.round(big * (1 - TOP.pet)) + TAG + 4; // chân thú phải thấp hơn mức này
@@ -190,7 +200,6 @@ function makeToys(big, k) {
     const cap = k >= 0.75 ? 2 : 1;
     return [
         toy('slide', { w: s.slide, h: slideH, minY: headroom - Math.round((slideH * SLIDE.top[1]) / 136) }),
-        toy('water', { w: s.trough, h: s.troughH, cap, minY: headroom - Math.round(s.troughH * 0.58) }),
         toy('food', { w: s.trough, h: s.troughH, cap }),
         toy('ball', { w: s.ball, h: s.ball }),
     ];
@@ -332,6 +341,20 @@ function layout() {
     }
     toys.value = gear.filter((t) => L.placed[t.key]);
     plants.value = prep.treeList.filter((t) => L.placed[t.key]).map((t) => ({ ...t, ...L.placed[t.key] }));
+    // Chỗ uống nước: sau thành đài phun nước (2 chỗ), bờ trên sông (cách nhau hơn một thú); bỏ chỗ trùng ổ trứng, đồ chơi, cây
+    {
+        const big = ground.length ? Math.max(...ground.map((a) => a.box)) : boxOf({ stage: 2 }, W / 1200, f);
+        const ok = (q) => q && !inNest(q.x, q.y, big) && !hitsToy(q.x, q.y, big) && !hitsTree(q.x, q.y, big);
+        const bank = [];
+        for (let x = EDGE + big / 2; x <= W - EDGE - big / 2; x += 6) {
+            const q = L.walk.bank(x);
+            if (ok(q) && (!bank.length || x - bank[bank.length - 1].x >= big * 1.15)) bank.push({ ...q, flip: bank.length % 2 === 1 });
+        }
+        const place = (key, at) => ({ key, ...DRINK[key], drink: true, at, slots: at.map(() => null) });
+        const fount = L.walk.fountain(Math.max(30 * (W / 1200), big * 0.45)).map((list) => list.find(ok)).filter(Boolean); // mỗi bên: sau bồn, không được thì trước bồn
+        drinks.value = [place('fountain', fount), place('river', bank)].filter((d) => d.at.length);
+        water.value = L.water;
+    }
     const sg = L.placed.sign;
     sign.value = sg ? { ...sg, fs: prep.items.find((it) => it.key === 'sign').fs } : null;
     scene.value = { base: L.base, top: L.top, overlays: L.overlays };
@@ -482,6 +505,7 @@ const free = (toy) => toy.slots.indexOf(null);
 /** Chỗ thú đứng khi bắt đầu chơi. Bóng: đứng phía đối diện hướng lăn, kèm nơi bóng sẽ lăn tới. */
 function spot(a, toy, slot) {
     const r = region(a);
+    if (toy.drink) return { ...toy.at[slot] };
     if (toy.key === 'slide') {
         const p = onSlide(toy, SLIDE.ladder);
         return { x: clamp(p.x, r.x0, r.x1), y: p.y };
@@ -507,13 +531,39 @@ function spot(a, toy, slot) {
     }
     return best;
 }
-function startPlay(a, toy, t, { fast = false, left = 0 } = {}) {
-    const slot = free(toy);
-    if (slot < 0) return false;
+/** Chỗ uống nước còn trống gần thú nhất (bên kia sông thì coi như xa hơn: phải qua cầu); không còn: -1. */
+function nearSlot(toy, a) {
+    let best = -1;
+    let bestD = Infinity;
+    toy.at.forEach((q, i) => {
+        if (toy.slots[i] != null) return;
+        const d = Math.hypot(q.x - a.x, q.y - a.y) + (walk.side(q.x, q.y) !== walk.side(a.x, a.y) ? penW.value * 0.4 : 0);
+        if (d < bestD) [best, bestD] = [i, d];
+    });
+    return best;
+}
+/** Chỗ uống nước gần thú nhất trong các chỗ còn trống (đài phun nước hoặc sông). */
+function drinkFor(a) {
+    let best = null;
+    let bestD = Infinity;
+    for (const toy of drinks.value) {
+        const i = nearSlot(toy, a);
+        if (i < 0) continue;
+        const q = toy.at[i];
+        const d = Math.hypot(q.x - a.x, q.y - a.y) + (walk.side(q.x, q.y) !== walk.side(a.x, a.y) ? penW.value * 0.4 : 0);
+        if (d < bestD) [best, bestD] = [toy, d];
+    }
+    return best;
+}
+function startPlay(a, toy, t, { fast = false, left = 0, slot: want = null } = {}) {
+    const slot = want ?? (toy.drink ? nearSlot(toy, a) : free(toy));
+    if (slot < 0 || toy.slots[slot] != null) return false;
     const at = spot(a, toy, slot);
     if (!at) return false;
-    const path = walk.route(a.x, a.y, at.x, at.y, fast); // được gọi thì được vòng qua luống hoa, nhà
+    const to = at.via ?? at; // chỗ uống nước: đi tới điểm sát bên rồi bước nốt vào mép nước
+    const path = walk.route(a.x, a.y, to.x, to.y, fast); // được gọi thì được vòng qua luống hoa, nhà
     if (!path) return false;
+    if (at.via) path.push({ x: at.x, y: at.y });
     toy.slots[slot] = a.id;
     a.act = fast ? 'run' : '';
     a.z = 0;
@@ -597,60 +647,99 @@ function step(a, t) {
         }
     } else if (pl.step === 'go') {
         a.act = toy.key === 'food' ? 'eat' : 'drink';
+        if (toy.drink) a.flip = toy.at[pl.slot].flip; // hướng mặt theo chỗ uống (hai chỗ đài phun nước quay vào nhau)
         wait('use', 3500 + Math.random() * 2500);
     } else leave(a, t);
 }
-/** Đang có thú ăn / uống ở máng này (để vẽ vụn thức ăn, gợn nước). */
+/** Thú đang uống ở sông / đài phun nước: mặt nước trước mặt gợn. */
+const sips = computed(() =>
+    animals.value
+        .filter((a) => a.act === 'drink' && a.play?.step === 'use')
+        .map((a) => {
+            const q = toyOf(a.play.key)?.at[a.play.slot];
+            return q?.rx != null && { id: a.id, x: q.rx, y: q.ry };
+        })
+        .filter(Boolean),
+);
+/** Đang có thú ăn ở máng này (để vẽ vụn thức ăn). */
 const inUse = (toy) => animals.value.some((a) => a.play?.key === toy.key && a.play.step === 'use');
 
 /* Chạm đồ chơi: gọi thú của mình ra chơi ngay */
 const say = ref('');
 const sayTop = ref(0); // lời nhắn hiện sát đồ chơi vừa chạm, giữa phần cảnh đang thấy
 let sayTimer = null;
-function tell(text, toy) {
+function tell(text, toy, slot = 0) {
     say.value = text;
-    sayTop.value = toy.key === 'slide' || toy.key === 'water' ? toyBase(toy) + 10 : toyBase(toy) - toy.h - 46;
+    sayTop.value = toy.drink ? toy.at[slot].y + 10 : toy.key === 'slide' ? toyBase(toy) + 10 : toyBase(toy) - toy.h - 46;
     clearTimeout(sayTimer);
     sayTimer = setTimeout(() => (say.value = ''), 2600);
 }
 const WHY = { chet: 'đã chết', om: 'đang ốm', ngu: 'đang ngủ' };
-function playToy(key) {
+let rippleTimer = null;
+/** Chỗ uống nước khi chạm: sông thì chỗ gần chỗ chạm nhất (`tapX` px; bấm bằng bàn phím thì gần thú của mình), đài phun nước thì chỗ gần thú. */
+function pickSlot(toy, me, tapX) {
+    const x = tapX ?? me?.x ?? penW.value / 2;
+    const y = me?.y ?? 0;
+    if (toy.key === 'river' || !me) return toy.at.reduce((b, q, i) => (Math.abs(q.x - x) < Math.abs(toy.at[b].x - x) ? i : b), 0);
+    const i = nearSlot(toy, me);
+    return i >= 0 ? i : toy.at.reduce((b, q, k) => (Math.hypot(q.x - x, q.y - y) < Math.hypot(toy.at[b].x - x, toy.at[b].y - y) ? k : b), 0);
+}
+/** Mặt nước gợn ở chỗ vừa chạm (sông: ngay chỗ chạm, đài phun nước: giữa bồn). */
+function splash(toy, x) {
+    if (reduce.value || !water.value) return;
+    const b = water.value.basin;
+    const at = toy.key === 'river' ? { x, y: walk.riverY(x) } : { x: b.x + b.w / 2, y: b.y + b.h * 0.6 };
+    ripple.value = { ...at, n: (ripple.value?.n ?? 0) + 1 };
+    clearTimeout(rippleTimer);
+    rippleTimer = setTimeout(() => (ripple.value = null), 1400);
+}
+function playToy(key, tapX = null) {
     const toy = toyOf(key);
     if (!toy) return;
     close();
-    toy.bounce = false;
-    requestAnimationFrame(() => {
-        toy.bounce = true;
-        setTimeout(() => (toy.bounce = false), 550);
-    });
     const me = animals.value.find((a) => a.p.me);
-    if (!me) return tell(`${toy.label} của cả vườn thú.`, toy);
-    if (me.role !== 'walk') return tell(`${me.p.pet_name} của bạn ${me.p.stage === 0 ? 'còn trong trứng' : WHY[me.p.mood] ?? 'đang ngủ'}, chưa ra chơi được.`, toy);
-    if (me.play?.key === key && (me.play.step !== 'go' || me.play.fast)) return; // đang chơi rồi; đang thong thả đi tới thì cho chạy
+    if (me) syncPos(me);
+    const slot = toy.drink ? pickSlot(toy, me, tapX) : null;
+    if (toy.drink) splash(toy, tapX ?? toy.at[slot].x);
+    else {
+        toy.bounce = false;
+        requestAnimationFrame(() => {
+            toy.bounce = true;
+            setTimeout(() => (toy.bounce = false), 550);
+        });
+    }
+    if (!me) return tell(toy.none ?? `${toy.label} của cả vườn thú.`, toy, slot ?? 0);
+    if (me.role !== 'walk') return tell(`${me.p.pet_name} của bạn ${me.p.stage === 0 ? 'còn trong trứng' : WHY[me.p.mood] ?? 'đang ngủ'}, chưa ra ${toy.drink ? 'uống nước' : 'chơi'} được.`, toy, slot ?? 0);
+    if (me.play?.key === key && (!toy.drink || me.play.slot === slot) && (me.play.step !== 'go' || me.play.fast)) return; // đang chơi rồi; đang thong thả đi tới thì cho chạy
     const t = performance.now();
     stopPlay(me);
-    // Đồ chơi đang đủ thú: con tới trước nhường chỗ
-    if (free(toy) < 0) {
-        const other = animals.value.find((a) => a.id === toy.slots[0]);
-        toy.slots = toy.slots.map((id, i) => (i ? id : null));
+    // Đồ chơi / chỗ uống đang có thú: con tới trước nhường chỗ
+    const k = toy.drink ? slot : free(toy) < 0 ? 0 : -1;
+    if (k >= 0 && toy.slots[k] != null) {
+        const other = animals.value.find((a) => a.id === toy.slots[k]);
+        toy.slots = toy.slots.map((id, i) => (i === k ? null : id));
         if (other) {
             syncPos(other);
             leave(other, t);
         }
     }
-    syncPos(me);
     me.hop = false;
     if (reduce.value) {
-        // Giảm chuyển động: đặt thú cạnh đồ chơi, không chạy
-        const at = key === 'slide' ? onSlide(toy, SLIDE.end) : spot(me, toy, 0);
-        if (at) Object.assign(me, { x: at.x, y: at.y, z: key === 'slide' ? Math.round(toyBase(toy)) + 2 : 0 });
+        // Giảm chuyển động: đặt thú cạnh đồ chơi / chỗ uống, không chạy
+        const at = key === 'slide' ? onSlide(toy, SLIDE.end) : spot(me, toy, slot ?? 0);
+        if (at) Object.assign(me, { x: at.x, y: at.y, z: key === 'slide' ? Math.round(toyBase(toy)) + 2 : 0 }, toy.drink ? { flip: at.flip } : {});
         lifts(t);
     } else {
-        startPlay(me, toy, t, { fast: true, left: key === 'ball' ? 2 : 0 });
+        startPlay(me, toy, t, { fast: true, left: key === 'ball' ? 2 : 0, slot });
         lifts(t);
         start();
     }
-    tell(`${me.p.pet_name} của bạn ra ${toy.say}.`, toy);
+    tell(`${me.p.pet_name} của bạn ra ${toy.say}.`, toy, slot ?? 0);
+}
+/** Chạm sông: chỗ chạm (px trong cảnh) chọn chỗ uống; bấm bằng bàn phím thì chỗ gần thú của mình. */
+function tapRiver(ev) {
+    const r = penEl.value?.getBoundingClientRect();
+    playToy('river', ev.detail === 0 || !r ? null : ev.clientX - r.left);
 }
 function hop(a) {
     a.hop = false;
@@ -686,7 +775,7 @@ function tick() {
                 moved = true;
             }
         } else if (moves(a) && !a.held && t >= a.nextAt) {
-            const open = a.role === 'walk' && Math.random() < PLAY_CHANCE ? toys.value.filter((x) => free(x) >= 0) : [];
+            const open = a.role === 'walk' && Math.random() < PLAY_CHANCE ? [...toys.value.filter((x) => free(x) >= 0), drinkFor(a)].filter(Boolean) : []; // uống nước: chỗ gần nhất
             const toy = open[Math.floor(Math.random() * open.length)];
             if (!(toy && startPlay(a, toy, t, { left: toy.key === 'ball' && Math.random() < 0.5 ? 1 : 0 }))) move(a, t);
             moved = true;
@@ -775,7 +864,7 @@ function close(returnFocus = false) {
     if (returnFocus) lastEl?.focus();
 }
 function onDocDown(e) {
-    if (!sel.value || !fine.value || panelEl.value?.contains(e.target) || e.target.closest?.('.zs-pet, .zs-tree, .zs-toy')) return;
+    if (!sel.value || !fine.value || panelEl.value?.contains(e.target) || e.target.closest?.('.zs-pet, .zs-tree, .zs-toy, .zs-drink')) return;
     close();
 }
 function onKey(e) {
@@ -904,6 +993,7 @@ onBeforeUnmount(() => {
     clearInterval(timer);
     clearInterval(clock);
     clearTimeout(sayTimer);
+    clearTimeout(rippleTimer);
     timer = null;
     ro?.disconnect();
     io?.disconnect();
@@ -979,7 +1069,7 @@ const sheetOpen = computed({
         <!-- Cảnh: máy tính hiện cả cảnh; điện thoại là dải vuốt ngang (viền gỗ đứng yên, cảnh trượt bên trong) -->
         <div ref="stageEl" class="zs-stage">
             <div ref="scrollEl" class="zs-scroll" @scroll.passive="onScroll" @touchstart.passive="onTouch" @pointerdown="onTouch" @wheel.passive="onTouch">
-                <div ref="penEl" class="zs-pen" :style="{ width: `${penW}px`, height: `${penH}px` }" role="group" :aria-label="`Chuồng thú: ${pets.length} thú. Chạm vào thú để xem chi tiết, chạm vào đồ chơi để gọi thú của bạn ra chơi.`">
+                <div ref="penEl" class="zs-pen" :style="{ width: `${penW}px`, height: `${penH}px` }" role="group" :aria-label="`Chuồng thú: ${pets.length} thú. Chạm vào thú để xem chi tiết, chạm vào đồ chơi để gọi thú của bạn ra chơi, chạm vào sông hoặc đài phun nước để gọi thú ra uống nước.`">
                     <!-- Cảnh quan: lớp tĩnh vẽ một lần (zooLand.js), các ô chuyển động bằng CSS; không bấm được, luôn dưới thú -->
                     <div v-if="scene" class="zl-layer is-base" aria-hidden="true" v-html="scene.base" />
                     <div v-for="(n, i) in nests" :key="`nest${i}`" class="zs-nest" :style="{ left: `${n.x}px`, top: `${n.y}px`, width: `${n.w}px`, height: `${n.h}px` }" aria-hidden="true" />
@@ -988,6 +1078,24 @@ const sheetOpen = computed({
                     <span v-for="(m, i) in decor.movers" :key="`m${i}`" class="zd-move" :class="`is-${m.kind}`" :style="m.style" aria-hidden="true">
                         <span class="zd-in" :style="m.inner"><ZooDecor :kind="m.kind" :tint="m.tint" :size="m.s" /></span>
                     </span>
+
+                    <!-- Chỗ uống nước: chạm sông (chỉ dải nước, bờ đất) hoặc đài phun nước để gọi thú của mình ra uống -->
+                    <button v-if="water && toyOf('river')" type="button" class="zs-drink is-river" aria-label="Sông: gọi thú của bạn ra uống nước" @click="tapRiver">
+                        <svg class="zs-drink-svg" :viewBox="`0 0 ${penW} ${penH}`" preserveAspectRatio="none" aria-hidden="true">
+                            <path :d="water.river.d" :stroke-width="water.river.w"><title>Sông: gọi thú ra uống nước</title></path>
+                        </svg>
+                    </button>
+                    <button
+                        v-if="water && toyOf('fountain')"
+                        type="button"
+                        class="zs-drink is-fountain"
+                        :style="{ left: `${water.basin.x}px`, top: `${water.basin.y}px`, width: `${water.basin.w}px`, height: `${water.basin.h}px` }"
+                        aria-label="Đài phun nước: gọi thú của bạn ra uống nước"
+                        title="Đài phun nước: gọi thú ra uống nước"
+                        @click="playToy('fountain')"
+                    />
+                    <span v-if="ripple" :key="`r${ripple.n}`" class="zs-ripple" :style="{ left: `${ripple.x}px`, top: `${ripple.y}px` }" aria-hidden="true" />
+                    <span v-for="d in sips" :key="`sip${d.id}`" class="zs-sip" :style="{ left: `${d.x}px`, top: `${d.y}px` }" aria-hidden="true" />
 
                     <!-- Đồ chơi: chạm để gọi thú của mình ra chơi -->
                     <button

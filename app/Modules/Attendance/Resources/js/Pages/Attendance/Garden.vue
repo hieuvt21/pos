@@ -49,7 +49,7 @@ const BADGE_TEXT = { missed: 'Chưa đạt', now: 'Đang nuôi', future: '?', no
                 </h2>
                 <ZooScene :pets="pets" :trees="trees" :treeOn="treeOn" :treeYear="treeYear" :now="now" :canTry="canSettings" />
                 <p class="cc-muted vt-hint">
-                    {{ pets.length }} bạn đang nuôi<template v-if="pets.length">. Chạm vào {{ trees.length ? 'thú hoặc cây' : 'thú' }} để xem chi tiết, chạm vào đồ chơi để gọi thú của bạn ra chơi</template>.
+                    {{ pets.length }} bạn đang nuôi<template v-if="pets.length">. Chạm vào {{ trees.length ? 'thú hoặc cây' : 'thú' }} để xem chi tiết, chạm vào đồ chơi để gọi thú của bạn ra chơi, chạm vào sông hoặc đài phun nước để gọi thú ra uống nước</template>.
                     <template v-if="treeOn && trees.length">
                         Cây may mắn {{ treeYear }}{{ sharedTree ? ` (cả tiệm trồng ${sharedTree.toLowerCase()})` : '' }}, mốc lộc: {{ stepText }}.</template
                     >

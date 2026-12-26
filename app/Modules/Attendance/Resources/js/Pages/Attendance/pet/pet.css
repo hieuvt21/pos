@@ -20,6 +20,16 @@
 .ct-sway { transform-box: fill-box; transform-origin: 50% 100%; animation: ctSway 5s ease-in-out infinite; }
 .ct-fall { animation: ctFall 4.6s linear infinite; }
 .ct-fall2 { animation: ctFall 5.8s linear infinite; animation-delay: -2.6s; }
+/* Cây nở rộ: đốm lấp lánh sao 4 cánh quanh tán sáng lên rồi tắt lần lượt (TreeArt.vue). Quầng mờ chỉ hiện ban đêm trong Vườn thú */
+.ct-spark-halo { opacity: 0; }
+.ct-twinkle .ct-spark { transform-box: fill-box; transform-origin: center; opacity: 0; animation: ctTwinkle 2.4s ease-in-out infinite; }
+@keyframes ctTwinkle {
+    0%, 100% { opacity: 0; transform: scale(0.3) rotate(0deg); }
+    18% { opacity: 1; transform: scale(1.1) rotate(20deg); }
+    34% { opacity: 1; transform: scale(1) rotate(32deg); }
+    52% { opacity: 0; transform: scale(0.3) rotate(45deg); }
+}
+.zs.is-night .ct-spark-halo { opacity: 0.9; }
 @keyframes ctSway { 0%, 100% { transform: rotate(-1.2deg); } 50% { transform: rotate(1.2deg); } }
 @keyframes ctFall { 0% { transform: translate(0, -8px) rotate(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(-8px, 24px) rotate(80deg); opacity: 0; } }
 
@@ -207,5 +217,6 @@
 @keyframes paBalloon { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
 
 @media (prefers-reduced-motion: reduce) {
+    .ct-spark, .ct-twinkle .ct-spark { animation: none; opacity: 0.55; transform: none; }
     .ct-sway, .ct-fall, .ct-fall2, .pa-khoe, .pa-met, .pa-om, .pa-chet, .pa-ngu, .pa-jump, .pa-wobble, .pc-float, .pa-balloons { animation: none; }
 }

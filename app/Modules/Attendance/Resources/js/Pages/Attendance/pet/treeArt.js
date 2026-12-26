@@ -73,11 +73,7 @@ export function treeArt(props) {
   var back = [], tree = [], pot = [], front = [], petals = [], petals2 = [];
   function T(d, f, k, w, o) { tree.push(mk(d, f, k, w, o)); }
 
-  // Nền: hào quang khi nở rộ, bóng dưới chậu
-  if (st === 4) {
-    back.push(mk(E(60, 52, 52, 50), '#FFF3D1', null, 0, 0.75));
-    back.push(mk(E(60, 52, 40, 38), '#FFE9B0', null, 0, 0.45));
-  }
+  // Nền: bóng dưới chậu (nở rộ không còn hào quang tròn sau cây, thay bằng đốm lấp lánh quanh tán: `sparks` cuối hàm)
   back.push(mk(E(60, 110, 30, 3), '#2B2A28', null, 0, 0.1));
 
   // Chậu gốm
@@ -831,9 +827,24 @@ export function treeArt(props) {
     [[48, 80.6], [54, 81.4], [66, 81.2], [72, 80.6]].forEach(function (v, i) { front.push(mk(E(v[0], v[1], 2.2, 1.4), i % 2 ? '#F4F1EA' : '#E3DED3', '#B9B2A4', 0.6)); });
   }
 
-  if (st >= 3) {
-    [[14, 26, 4.4], [106, 20, 3.6], [104, 62, 2.6]].forEach(function (v) { back.push(mk(star(v[0], v[1], st === 4 ? v[2] * 1.2 : v[2]), '#F7C948')); });
-    if (st === 4) { back.push(mk(star(12, 70, 3), '#F7C948')); back.push(mk(star(26, 10, 2.4), '#F7C948')); }
+  if (st === 3) [[14, 26, 4.4], [106, 20, 3.6], [104, 62, 2.6]].forEach(function (v) { back.push(mk(star(v[0], v[1], v[2]), '#F7C948')); });
+  // Nở rộ: 6 đốm lấp lánh sao 4 cánh quanh mép tán (vàng lõi trắng / trắng viền vàng), sáng lên rồi tắt lần lượt (pet.css .ct-twinkle).
+  // Nằm trong vùng tán zooLand chừa cho cây (x 16–104, y 5–62 của khung 120) nên không đè bảng tên, chậu cây bên cạnh.
+  // Mỗi đốm: quầng sao mờ to hơn (chỉ hiện ban đêm trong Vườn thú), sao, lõi; `t` = thứ tự sáng.
+  var sparks = [];
+  if (st === 4) {
+    [[25, 22, 8.5, 0], [96, 17, 7, 1], [97, 50, 6, 0], [23, 53, 6.5, 1], [44, 10, 5, 1], [78, 11, 5.5, 0]].forEach(function (v, i) {
+      var x = v[0], y = v[1], r = v[2], white = v[3];
+      sparks.push({
+        t: [0, 3, 1, 4, 2, 5][i],
+        halo: star(x, y, r * 1.8),
+        star: star(x, y, r),
+        core: star(x, y, r * 0.45),
+        f: white ? '#FFFFFF' : '#FFD23F',
+        k: white ? '#F2B32A' : '#E9A80E',
+        c: white ? '#FFE27A' : '#FFFFFF'
+      });
+    });
   }
 
   var still = !!props.still;
@@ -846,6 +857,8 @@ export function treeArt(props) {
     front: front,
     petals: petals,
     petals2: petals2,
+    sparks: sparks,
+    twinkle: still ? '' : 'ct-twinkle',
     sway: still || st < 2 ? '' : 'ct-sway',
     fall: still ? '' : 'ct-fall',
     fall2: still ? '' : 'ct-fall2',

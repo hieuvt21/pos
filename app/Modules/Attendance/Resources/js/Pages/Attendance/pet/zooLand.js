@@ -9,6 +9,8 @@ import { decorArt } from './zooDecor';
  * - Lớp tĩnh là một chuỗi SVG vẽ một lần mỗi lần bố trí (`base` dưới cùng, `top` = hai cây cầu, nằm trên thuyền giấy, cá koi).
  *   Phần chuyển động (cánh quạt, xích đu, tia nước, thuyền, cá koi, cá nhảy, đom đóm, cánh đào, mưa) là các ô nhỏ chạy CSS transform.
  * - Đồ chơi, ổ trứng có chỗ đặt sẵn trên cỏ (SPOTS); chỗ đặt sẵn bị chiếm thì lấy chỗ trống gần nhất. Không bao giờ làm khung cao thêm.
+ * - Không còn máng nước (26/12/2026): thú uống nước ở bờ trên sông, sau thành đài phun nước (`walk.bank`, `walk.fountain`;
+ *   vùng chạm `water`). Thuyền giấy to gấp ~2,6 lần cá, luôn trong lòng sông.
  * - Cây may mắn (25/12/2026, quyết định #165): mỗi người một cây ở một trong 40 chỗ trồng (SPOTS.tree, máy chủ chia chỗ theo năm + người).
  *   Cả nhóm cây cùng một cỡ, thử cỡ lớn trước (placeTrees). Chậu, bảng tên không đè gì; tán cây được che mép quảng trường, sông, sườn đồi.
  * - `walk`: chỗ thú đứng được (cỏ, lối, quảng trường, trên cầu; không xuống nước, luống hoa, nhà), bên nào của sông,
@@ -192,6 +194,10 @@ function yOn(pts, x) {
 export const BASE_VH = 650;
 /** Đông thú được cao thêm tối đa bao nhiêu (tỉ lệ BASE_VH). */
 export const MAX_GROW = 0.1;
+/** Thuyền giấy: phóng khung vẽ 32 × 21 bao nhiêu lần, đáy thuyền thấp hơn giữa dòng bao nhiêu, số điểm trên đường trôi (zoo.css zlBoat). */
+const BOAT_K = 2.6;
+const BOAT_DROP = 24;
+const BOAT_N = 16;
 /** Cá koi dưới sông: [x bắt đầu, x kết thúc, lệch khỏi giữa dòng, màu, chấm đỏ, giây một vòng]. */
 const KOI = [
     [40, 420, -9, '#FF8A3C', false, 46],
@@ -205,7 +211,6 @@ const KOI = [
 const SPOTS = {
     nest: [[824, 648], [560, 214], [200, 410], [204, 648], [1040, 398], [760, 212]],
     slide: [[196, 410], [640, 214], [1040, 398]],
-    water: [[1040, 396], [204, 646], [560, 212]],
     food: [[210, 646], [824, 646], [1040, 396]],
     ball: [[760, 212], [960, 644], [196, 408]],
     sign: [[700, 168], [845, 300], [330, 300], [640, 606]], // biển "Cây may mắn bắt đầu …" (trước năm có cây)
@@ -642,17 +647,31 @@ function overlays(p, look, placed, W, H, walk) {
         }
         add('zl-koi', 0, 0, 40 * k, 16 * k, svgOf('-20 -8 40 16', koiFish(col, dot)), { vars, dur, delay: -i * 13.7 });
     });
-    // Thuyền giấy trôi dọc sông (đi dưới cầu), cá thỉnh thoảng nhảy lên
+    // Thuyền giấy trôi giữa dòng (đi dưới cầu), cá thỉnh thoảng nhảy lên. Thuyền to gấp ~2,6 lần cá koi trước đây (26/12/2026):
+    // khung vẽ 32 × 21 phóng BOAT_K lần, cao ~50 (lòng sông cao 74) nên cả thuyền luôn nằm trong nước; đi qua BOAT_N điểm sát dòng, nghiêng theo dòng
     {
-        const bw = 30 * s;
+        const bw = 32 * BOAT_K * s;
+        const bh = 21 * BOAT_K * s;
+        const ry = (x) => yOn(p.river.pts, clampN(x, 0, p.vw));
         const vars = {};
-        for (let i = 0; i < 8; i++) {
-            const vx = -40 + ((p.vw + 80) * i) / 7;
+        for (let i = 0; i < BOAT_N; i++) {
+            const vx = -60 + ((p.vw + 120) * i) / (BOAT_N - 1);
+            const tilt = (Math.atan2(ry(vx + 24) - ry(vx - 24), 48) * 180) / Math.PI;
             vars[`x${i}`] = vx * s - bw / 2;
-            vars[`y${i}`] = (yOn(p.river.pts, Math.min(p.vw, Math.max(0, vx))) - 14) * s;
+            vars[`y${i}`] = (ry(vx) + BOAT_DROP) * s - bh; // đáy thuyền thấp hơn giữa dòng BOAT_DROP
+            vars[`r${i}`] = `${f1(clampN(tilt, -12, 12))}deg`;
         }
-        const boat = P('M2 14l26 0l-6 8h-14Z', '#FFFFFF', '#9AB6C8', 1.2) + P('M15 14v-14l10 12Z', '#FFF3E0', '#9AB6C8', 1);
-        add('zl-boat', 0, 0, bw, 24 * s, svgOf('0 -2 30 26', boat), { vars, dur: 80, delay: -R() * 40 });
+        const line = '#8FAFC4';
+        const boat =
+            P(E(16, 19.7, 12.5, 1.3), '#FFFFFF', 'none', 0, 0.4) +
+            P('M1 11H31L25.5 19H6.5Z', '#FFFFFF') +
+            P('M16 11H31L25.5 19H16Z', '#E3EDF5') +
+            P('M1 11H31L25.5 19H6.5Z', 'none', line, 0.7) +
+            P('M16 11V19', 'none', '#C5D6E2', 0.6) +
+            P('M9 11L16 1.5L23 11Z', '#FFF8EC') +
+            P('M16 1.5L23 11H16Z', '#F0E4CF') +
+            P('M9 11L16 1.5L23 11Z', 'none', line, 0.7);
+        add('zl-boat', 0, 0, bw, bh, svgOf('0 0 32 21', boat), { vars, dur: 90, delay: -R() * 45, origin: '50% 92%' });
         const jx = p.jump * s;
         const jy = yOn(p.river.pts, p.jump) * s;
         const fish = G('translate(20 20) rotate(150) scale(1.2)', koiFish('#FF8A3C', false));
@@ -828,6 +847,39 @@ function walker(p, W, H) {
         }
         return null;
     }
+    /*
+     * Chỗ uống nước (px): { x, y } chân thú, `via` điểm đứng được ngay sát (thú đi tới đó rồi bước nốt vào chỗ uống, vì chỗ uống sát
+     * nước nằm trong vùng chặn), `rx, ry` chỗ mặt nước gợn trước mặt thú. Thú vẽ nhìn thẳng nên đứng phía trên mặt nước, nước ở trước chân.
+     */
+    /** Bờ trên sông ngay x px: chân trên mép cỏ sát bờ đất, không xuống nước. Sát cầu hoặc không tới được: null. */
+    function bank(x) {
+        const vx = x / s;
+        if (p.bridges.some((b) => Math.abs(vx - b.x) < p.deck + 24)) return null;
+        const ry = yOn(p.river.pts, vx);
+        const k = Math.hypot(1, (yOn(p.river.pts, vx + 10) - yOn(p.river.pts, vx - 10)) / 20); // bờ vẽ theo đường vuông góc dòng: chỗ dốc thì dày hơn theo chiều dọc
+        const via = { x, y: (ry - (hw + 10) * k) * s };
+        if (blocked(via.x, via.y)) return null;
+        return { x, y: (ry - (hw + 1.5) * k) * s, via, rx: x, ry: (ry - (p.river.ww - 9) * k) * s };
+    }
+    /**
+     * Hai bên đài phun nước, cách giữa `gap` px, mỗi bên [sau thành bồn (nước trước chân), trước thành bồn (dự phòng khi sau bồn
+     * vướng ổ trứng, đồ chơi: thú che mép trước bồn, đầu cúi vào bồn, không có vòng gợn)]; chỗ không tới được thì bỏ.
+     */
+    function fountain(gap) {
+        const [cx, cy, k] = p.plaza;
+        const [by, brx, bry] = [cy + PLAZA.basin[1] * k, PLAZA.basin[2] * k, PLAZA.basin[3] * k];
+        const d = clampN(gap / s, 26 * k, 50 * k);
+        const edge = (bry + 4) * Math.sqrt(1 - (d / (brx + 4)) ** 2); // vùng chặn quanh bồn ở độ lệch d
+        return [-1, 1].map((side) => {
+            const x = (cx + side * d) * s;
+            const flip = side > 0;
+            const rim = cy - 30 * k * Math.sqrt(1 - (d / (62 * k)) ** 2); // mép sau bồn (vẽ rx 62, ry 30)
+            const via = { x, y: (by - edge - 5) * s };
+            const back = { x, y: (rim - 2) * s, via, flip, rx: (cx + side * (d - 6)) * s, ry: (rim + 9 * k) * s };
+            const front = { x, y: (by + edge + 2) * s, flip, rx: null, ry: null };
+            return [blocked(via.x, via.y) ? null : back, blocked(front.x, front.y) ? null : front].filter(Boolean);
+        });
+    }
     /** Một điểm quanh đài phun nước (thú hay tụ lại đây). */
     function nearFountain(rnd) {
         const [cx, cy, k] = p.plaza;
@@ -842,7 +894,7 @@ function walker(p, W, H) {
         for (let y = top + 5; y < H; y += 10) for (let x = 5; x < W; x += 10) if (!blocked(x, y) && !rs.some((r) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h)) n++;
         return n * 100;
     }
-    return { top, blocked, side, route, nearFountain, freeArea };
+    return { top, blocked, side, route, nearFountain, freeArea, bank, fountain, riverY };
 }
 
 /**
@@ -858,5 +910,15 @@ export function buildLand({ W, vh = BASE_VH, items, trees = null, look, draw = t
     const free = walk.freeArea(placed);
     if (!draw) return { H, plan: p, placed, walk, free };
     const { base, top } = staticLayers(p, look, placed);
-    return { H, plan: p, placed, base, top, walk, free, overlays: overlays(p, look, placed, W, H, walk), movers: decorMovers(p, look, placed, W, H, walk) };
+    return { H, plan: p, placed, base, top, walk, free, water: waterHit(p), overlays: overlays(p, look, placed, W, H, walk), movers: decorMovers(p, look, placed, W, H, walk) };
+}
+
+/** Vùng chạm chỗ uống nước (px): dải sông (cả bờ đất) và bồn đài phun nước (cả cột). */
+function waterHit(p) {
+    const s = p.s;
+    const [cx, cy, k] = p.plaza;
+    return {
+        river: { d: `M${p.river.pts.map(([x, y]) => `${f1(x * s)} ${f1(y * s)}`).join('L')}`, w: f1(p.river.hw * 2 * s) },
+        basin: { x: (cx - 64 * k) * s, y: (cy - 50 * k) * s, w: 128 * k * s, h: 82 * k * s },
+    };
 }

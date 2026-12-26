@@ -2,8 +2,9 @@
 import { computed } from 'vue';
 
 /**
- * Đồ chơi trong Vườn thú, vẽ bằng SVG trong code (quyết định #103): slide cầu trượt, food máng ăn, water máng nước, ball quả bóng.
- * Hình lấp đầy nút bấm bên ngoài (ZooScene đặt cỡ và vị trí). `active`: đang có thú dùng (vụn thức ăn bay, gợn nước).
+ * Đồ chơi trong Vườn thú, vẽ bằng SVG trong code (quyết định #103): slide cầu trượt, food máng ăn, ball quả bóng
+ * (máng nước bỏ 26/12/2026: thú uống nước ở sông, đài phun nước). Hình lấp đầy nút bấm bên ngoài (ZooScene đặt cỡ và vị trí).
+ * `active`: đang có thú ăn (vụn thức ăn bay).
  */
 const props = defineProps({
     kind: { type: String, required: true },
@@ -49,19 +50,6 @@ const CRUMBS = [0.28, 0.42, 0.56, 0.7];
         <path :d="`M7 24H${L - 7}L${L - 14} 49H14Z`" fill="#c98f55" stroke="#8a5a2b" stroke-width="1.5" stroke-linejoin="round" />
         <path :d="`M10 34H${L - 10}M12 42H${L - 12}`" fill="none" stroke="#a8713f" stroke-width="1.5" />
         <rect x="3" y="21" :width="L - 6" height="7" rx="3.5" fill="#dcaa72" stroke="#8a5a2b" stroke-width="1.5" />
-    </svg>
-
-    <!-- Máng nước bằng đá -->
-    <svg v-else-if="kind === 'water'" class="zt-svg" :viewBox="`0 0 ${L} 56`" aria-hidden="true">
-        <ellipse :cx="L / 2" cy="52" :rx="L / 2 - 6" ry="3.5" fill="#2B2A28" opacity="0.12" />
-        <path :d="`M5 22L12 47Q${L / 2} 54 ${L - 12} 47L${L - 5} 22Z`" fill="#9fb0ba" stroke="#6f828d" stroke-width="1.5" stroke-linejoin="round" />
-        <path :d="`M18 34Q24 31 30 34M${L - 40} 40Q${L - 33} 37 ${L - 26} 40M${L * 0.45} 42Q${L * 0.5} 39 ${L * 0.55} 42`" fill="none" stroke="#7f929d" stroke-width="1.5" stroke-linecap="round" />
-        <ellipse :cx="L / 2" cy="22" :rx="L / 2 - 3" ry="10" fill="#c8d4da" stroke="#6f828d" stroke-width="1.5" />
-        <ellipse :cx="L / 2" cy="22.5" :rx="L / 2 - 9" ry="6.5" fill="#5fbbe0" />
-        <path :d="`M${L * 0.25} 20Q${L * 0.33} 17.5 ${L * 0.42} 19.5`" fill="none" stroke="#d6f1fb" stroke-width="2" stroke-linecap="round" />
-        <g v-if="active" fill="none" stroke="#e4f6fd" stroke-width="1.4">
-            <ellipse v-for="i in 3" :key="i" class="zt-ripple" :cx="L / 2" cy="22.5" :rx="L * 0.26" ry="4.6" :style="{ animationDelay: `${i * -0.55}s` }" />
-        </g>
     </svg>
 
     <!-- Quả bóng -->
